@@ -446,3 +446,20 @@ def purge(save_dir: Path, chat: str) -> tuple[int, int, list[str]]:
             count += p is blob
     return count, freed, failed
 
+
+def dump_owner(save_dir: Path, fp: str) -> str | None:
+    """The chat the dump for `fp` was taken from, or None when unknown."""
+    try:
+        meta = json.loads(_meta_path(save_dir, fp).read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return None
+    chat = meta.get("chat") if isinstance(meta, dict) else None
+    return chat if isinstance(chat, str) and chat else None
+
+
+def note_restored(save_dir: Path, fp: str, state: dict) -> None:
+    """After a launch restored the dump for `fp`, slot 0 of the NEW engine
+    holds that dump's chat. Recording it means a delete of some other chat does
+    not erase the slot the restore just spent seconds filling (review
+    2026-11); a dump with no owner recorded leaves the occupant unknown."""
+    note_resident(save_dir, generation(state), dump_owner(save_dir, fp))

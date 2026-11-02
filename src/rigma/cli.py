@@ -2812,6 +2812,7 @@ def up(use_case: str = typer.Option("general", "--use-case"),
     # let the offered slot and the recorded key disagree.
     from . import kvcache as _kvcache
     kv_fp = ""
+    _restored = False
     sp = None
     for i, cand in enumerate(candidates):
         try:
@@ -2966,6 +2967,10 @@ def up(use_case: str = typer.Option("general", "--use-case"),
                    # ctx change from the UI would otherwise reload it
                    no_vision=not _wants_vision(reg.models.get(rp.model_slug)),
                    placement=_plan_placement(rp))
+    if _restored:
+        # the restored slot is that dump's chat, for this new engine process
+        _kvcache.note_restored(runtime.rigma_home() / "sessions", kv_fp,
+                               st.read_state() or {})
     typer.echo(f"chat UI:  http://127.0.0.1:{port}")
     typer.echo(f"OpenAI:   http://127.0.0.1:{port}/v1")
     typer.echo("stop:     Ctrl+C here, or `rigma stop` from any terminal")

@@ -953,6 +953,19 @@ def test_watcher_and_old_artifacts_do_not_make_the_ui_speak(tmp_path, monkeypatc
     assert len(got["unattributed"]) == 2
 
 
+def test_a_restored_dump_names_its_chat_as_resident(tmp_path, monkeypatch):
+    from rigma import kvcache, state
+    monkeypatch.setenv("RIGMA_HOME", str(tmp_path))
+    fp = _engine_state(tmp_path)
+    d = tmp_path / "sessions"
+    _dump(d, fp, {"chat": "chataaaa0001"})
+    kvcache.note_restored(d, fp, state.read_state())
+    assert kvcache.resident(d, _gen()) == "chataaaa0001"
+    _dump(d, fp, {"model": "m"})                  # owner unknown: say so
+    kvcache.note_restored(d, fp, state.read_state())
+    assert kvcache.resident(d, _gen()) is None
+
+
 def test_a_rename_racing_the_delete_answers_no_such_session(tmp_path, monkeypatch):
     """`_patch_session` falls back to an unconditional save after five
     collisions; when the chat was deleted meanwhile, that is a 404, not a crash

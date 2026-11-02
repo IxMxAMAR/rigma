@@ -1388,6 +1388,7 @@ def perform_switch(model: str, registry=None, profile=None,
     from . import kvcache
     kv_fp = kvcache.launch_fingerprint(rp, exe)
     kv_err: str | None = None
+    _restored = False
     try:
         _restored, kv_err = kvcache.restore(int(s["public_port"]) - 1,
                                            runtime.rigma_home() / "sessions",
@@ -1416,6 +1417,8 @@ def perform_switch(model: str, registry=None, profile=None,
         # `rp` is the final plan (post auto-calibration), so this is what ran.
         placement=plan_placement(rp))
     out = st.read_state() or {}
+    if _restored:
+        kvcache.note_restored(runtime.rigma_home() / "sessions", kv_fp, out)
     if notice:
         # Transient, in the response only: a switch that stepped the cache down
         # must say so where the caller can see it, without writing a key that
