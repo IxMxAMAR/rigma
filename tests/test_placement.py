@@ -304,16 +304,24 @@ def test_the_receipt_matches_the_flags_that_launch(tmp_path, monkeypatch):
     Launch defaults and the calibration entry are applied AFTER the fit, and
     both can move `n_cpu_moe` — so a receipt drawn inside the fit would state a
     split the launch never uses, which is worse than stating none.
+
+    (REVIEW-2026-11 placement-6) This used to run with an empty home, so nothing
+    moved `n_cpu_moe` and the assertion held even with the receipt drawn before
+    calibration. Now a calibration entry moves it, and the receipt must follow.
     """
+    from rigma.bench import save_calibration
     from rigma.resolve import resolve
     monkeypatch.setenv("RIGMA_HOME", str(tmp_path))
+    fitted = resolve(_card(), _moe_registry(), use_case="general")
+    moved = fitted.flags.n_cpu_moe + 3
+    assert 0 < fitted.flags.n_cpu_moe and moved <= 40, fitted.flags
+    save_calibration(f"moe:Q4_K_M:{fitted.backend}", {"tg_tps": 30.0},
+                     flags={"n_cpu_moe": moved})
     plan = resolve(_card(), _moe_registry(), use_case="general")
+    assert plan.flags.n_cpu_moe == moved, (plan.explain, plan.flags)
     assert plan.placement, plan.explain
-    head = plan.placement[0]
-    if plan.flags.n_cpu_moe:
-        assert f", {plan.flags.n_cpu_moe} offloaded" in head, (head, plan.flags)
-    else:
-        assert "offloaded" not in head, (head, plan.flags)
+    assert f", {moved} offloaded" in plan.placement[0], (plan.placement, plan.flags)
+    assert f"{40 - moved}/40 layers" in plan.explain[-1], plan.explain
 
 
 def test_a_dense_model_states_its_budget_too(tmp_path, monkeypatch):
