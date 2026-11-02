@@ -31,13 +31,18 @@ export default function WorkspacePanel() {
     try {
       const r = await fetch(`/api/sessions/${currentId}/workspace`);
       const d: unknown = await r.json();
+      // (REVIEW-2026-11 frontend-5) a listing for the chat just left must not
+      // repaint this one, nor publish its folder to the header.
+      if (useChat.getState().currentId !== currentId) return;
       if (r.ok && d && typeof d === "object" && "entries" in (d as object))
         setData(d as { path: string; entries: Entry[] });
       else setData(null);
-    } catch { setData(null); }
+    } catch {
+      if (useChat.getState().currentId === currentId) setData(null);
+    }
   }, [currentId]);
 
-  useEffect(() => { void refresh(); }, [refresh]);
+  useEffect(() => { setData(null); void refresh(); }, [refresh]);
   const setWorkspacePath = useApp((s) => s.setWorkspacePath);
   useEffect(() => {
     setWorkspacePath(data?.path ?? "");
@@ -51,15 +56,17 @@ export default function WorkspacePanel() {
   const [editing, setEditing] = useState(false);
   const [draft, setDraft] = useState("");
   const [pickError, setPickError] = useState("");
+  // (REVIEW-2026-11 frontend-3) The Explorer dialog deactivates the window, which
+  // blurs the input; that blur must not save the half-typed path or close the form.
+  const picking = useRef(false);
   if (!currentId) return null;
   const savePath = async () => {
-    setEditing(false);
     const v = draft.trim();
-    await fetch(`/api/sessions/${currentId}`, {
-      method: "POST",
-      headers: { "content-type": "application/json" },
-      body: JSON.stringify({ workspace: v }),
-    }).catch(() => {});
+    const saved = await saveWorkspace(currentId, v);
+    if (useChat.getState().currentId !== currentId) return;
+    if (!saved.ok) { setPickError(saved.error); return; }
+    setPickError("");
+    setEditing(false);
     void refresh();
   };
   // The OS picker returns a path; saving still goes through the session POST,
@@ -67,11 +74,15 @@ export default function WorkspacePanel() {
   // nothing.
   const browse = async () => {
     setPickError("");
-    const r = await pickWorkspace(currentId, draft.trim() || data?.path || "");
+    picking.current = true;
+    const r = await pickWorkspace(currentId, draft.trim() || data?.path || "")
+      .finally(() => { picking.current = false; });
     if (!r.ok) { setPickError(r.error); return; }
     if (!r.path) return;
     setDraft(r.path);
     const saved = await saveWorkspace(currentId, r.path);
+    // the dialog is modal, so the user may be in another chat by now
+    if (useChat.getState().currentId !== currentId) return;
     if (!saved.ok) { setPickError(saved.error); return; }
     setEditing(false);
     void refresh();
@@ -109,7 +120,7 @@ export default function WorkspacePanel() {
         <form className="px-2 pb-1.5" onSubmit={(e) => { e.preventDefault(); void savePath(); }}>
           <input autoFocus value={draft}
                  onChange={(e) => setDraft(e.target.value)}
-                 onBlur={() => void savePath()}
+                 onBlur={() => { if (!picking.current) void savePath(); }}
                  placeholder="D:\Writing"
                  aria-label="Workspace folder path"
                  className="w-full rounded-md bg-surface px-2 py-1 font-mono text-[11.5px] outline-none placeholder:text-muted" />

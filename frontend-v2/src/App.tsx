@@ -1,7 +1,7 @@
 // The inverted-L shell (docs/design/UI-REWORK-PLAN.md): left sidebar =
 // navigation, top header = context + telemetry, main canvas = the surface.
 // Phase 1 ships the chrome; each later phase fills one canvas.
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import AutonomousSurface from "./autonomous/AutonomousSurface";
 import { useChat } from "./chat/chatStore";
 import {
@@ -135,6 +135,9 @@ export function Header() {
   const [editingWs, setEditingWs] = useState(false);
   const [wsErr, setWsErr] = useState<string | null>(null);
   const setWorkspacePath = useApp((s) => s.setWorkspacePath);
+  // (REVIEW-2026-11 frontend-3) the picker dialog blurs the input; that blur must
+  // not save the half-typed path while the dialog is open.
+  const pickingWs = useRef(false);
   const saveWs = async (raw: string) => {
     setEditingWs(false);
     setWsErr(null);
@@ -144,6 +147,8 @@ export function Header() {
     // Setting it optimistically is how the header came to show a working
     // directory the session was not using, with the failure swallowed (A10).
     const res = await saveWorkspace(currentId, v);
+    // (REVIEW-2026-11 frontend-5) the answer may outlive the chat it was for
+    if (useChat.getState().currentId !== currentId) return;
     if (res.ok) setWorkspacePath(v);
     else setWsErr(res.error);
   };
@@ -152,7 +157,9 @@ export function Header() {
   const browseWs = async () => {
     if (!currentId) return;
     setWsErr(null);
-    const r = await pickWorkspace(currentId, workspacePath);
+    pickingWs.current = true;
+    const r = await pickWorkspace(currentId, workspacePath)
+      .finally(() => { pickingWs.current = false; });
     if (!r.ok) { setWsErr(r.error); return; }
     if (!r.path) return;
     setEditingWs(false);
@@ -175,7 +182,7 @@ export function Header() {
                   if (e.key === "Enter")
                     void saveWs((e.target as HTMLInputElement).value);
                 }}
-                onBlur={(e) => void saveWs(e.target.value)}
+                onBlur={(e) => { if (!pickingWs.current) void saveWs(e.target.value); }}
                 className="min-w-[220px] rounded-md bg-surface px-2 py-0.5 font-mono text-[11.5px] outline-none placeholder:text-muted"
               />
               {/* onMouseDown preventsDefault: otherwise the input's blur fires
