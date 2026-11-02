@@ -529,3 +529,52 @@ def test_an_mcp_artifact_is_saved_under_its_chat_and_purged(tmp_path, monkeypatc
     assert (mcp_client.artifact_dir() / "legacy.wav").exists()
     assert got["removed"]["tool_output"] == 1
     assert any("MCP" in n for n in got["left"])
+
+
+# --- item 8: Rigma's harness state for the chat -------------------------------
+
+def test_purge_drops_the_dsh_runner_that_holds_the_chat(tmp_path, monkeypatch):
+    """DSH's conversation lives in its pooled runner process, keyed by chat:
+    deleting the chat must not leave the agent holding it in memory."""
+    from rigma import harness_dsh
+    monkeypatch.setenv("RIGMA_HOME", str(tmp_path))
+    s = _chat_with(TOKEN, saves=1)
+    killed = []
+    monkeypatch.setattr(harness_dsh, "_kill", lambda live: killed.append(live))
+    mine, theirs = object(), object()
+    monkeypatch.setattr(harness_dsh, "_pool",
+                        {s["id"]: mine, "otherchat001": theirs})
+    monkeypatch.setattr(harness_dsh, "_spoke", {s["id"], "otherchat001"})
+    sessions.purge(s["id"])
+    assert killed == [mine]
+    assert list(harness_dsh._pool) == ["otherchat001"]
+    assert harness_dsh._spoke == {"otherchat001"}
+
+
+def test_purge_says_where_mcode_keeps_its_own_copy(tmp_path, monkeypatch):
+    from rigma import harness_mcode
+    monkeypatch.setenv("RIGMA_HOME", str(tmp_path))
+    s = _chat_with(TOKEN, saves=1)
+    s["harness"] = "mcode"
+    s["harness_sessions"] = {"mcode": "sess-7f3a"}
+    sessions.save(s)
+    got = sessions.purge(s["id"])
+    note = [n for n in got["left"] if "mcode" in n]
+    assert note and "sess-7f3a" in note[0]
+    assert str(harness_mcode.data_home()) in note[0]
+
+
+def test_a_chat_that_used_dsh_is_told_dsh_keeps_its_own_logs(tmp_path, monkeypatch):
+    monkeypatch.setenv("RIGMA_HOME", str(tmp_path))
+    s = _chat_with(TOKEN, saves=1)
+    s["harness"] = "dsh"
+    sessions.save(s)
+    got = sessions.purge(s["id"])
+    assert any("DSH" in n for n in got["left"])
+
+
+def test_a_native_chat_reports_no_harness_copies(tmp_path, monkeypatch):
+    monkeypatch.setenv("RIGMA_HOME", str(tmp_path))
+    s = _chat_with(TOKEN, saves=1)
+    got = sessions.purge(s["id"])
+    assert not any("mcode" in n or "DSH" in n for n in got["left"])

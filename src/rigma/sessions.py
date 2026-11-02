@@ -822,6 +822,7 @@ def purge(session_id: str) -> dict | None:
     _purge_engine_cache(s, removed)
     _purge_engine_slots(session_id, removed, left)
     _purge_tool_output(session_id, removed, left)
+    _purge_harness_state(s, removed, left)
     return {"ok": True, "removed": removed, "left": left}
 
 
@@ -884,6 +885,37 @@ def _purge_tool_output(session_id: str, removed: dict, left: list) -> None:
         left.append(f"{loose} older MCP artifact(s) in "
                     f"{mcp_client.artifact_dir()} name no chat, so they were "
                     "kept")
+
+
+def _purge_harness_state(session: dict, removed: dict, left: list) -> None:
+    """An external agent backend's hold on the chat (owner request 2026-11-02,
+    permanent delete).
+
+    Rigma keeps no per-chat file for either backend: the mapping to the
+    backend's own session is `harness_sessions` on the row, gone with it. What
+    is left is the backends' OWN state, in their own formats — DSH's runner
+    process (stopped here) and their stores on disk, which Rigma does not edit:
+    it would be writing a third-party database it does not understand. So the
+    receipt says where they are, for the owner to clear with the tool itself.
+    """
+    from . import harness_dsh, harness_mcode
+    sid = session["id"]
+    removed["agent_runner"] = 1 if harness_dsh.forget(sid) else 0
+    used = set(session.get("harness_sessions") or {}) | {
+        str(session.get("harness") or "")}
+    mcode_sid = str((session.get("harness_sessions") or {}).get("mcode") or "")
+    if mcode_sid:
+        left.append(f"mcode keeps its own transcript of this chat (its session "
+                    f"{mcode_sid}) in {harness_mcode.data_home()} — Rigma does "
+                    "not edit mcode's database; remove it with mcode")
+    elif "mcode" in used:
+        left.append(f"mcode may keep its own transcript of this chat in "
+                    f"{harness_mcode.data_home()} — Rigma does not edit "
+                    "mcode's database; remove it with mcode")
+    if "dsh" in used:
+        left.append(f"DSH keeps its own session logs in "
+                    f"{harness_dsh.data_home()}; Rigma is never told which "
+                    "of them is this chat's, so it leaves them alone")
 
 
 def _purge_engine_slots(session_id: str, removed: dict, left: list) -> None:

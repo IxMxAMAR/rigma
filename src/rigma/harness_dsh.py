@@ -925,6 +925,24 @@ def _drop(pkey: str) -> None:
         _kill(live)
 
 
+def forget(session_id: str) -> bool:
+    """Stop the runner holding `session_id`'s conversation and forget that the
+    chat ever spoke; True when a runner was holding it.
+
+    Owner request 2026-11-02, permanent delete: DSH's conversation lives in the
+    pooled runner PROCESS (see `_spoke`), so a deleted chat's agent would
+    otherwise keep it in memory until the pool happened to evict it.
+    """
+    pkey = str(session_id or "").strip()
+    if not pkey:
+        return False
+    with _pool_lock:
+        held = pkey in _pool
+    _drop(pkey)
+    _spoke.discard(pkey)
+    return held
+
+
 def _take(pkey: str, key: tuple) -> "_Live | None":
     """The pooled runner for this chat, if it is alive AND still right for us."""
     with _pool_lock:
