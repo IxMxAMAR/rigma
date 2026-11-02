@@ -835,6 +835,8 @@ def _up_engine_world(tmp_path, monkeypatch, *, mtp=True):
     monkeypatch.setattr(st, "kill_pid", lambda pid: None)
     monkeypatch.setattr(server_ops, "engine_binary_for_plan",
                         lambda plan, os_name: ("llama-server.exe", {}))
+    monkeypatch.setattr(server_ops, "installed_engine_for_plan",
+                        lambda plan, os_name: "llama-server.exe")
     return CliRunner()
 
 
@@ -875,8 +877,8 @@ def test_up_warns_instead_of_refusing_when_no_engine_can_be_asked(
     from rigma import cli
     from rigma import server_ops
     runner = _up_engine_world(tmp_path, monkeypatch)
-    monkeypatch.setattr(server_ops, "engine_binary_for_plan",
-                        lambda plan, os_name: (None, {}))
+    monkeypatch.setattr(server_ops, "installed_engine_for_plan",
+                        lambda plan, os_name: "")
     res = runner.invoke(cli.app, ["up", "--model", "mtp-model", "--spec",
                                   "draft-dspark", "--spec-draft",
                                   "z-lab/dspark-draft",
@@ -933,4 +935,87 @@ def test_up_refuses_draft_mtp_on_a_gguf_it_downloaded_and_cannot_verify(
                                   "--no-calibrate"])
     assert res.exit_code == 2, res.output
     assert "Refusing" in res.output
+    assert not launched
+
+
+# --- REVIEW-2026-11 specdecode-2 / -7: the gate must not fetch or guess ------
+
+
+def test_up_dry_run_with_a_spec_never_downloads_the_engine(
+        tmp_path, monkeypatch):
+    from rigma import cli, server_ops
+    real = server_ops.installed_engine_for_plan
+    runner = _up_engine_world(tmp_path, monkeypatch)
+    monkeypatch.setattr(server_ops, "installed_engine_for_plan", real)
+
+    def no_download(*a, **k):
+        raise AssertionError("the gate downloaded an engine")
+    monkeypatch.setattr("rigma.runtime.ensure_engine", no_download)
+    monkeypatch.setattr(server_ops, "engine_binary_for_plan", no_download)
+    res = runner.invoke(cli.app, ["up", "--model", "mtp-model", "--spec",
+                                  "draft-mtp", "--yes", "--no-browser",
+                                  "--no-calibrate", "--dry-run"])
+    assert res.exit_code == 0, res.output + repr(res.exception)
+
+
+def test_the_gate_does_not_probe_the_pin_for_a_model_that_is_not_on_disk(
+        tmp_path, monkeypatch):
+    """A fork-only model not downloaded yet has not chosen its engine; the pin is
+    only a placeholder, and asking it about draft-dspark is a false refusal."""
+    from types import SimpleNamespace
+    from rigma import runtime, server_ops
+    monkeypatch.setenv("RIGMA_HOME", str(tmp_path))
+    monkeypatch.setattr(runtime, "installed_engine",
+                        lambda b, o: tmp_path / "llama-server.exe")
+    plan = SimpleNamespace(gguf=SimpleNamespace(file="gone.gguf"),
+                           backend="vulkan")
+    assert server_ops.installed_engine_for_plan(plan, "windows") == ""
+
+
+def test_up_asks_the_engine_the_launch_loop_chose_when_the_gate_could_not(
+        tmp_path, monkeypatch):
+    from rigma import cli, server_ops
+    runner = _up_engine_world(tmp_path, monkeypatch)
+    draft = tmp_path / "d.gguf"
+    draft.write_bytes(b"GGUF")
+    monkeypatch.setattr("rigma.hangar.draft_head_of_file", lambda p: "dspark")
+    monkeypatch.setattr(server_ops, "installed_engine_for_plan",
+                        lambda plan, os_name: "")
+    monkeypatch.setattr(server_ops, "engine_binary_for_plan",
+                        lambda plan, os_name: ("fork.exe", {}))
+    monkeypatch.setattr(sd, "probe_llamacpp",
+                        lambda exe, *a, **k: MASTER if exe == "fork.exe" else B9867)
+    launched = []
+
+    class Stop(Exception):
+        pass
+
+    def launch(*a, **k):
+        launched.append(a)
+        raise Stop
+    monkeypatch.setattr("rigma.runtime.launch_server", launch)
+    res = runner.invoke(cli.app, ["up", "--model", "mtp-model", "--spec",
+                                  "draft-dspark", "--spec-draft", str(draft),
+                                  "--yes", "--no-browser", "--no-calibrate"])
+    assert isinstance(res.exception, Stop), res.output
+    assert launched
+
+
+def test_up_refuses_in_the_launch_loop_when_the_chosen_engine_lacks_the_mode(
+        tmp_path, monkeypatch):
+    from rigma import cli, server_ops
+    runner = _up_engine_world(tmp_path, monkeypatch)
+    draft = tmp_path / "d.gguf"
+    draft.write_bytes(b"GGUF")
+    monkeypatch.setattr("rigma.hangar.draft_head_of_file", lambda p: "dspark")
+    monkeypatch.setattr(server_ops, "installed_engine_for_plan",
+                        lambda plan, os_name: "")
+    monkeypatch.setattr(sd, "probe_llamacpp", lambda *a, **k: B9867)
+    launched = []
+    monkeypatch.setattr("rigma.runtime.launch_server",
+                        lambda *a, **k: launched.append(a))
+    res = runner.invoke(cli.app, ["up", "--model", "mtp-model", "--spec",
+                                  "draft-dspark", "--spec-draft", str(draft),
+                                  "--yes", "--no-browser", "--no-calibrate"])
+    assert res.exit_code == 2, res.output
     assert not launched

@@ -281,6 +281,31 @@ def engine_binary_for_plan(plan, os_name: str):
     return exe, record
 
 
+def installed_engine_for_plan(plan, os_name: str) -> str:
+    """The engine binary `engine_binary_for_plan` would pick, if it is already on
+    disk; "" when picking it would mean a download or when the choice is not yet
+    knowable. Never downloads and never freezes anything onto `plan`.
+
+    (REVIEW-2026-11 specdecode-2, -7) The speculative gate runs before `--dry-run`
+    exits and before the download-consent prompt, so it may only ask an engine
+    that is already here. And `_registered_engine_for` needs the model on disk:
+    for an absent model the pin is a placeholder, not the binary that will run,
+    so probing it can refuse a mode the registered fork serves. The launch loop
+    asks again with the real binary once the model is there.
+    """
+    from . import runtime
+    if not (rigma_home() / "models" / plan.gguf.file).exists():
+        return ""
+    custom = _registered_engine_for(plan.gguf, plan.backend)
+    if custom is not None:
+        return str(custom.exe)
+    try:
+        exe = runtime.installed_engine(plan.backend, os_name)
+    except Exception:                                # no manifest: unverified
+        return ""
+    return str(exe) if exe else ""
+
+
 def _calib_marker_path():
     return rigma_home() / "calibrating.json"
 

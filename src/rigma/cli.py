@@ -2800,11 +2800,13 @@ def up(use_case: str = typer.Option("general", "--use-case"),
     # about the plan.
     os_name = {"Windows": "windows", "Linux": "linux",
                "Darwin": "darwin"}[platform.system()]
-    try:
-        from .server_ops import engine_binary_for_plan as _bin_for_plan
-        _eng_exe = _bin_for_plan(rp, os_name)[0] or ""
-    except Exception:                            # no plan/engine yet: unverified
-        _eng_exe = ""
+    if rp.flags.spec_type and rp.flags.spec_type != "none":
+        # (REVIEW-2026-11 specdecode-2, -7) Only an engine already on disk, and
+        # only when the model is too: this runs before --dry-run exits and before
+        # the download prompt, so it must not fetch, and an absent model has not
+        # chosen its engine yet. The launch loop asks again with the real one.
+        from .server_ops import installed_engine_for_plan
+        _eng_exe = installed_engine_for_plan(rp, os_name)
     _refuse, _warn = _spec_verdict(rp, engine_exe=_eng_exe)
     if _refuse:
         typer.echo(f"{_refuse} — refusing to launch.")
@@ -2898,6 +2900,15 @@ def up(use_case: str = typer.Option("general", "--use-case"),
             # (REVIEW-2026-11 specdecode-1) The gate above could not read a gguf
             # that was not on disk yet; now it is, so the head check it deferred
             # happens here, before calibration or the launch can ask for it.
+            if cand.flags.spec_type and str(exe) != _eng_exe:
+                # (specdecode-7) The binary the gate did not ask: asked now, with
+                # the one this loop actually chose.
+                _refuse, _warn = _spec_verdict(cand, engine_exe=str(exe))
+                if _refuse:
+                    typer.echo(f"{_refuse} — refusing to launch.")
+                    raise typer.Exit(2)
+                if _warn:
+                    typer.echo(f"spec: {_warn}")
             from . import spec_decode as _sd_head
             from .hangar import file_has_mtp as _has_mtp
             if (cand.flags.spec_type in _sd_head.TARGET_HEAD
