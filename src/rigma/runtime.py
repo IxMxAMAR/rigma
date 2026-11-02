@@ -292,6 +292,23 @@ def has_engine_asset(backend: str, os_name: str) -> bool:
         return False
 
 
+def installed_engine(backend: str, os_name: str) -> Path | None:
+    """The pinned engine if it is already extracted here, else None. Never
+    downloads (REVIEW-2026-11 specdecode-2): `up --dry-run` and the speculative
+    gate ask this, and neither may fetch hundreds of MB to find out."""
+    man = _engines_manifest()
+    root = rigma_home() / "engines" / man["version"] / backend
+    exe = root / ("llama-server.exe" if os_name == "windows" else "llama-server")
+    # only trust an existing engine once the FULL extraction completed — a
+    # crash after llama-server.exe but before its DLLs leaves a broken engine
+    # that would otherwise be reused and crash on launch
+    if (root / ".ready").exists():
+        if exe.exists():
+            return exe
+        return next(root.rglob(exe.name), None) if root.exists() else None
+    return None
+
+
 def ensure_engine(backend: str, os_name: str) -> Path:
     man = _engines_manifest()
     key = f"{os_name}/{backend}"
@@ -300,15 +317,9 @@ def ensure_engine(backend: str, os_name: str) -> Path:
     root = rigma_home() / "engines" / man["version"] / backend
     exe = root / ("llama-server.exe" if os_name == "windows" else "llama-server")
     ready = root / ".ready"
-    # only trust an existing engine once the FULL extraction completed — a
-    # crash after llama-server.exe but before its DLLs leaves a broken engine
-    # that would otherwise be reused and crash on launch
-    if ready.exists():
-        if exe.exists():
-            return exe
-        found = next(root.rglob(exe.name), None) if root.exists() else None
-        if found:
-            return found
+    found = installed_engine(backend, os_name)
+    if found:
+        return found
     # AUDIT F26: docs/audit-2026-09-04-full.md — the last gate before bytes are
     # fetched and run. It sits BELOW the .ready short-circuit on purpose: an
     # engine already extracted here was already verified, and refusing to launch

@@ -281,6 +281,150 @@ def engine_binary_for_plan(plan, os_name: str):
     return exe, record
 
 
+def installed_engine_for_plan(plan, os_name: str) -> str:
+    """The engine binary `engine_binary_for_plan` would pick, if it is already on
+    disk; "" when picking it would mean a download or when the choice is not yet
+    knowable. Never downloads and never freezes anything onto `plan`.
+
+    (REVIEW-2026-11 specdecode-2, -7) The speculative gate runs before `--dry-run`
+    exits and before the download-consent prompt, so it may only ask an engine
+    that is already here. And `_registered_engine_for` needs the model on disk:
+    for an absent model the pin is a placeholder, not the binary that will run,
+    so probing it can refuse a mode the registered fork serves. The launch loop
+    asks again with the real binary once the model is there.
+    """
+    from . import runtime
+    if not (rigma_home() / "models" / plan.gguf.file).exists():
+        return ""
+    custom = _registered_engine_for(plan.gguf, plan.backend)
+    if custom is not None:
+        return str(custom.exe)
+    try:
+        exe = runtime.installed_engine(plan.backend, os_name)
+    except Exception:                                # no manifest: unverified
+        return ""
+    return str(exe) if exe else ""
+
+
+def spec_verdict(rp, *, engine_exe: str = "") -> tuple[str, str]:
+    """(refusal, warning) for the plan's speculative mode; both empty when fine.
+
+    A REFUSAL is only ever something the engine is documented to fail on, never
+    a policy Rigma invented:
+
+      * the engine build does not accept the `--spec-type` at all — on mainline
+        b9867 that is `draft-dspark`, which is an argparse exit, not a fallback;
+      * the build accepts the type but its LOADER cannot read the file (DFlash2
+        on a build that predates PR #27342; a DSpark gguf from the other
+        lineage);
+      * the file does not carry the draft head the mode names — asking for
+        `draft-mtp` or a DFlash-family head the file lacks is a Vulkan driver
+        reset rather than an error, which is why this check exists.
+
+    A WARNING is everything Rigma could not establish: no engine binary to ask,
+    a draft given as a HuggingFace repo (the engine downloads it, so its tensors
+    cannot be read here), or a mode that is right but imprecise. A tuning flag
+    the build does not advertise is DROPPED with a word, not sent and not
+    refused: the launch is still correct without it, and an unknown argument
+    would kill it after the download.
+    """
+    from . import hangar
+    from . import spec_decode
+
+    mode = rp.flags.spec_type
+    if not mode or mode == spec_decode.NONE:
+        return "", ""
+    caps = None
+    if engine_exe:
+        caps = spec_decode.probe_llamacpp(engine_exe)
+    sup = spec_decode.support(mode, "llamacpp", caps)
+    if sup.supported is False:
+        return sup.reason, ""
+    warn = ""
+    if sup.supported is None:
+        warn = sup.reason
+    elif sup.caveat:
+        warn = sup.caveat
+
+    if mode in spec_decode.TARGET_HEAD:
+        has = hangar.file_has_mtp(rp.gguf)
+        if has is None and hangar.models_dir().joinpath(rp.gguf.file).is_file():
+            # (REVIEW-2026-11 specdecode-1) On disk but unreadable is not "not
+            # downloaded yet": there is nothing left to wait for, and launching
+            # draft-mtp on a file whose tensors were never read is the Vulkan
+            # driver reset this gate exists to prevent.
+            return (f"{mode} needs {rp.gguf.file} to carry the MTP tensors, "
+                    "and Rigma could not read them from the file — draft-mtp "
+                    "would reset the GPU driver rather than fail cleanly"), warn
+        if has is None:
+            # The launch loop asks again once `ensure_model` has the file.
+            warn = (f"{warn}; " if warn else "") + (
+                f"{mode} is unverified: {rp.gguf.file} is not on disk yet, so "
+                "its draft tensors cannot be read")
+        elif has is False:
+            return spec_decode.head_mismatch(mode, None, target=True), warn
+    elif mode in spec_decode.NEEDS_DRAFT_FILE:
+        if not rp.flags.spec_draft:
+            return (f"{mode} needs a draft model: pass --spec-draft "
+                    "<file.gguf> (or <user/model> for the engine to fetch)"), warn
+        shape = spec_decode.draft_shape(rp.flags.spec_draft)
+        path = hangar.resolve_draft_file(rp.flags.spec_draft)
+        if path is None:
+            if shape == "hf":
+                warn = warn or (f"the draft {rp.flags.spec_draft} is a "
+                                "HuggingFace id, so its tensors cannot be "
+                                "checked before the engine downloads it")
+            else:
+                return (f"the draft file {rp.flags.spec_draft} is not on disk "
+                        "(checked as given and under Rigma's models directory)"), warn
+        else:
+            # (REVIEW-2026-11 specdecode-4) Launch the file that was checked: a
+            # bare name resolved under the models directory would otherwise reach
+            # `-md` raw and be looked up against Rigma's cwd by the engine.
+            rp.flags = rp.flags.model_copy(update={"spec_draft": str(path.resolve())})
+            head = hangar.draft_head_of_file(path)
+            bad = spec_decode.head_mismatch(mode, head)
+            if bad:
+                return bad, warn
+            lineage = spec_decode.artifact_lineage_ok(mode, head, caps)
+            if lineage:
+                return lineage, warn
+            note = spec_decode.variant_note(mode, head)
+            if note:
+                warn = f"{warn}; {note}" if warn else note
+
+    if rp.flags.spec_conf_min > 0 and mode != spec_decode.DRAFT_DSPARK:
+        note = (f"--spec-conf-min is a DSpark lever; {mode} ignores it")
+        warn = f"{warn}; {note}" if warn else note
+    if rp.flags.spec_draft and mode not in spec_decode.NEEDS_DRAFT_FILE:
+        # MTP drafts from the target's own heads and the n-gram modes draft from
+        # the context, so `-md` here would load a model nothing uses.
+        note = (f"{mode} drafts without a separate model, so the draft "
+                f"{rp.flags.spec_draft} was not loaded")
+        warn = f"{warn}; {note}" if warn else note
+
+    # A flag this build does not advertise would reach argparse and kill the
+    # launch — after the download, with a message about an unknown argument.
+    # Measured: `--spec-draft-conf-min` is absent from BOTH builds installed on
+    # this machine, while `--spec-draft-p-min` is present in both. An unprobed
+    # binary reports nothing, so nothing is dropped on a guess.
+    for what, flag in spec_decode.unadvertised_flags(
+            caps, draft=rp.flags.spec_draft, conf_min=rp.flags.spec_conf_min,
+            p_min=rp.flags.spec_p_min):
+        if what == "spec_draft_hf":
+            return (f"this engine build has no {flag}, so it cannot fetch "
+                    f"{rp.flags.spec_draft} itself — download the draft gguf and "
+                    "pass --spec-draft <path to it>"), warn
+        note = (f"this engine build has no {flag}, so that setting was dropped "
+                "rather than sent as an unknown argument")
+        if what == "spec_conf_min":
+            rp.flags = rp.flags.model_copy(update={"spec_conf_min": 0.0})
+        elif what == "spec_p_min":
+            rp.flags = rp.flags.model_copy(update={"spec_p_min": 0.0})
+        warn = f"{warn}; {note}" if warn else note
+    return "", warn
+
+
 def _calib_marker_path():
     return rigma_home() / "calibrating.json"
 
@@ -1154,12 +1298,15 @@ def perform_switch(model: str, registry=None, profile=None,
     # and a `spec_type` the build cannot serve is an argparse exit minutes later
     # — after calibration has already spent its time and after the user has been
     # told the model is loading. An unprobed binary refuses nothing.
-    if rp.flags.spec_type and rp.flags.spec_type != "none":
-        from . import spec_decode
-        why = spec_decode.capability_refusal(
-            rp.flags.spec_type, spec_decode.probe_llamacpp(exe))
-        if why:
-            raise RuntimeError(f"{why} — refusing to launch.")
+    # (REVIEW-2026-11 specdecode-3) The whole gate, not just the mode: a stored
+    # `spec_conf_min` reached this argv on a build without the flag, and the
+    # DSpark lineage check was skipped. It also drops what the build does not
+    # advertise from `rp.flags`, exactly as `rigma up` does.
+    why, warn = spec_verdict(rp, engine_exe=str(exe))
+    if why:
+        raise RuntimeError(f"{why} — refusing to launch.")
+    if warn:
+        _log.info("spec: %s", warn)
     port = int(s["public_port"]) - 1
     st.kill_recorded(s, "engine_pid")   # AUDIT F08-1: identity-checked
     if not _await_port_free(port):      # Windows TIME_WAIT grace

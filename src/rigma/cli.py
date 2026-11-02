@@ -2189,108 +2189,10 @@ def _launch_argv(cand, reg: Registry, port: int, model_label="<model>") -> list[
 
 
 def _spec_verdict(rp, *, engine_exe: str = "") -> tuple[str, str]:
-    """(refusal, warning) for the plan's speculative mode; both empty when fine.
-
-    A REFUSAL is only ever something the engine is documented to fail on, never
-    a policy Rigma invented:
-
-      * the engine build does not accept the `--spec-type` at all — on mainline
-        b9867 that is `draft-dspark`, which is an argparse exit, not a fallback;
-      * the build accepts the type but its LOADER cannot read the file (DFlash2
-        on a build that predates PR #27342; a DSpark gguf from the other
-        lineage);
-      * the file does not carry the draft head the mode names — asking for
-        `draft-mtp` or a DFlash-family head the file lacks is a Vulkan driver
-        reset rather than an error, which is why this check exists.
-
-    A WARNING is everything Rigma could not establish: no engine binary to ask,
-    a draft given as a HuggingFace repo (the engine downloads it, so its tensors
-    cannot be read here), or a mode that is right but imprecise. A tuning flag
-    the build does not advertise is DROPPED with a word, not sent and not
-    refused: the launch is still correct without it, and an unknown argument
-    would kill it after the download.
-    """
-    from . import hangar
-    from . import spec_decode
-
-    mode = rp.flags.spec_type
-    if not mode or mode == spec_decode.NONE:
-        return "", ""
-    caps = None
-    if engine_exe:
-        caps = spec_decode.probe_llamacpp(engine_exe)
-    sup = spec_decode.support(mode, "llamacpp", caps)
-    if sup.supported is False:
-        return sup.reason, ""
-    warn = ""
-    if sup.supported is None:
-        warn = sup.reason
-    elif sup.caveat:
-        warn = sup.caveat
-
-    if mode in spec_decode.TARGET_HEAD:
-        has = hangar.file_has_mtp(rp.gguf)
-        if has is None:
-            warn = warn or (f"{mode} is unverified: {rp.gguf.file} is not on "
-                            "disk yet, so its draft tensors cannot be read")
-        elif has is False:
-            return spec_decode.head_mismatch(mode, None, target=True), warn
-    elif mode in spec_decode.NEEDS_DRAFT_FILE:
-        if not rp.flags.spec_draft:
-            return (f"{mode} needs a draft model: pass --spec-draft "
-                    "<file.gguf> (or <user/model> for the engine to fetch)"), warn
-        shape = spec_decode.draft_shape(rp.flags.spec_draft)
-        path = hangar.resolve_draft_file(rp.flags.spec_draft)
-        if path is None:
-            if shape == "hf":
-                warn = warn or (f"the draft {rp.flags.spec_draft} is a "
-                                "HuggingFace id, so its tensors cannot be "
-                                "checked before the engine downloads it")
-            else:
-                return (f"the draft file {rp.flags.spec_draft} is not on disk "
-                        "(checked as given and under Rigma's models directory)"), warn
-        else:
-            head = hangar.draft_head_of_file(path)
-            bad = spec_decode.head_mismatch(mode, head)
-            if bad:
-                return bad, warn
-            lineage = spec_decode.artifact_lineage_ok(mode, head, caps)
-            if lineage:
-                return lineage, warn
-            note = spec_decode.variant_note(mode, head)
-            if note:
-                warn = f"{warn}; {note}" if warn else note
-
-    if rp.flags.spec_conf_min > 0 and mode != spec_decode.DRAFT_DSPARK:
-        note = (f"--spec-conf-min is a DSpark lever; {mode} ignores it")
-        warn = f"{warn}; {note}" if warn else note
-    if rp.flags.spec_draft and mode not in spec_decode.NEEDS_DRAFT_FILE:
-        # MTP drafts from the target's own heads and the n-gram modes draft from
-        # the context, so `-md` here would load a model nothing uses.
-        note = (f"{mode} drafts without a separate model, so the draft "
-                f"{rp.flags.spec_draft} was not loaded")
-        warn = f"{warn}; {note}" if warn else note
-
-    # A flag this build does not advertise would reach argparse and kill the
-    # launch — after the download, with a message about an unknown argument.
-    # Measured: `--spec-draft-conf-min` is absent from BOTH builds installed on
-    # this machine, while `--spec-draft-p-min` is present in both. An unprobed
-    # binary reports nothing, so nothing is dropped on a guess.
-    for what, flag in spec_decode.unadvertised_flags(
-            caps, draft=rp.flags.spec_draft, conf_min=rp.flags.spec_conf_min,
-            p_min=rp.flags.spec_p_min):
-        if what == "spec_draft_hf":
-            return (f"this engine build has no {flag}, so it cannot fetch "
-                    f"{rp.flags.spec_draft} itself — download the draft gguf and "
-                    "pass --spec-draft <path to it>"), warn
-        note = (f"this engine build has no {flag}, so that setting was dropped "
-                "rather than sent as an unknown argument")
-        if what == "spec_conf_min":
-            rp.flags = rp.flags.model_copy(update={"spec_conf_min": 0.0})
-        elif what == "spec_p_min":
-            rp.flags = rp.flags.model_copy(update={"spec_p_min": 0.0})
-        warn = f"{warn}; {note}" if warn else note
-    return "", warn
+    """(refusal, warning) for the plan's speculative mode; see
+    `server_ops.spec_verdict`, which the UI's relaunch shares."""
+    from .server_ops import spec_verdict
+    return spec_verdict(rp, engine_exe=engine_exe)
 
 
 @app.command()
@@ -2665,6 +2567,10 @@ def up(use_case: str = typer.Option("general", "--use-case"),
                     _upd["spec_draft"] = _d["spec_draft"]
                 if _d.get("spec_conf_min"):
                     _upd["spec_conf_min"] = _d["spec_conf_min"]
+                # (REVIEW-2026-11 specdecode-8) `perform_switch` carries this
+                # one; without it a CLI and a UI launch of one model differed.
+                if _d.get("spec_p_min"):
+                    _upd["spec_p_min"] = _d["spec_p_min"]
             else:
                 typer.echo(f"{rp.model_slug} stores {_d['spec_type']} as a "
                            f"launch default, but {rp.gguf.file} carries no MTP "
@@ -2820,11 +2726,13 @@ def up(use_case: str = typer.Option("general", "--use-case"),
     # about the plan.
     os_name = {"Windows": "windows", "Linux": "linux",
                "Darwin": "darwin"}[platform.system()]
-    try:
-        from .server_ops import engine_binary_for_plan as _bin_for_plan
-        _eng_exe = _bin_for_plan(rp, os_name)[0] or ""
-    except Exception:                            # no plan/engine yet: unverified
-        _eng_exe = ""
+    if rp.flags.spec_type and rp.flags.spec_type != "none":
+        # (REVIEW-2026-11 specdecode-2, -7) Only an engine already on disk, and
+        # only when the model is too: this runs before --dry-run exits and before
+        # the download prompt, so it must not fetch, and an absent model has not
+        # chosen its engine yet. The launch loop asks again with the real one.
+        from .server_ops import installed_engine_for_plan
+        _eng_exe = installed_engine_for_plan(rp, os_name)
     _refuse, _warn = _spec_verdict(rp, engine_exe=_eng_exe)
     if _refuse:
         typer.echo(f"{_refuse} — refusing to launch.")
@@ -2915,6 +2823,26 @@ def up(use_case: str = typer.Option("general", "--use-case"),
             from .server_ops import engine_binary_for_plan as _engine_binary_for_plan
             exe, _eb = _engine_binary_for_plan(cand, os_name)
             model_path = runtime.ensure_model(cand.gguf)
+            # (REVIEW-2026-11 specdecode-1) The gate above could not read a gguf
+            # that was not on disk yet; now it is, so the head check it deferred
+            # happens here, before calibration or the launch can ask for it.
+            if cand.flags.spec_type and str(exe) != _eng_exe:
+                # (specdecode-7) The binary the gate did not ask: asked now, with
+                # the one this loop actually chose.
+                _refuse, _warn = _spec_verdict(cand, engine_exe=str(exe))
+                if _refuse:
+                    typer.echo(f"{_refuse} — refusing to launch.")
+                    raise typer.Exit(2)
+                if _warn:
+                    typer.echo(f"spec: {_warn}")
+            from . import spec_decode as _sd_head
+            from .hangar import file_has_mtp as _has_mtp
+            if (cand.flags.spec_type in _sd_head.TARGET_HEAD
+                    and _has_mtp(cand.gguf) is not True):
+                typer.echo(f"{cand.gguf.file} carries no readable MTP tensors "
+                           f"— {cand.flags.spec_type} would reset the GPU "
+                           "driver rather than fail cleanly. Refusing.")
+                raise typer.Exit(2)
             extra = []
             spec_c = reg.models.get(cand.model_slug)
             # AUDIT F18: docs/audit-2026-09-04-full.md — the plan frees the
@@ -2985,6 +2913,11 @@ def up(use_case: str = typer.Option("general", "--use-case"),
                 # it was removed rather than left looking like a report.
                 typer.echo(_kvcache.restore_failure_note(kv_err))
             break
+        except typer.Exit:
+            # A refusal above (specdecode-1) is a decision, not a failed launch
+            # to fall back from; `typer.Exit` is a `RuntimeError` (see the
+            # `_VerifyRefused` note), so it has to be let through first.
+            raise
         except _VerifyRefused:
             # A5c: `--verify --refuse` said no. `typer.Exit` is a RuntimeError,
             # so without this clause the ladder below would read the refusal as

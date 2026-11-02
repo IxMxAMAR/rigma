@@ -757,7 +757,10 @@ def draft_shape(value: str) -> str:
     s = (value or "").strip()
     if not s:
         return ""
-    if s.lower().endswith(".gguf") or s[0] in "./\\" or "\\" in s or ":" in s:
+    # (REVIEW-2026-11 specdecode-5) A ':' marks a path only as a drive letter;
+    # `user/model:quant` is the HuggingFace form this function documents.
+    if (s.lower().endswith(".gguf") or s[0] in "./\\" or "\\" in s
+            or re.match(r"[A-Za-z]:", s)):
         return "path"
     if "/" in s:
         return "hf"
