@@ -1142,3 +1142,27 @@ def test_the_native_ctx_floor_is_a_named_constant():
     assert hangar.spec_fields_from_probe(f)["native_ctx"] == 32768
 
 
+
+
+def test_cli_list_and_rm_do_not_trust_a_dead_engine_record(home, tmp_path):
+    """After a crash or a power cut the state file still names a model. `rigma
+    status` checks the recorded processes and drops the record; `list` and `rm`
+    read it raw, so `list` showed a dead model as running and `rm` refused to
+    delete it ("stop or switch first") with nothing running at all."""
+    from typer.testing import CliRunner
+
+    from rigma import cli
+    from rigma import state as st
+    hangar.install_model(_dense_gguf(tmp_path))
+    dead = 2**31 - 7          # no such pid on any OS
+    st.write_state("spicy-tune-8b", "Q4_K_M", 11500,
+                   engine_pid=dead, ui_pid=dead)
+    runner = CliRunner()
+    res = runner.invoke(cli.app, ["list"])
+    assert res.exit_code == 0, res.output
+    assert "spicy-tune-8b" in res.output and "running" not in res.output
+    st.write_state("spicy-tune-8b", "Q4_K_M", 11500,
+                   engine_pid=dead, ui_pid=dead)
+    res = runner.invoke(cli.app, ["rm", "spicy-tune-8b", "--yes"])
+    assert res.exit_code == 0, res.output
+    assert not (home / "models" / "SpicyTune-Q4_K_M.gguf").exists()

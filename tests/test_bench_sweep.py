@@ -36,6 +36,23 @@ def test_sweep_configs_moe_includes_key_axes():
 def test_sweep_configs_dense_has_no_moe_axis():
     cfgs = dict(bench.sweep_configs(ComboFlags(ctx=8192), moe=False))
     assert not any("cpu-moe" in k or "gfxqueue" in k for k in cfgs)
+    assert not any("offload" in k and "op-offload" not in k for k in cfgs)
+
+
+def test_the_offload_depth_is_probed_on_both_sides_of_the_plan():
+    # The planner's n_cpu_moe can overcommit by a layer, and Windows pages the
+    # difference instead of failing - the only way a sweep can see that is to
+    # time one layer MORE on the CPU. Before this, it only ever tried one less.
+    cfgs = dict(bench.sweep_configs(ComboFlags(ctx=8192, n_cpu_moe=4), moe=True))
+    assert cfgs["moe-less-offload"] == {"n_cpu_moe": 3}
+    assert cfgs["moe-more-offload"] == {"n_cpu_moe": 5}
+    # all experts on the card has nothing less to try, but can still be paging
+    cfgs = dict(bench.sweep_configs(ComboFlags(ctx=8192, n_cpu_moe=0), moe=True))
+    assert "moe-less-offload" not in cfgs
+    assert cfgs["moe-more-offload"] == {"n_cpu_moe": 1}
+    # not in the short first-load set: a default load must not grow
+    quick = dict(bench.quick_configs(ComboFlags(ctx=8192, n_cpu_moe=4), moe=True))
+    assert "moe-more-offload" not in quick
 
 
 def test_run_sweep_picks_best_and_saves(monkeypatch, tmp_path):

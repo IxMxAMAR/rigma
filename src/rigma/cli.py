@@ -1,8 +1,10 @@
 from __future__ import annotations
 
+import io
 import json
 import logging
 import platform
+import sys
 import time
 from pathlib import Path
 
@@ -21,10 +23,30 @@ _log = logging.getLogger(__name__)
 app = typer.Typer(no_args_is_help=True, add_completion=False)
 
 
+def _tolerate_unencodable_output() -> None:
+    """Print `?` for a glyph the output encoding lacks, instead of crashing.
+
+    A redirected or piped stdout on Windows gets the locale encoding (cp1252)
+    with strict errors, and this CLI prints arrows, dashes and dots throughout:
+    `rigma list > models.txt` died with UnicodeEncodeError on its "← running"
+    marker. A console never hit it (Python writes the console as UTF-16), so it
+    broke only for redirects, scripts and agents. The encoding is left alone on
+    purpose - whatever reads the pipe expects the locale's, and switching it to
+    UTF-8 would mojibake every accented model path instead of losing one arrow.
+    """
+    for stream in (sys.stdout, sys.stderr):
+        # `surrogateescape` is what a pipe gets when PYTHONIOENCODING is unset,
+        # and it raises on an arrow exactly like `strict` does.
+        if (isinstance(stream, io.TextIOWrapper)
+                and stream.errors in ("strict", "surrogateescape")):
+            stream.reconfigure(errors="replace")
+
+
 @app.callback(invoke_without_command=True)
 def _main(ctx: typer.Context,
           version: bool = typer.Option(False, "--version",
                                        help="Print rigma version and exit")):
+    _tolerate_unencodable_output()
     if version:
         from . import __version__
         typer.echo(f"rigma {__version__}")
@@ -1350,6 +1372,12 @@ def _spawn_detached(port: int, spawn=None) -> None:
 def list_local():
     """List models on disk with their size (ollama list parity)."""
     from . import hangar
+    from . import state as st
+    # The same liveness check `status` makes, for the side effect that matters
+    # here: a record whose processes are gone (a crash, a power cut) is dropped.
+    # list_models reads the record raw, so without this a dead model showed as
+    # running, and `rm` refused to delete it with nothing running at all.
+    st.server_running()
     out = hangar.list_models()
     any_disk = False
     for m in out["models"]:
@@ -1429,6 +1457,8 @@ def rm(model: str = typer.Argument(..., help="Model slug (see `rigma list`)"),
        yes: bool = typer.Option(False, "--yes", "-y")):
     """Delete a model's files from disk (ollama rm parity)."""
     from . import hangar
+    from . import state as st
+    st.server_running()           # drop a dead record first - see list_local
     out = hangar.list_models()
     m = next((x for x in out["models"] if x["slug"] == model), None)
     if m is None:

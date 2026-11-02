@@ -949,6 +949,14 @@ def sweep_configs(base: ComboFlags, moe: bool,
         if base.n_cpu_moe > 0:
             cfgs.append(("moe-less-offload",
                          {"n_cpu_moe": max(0, base.n_cpu_moe - 1)}))
+        # And one MORE layer on the CPU. The planner's depth can overcommit the
+        # card by a layer (an averaged slab, a desktop that grew since), and
+        # WDDM pages the excess instead of refusing it, so the plan launches and
+        # just runs slow. Timing the deeper offload is the only way a sweep can
+        # see that: it wins exactly when the plan was paging, and loses
+        # otherwise. Probed at n_cpu_moe 0 too - all experts on the card is the
+        # placement most likely to be paging (DSH follow-up 7, 2026-10-23).
+        cfgs.append(("moe-more-offload", {"n_cpu_moe": base.n_cpu_moe + 1}))
     # speculation trials: exhaustive sweep ONLY, and gated by
     # SPEC_CROWN_MARGIN in run_sweep — the short bench flatters acceptance.
     # `caps` here is the FILE's answer (see run_sweep), not the model's: MTP is
