@@ -872,6 +872,14 @@ def cached_run(name: str, args: dict, ctx: dict | None = None) -> str:
 
 
 # ---- safe tools --------------------------------------------------------------
+#
+# (REVIEW-2026-11 tools-harness-4) `allow_outbound_post` gates http_request and
+# ask_gemini, but NOT web_search (its query is sent by definition) or fetch_url
+# (its URL is). That is an accepted residual, not an oversight: a URL path or a
+# search phrase carries data as well as a query string does, so a query-string
+# rule here would not be a boundary - it would only break reading ordinary
+# pages and turn search off. A chat that must not send anything it has read
+# needs the web tools off, not this grant.
 
 @tool("web_search",
       "Search the web and return the top results (title, URL, snippet). Use "
