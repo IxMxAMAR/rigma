@@ -4758,9 +4758,10 @@ def _start_job(args, ctx):
     threading.Thread(target=_job_watch, args=(job, jid), daemon=True).start()
     # The console's half of the same fact the model is told below: a background
     # job used to be invisible from the terminal, so "is anything happening?"
-    # had no answer that did not involve opening the chat.
-    _log.info("job %d started (pid %d): %s", jid, proc.pid,
-              " ".join(cmd.split())[:120])
+    # had no answer that did not involve opening the chat. Never the command
+    # itself: it can carry a `--token` (REVIEW-2026-11 serve-security-1).
+    _log.info("job %d started (pid %d, %d-char command)", jid, proc.pid,
+              len(cmd))
     return (f"started job {jid} (pid {proc.pid}). It runs in the background — "
             f"continue other work and check it with job_output(id={jid}).")
 

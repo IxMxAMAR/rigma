@@ -316,9 +316,13 @@ def _brief_args(args, limit: int = 3, width: int = 48) -> str:
     and a terminal that says only "tool: read_file" cannot show it. A full
     argument dump is a wall of JSON in a pane that has to stay scannable, so
     this keeps the first few pairs, clips each, and says how many were dropped
-    instead of ending mid-word. ASCII only: a Windows console is not UTF-8, so a
-    non-ASCII argument arrives as a run of backslash escapes and the line stops
-    being readable at a glance.
+    instead of ending mid-word. ASCII only: a Windows console is not UTF-8.
+
+    (REVIEW-2026-11 serve-security-1) Keys and value SIZES, never values. This
+    line lands in the detached log and the container log, and a value is an
+    Authorization header, a `--token` on a command line, or the owner's own
+    prose handed to `remember` - printed before the call is even allowed. A
+    size still tells a loop (`path:12` twice) from progress (`content:4012`).
     """
     if not isinstance(args, dict) or not args:
         return ""
@@ -326,10 +330,8 @@ def _brief_args(args, limit: int = 3, width: int = 48) -> str:
     for key, val in list(args.items())[:limit]:
         text = val if isinstance(val, str) else json.dumps(
             val, ensure_ascii=True, default=str)
-        text = " ".join(str(text).split())
-        if len(text) > width:
-            text = text[:width] + "..."
-        parts.append(f"{key}={text}")
+        name = str(key)[:width].encode("ascii", "replace").decode()
+        parts.append(f"{name}:{len(text)}")
     more = len(args) - len(parts)
     if more > 0:
         parts.append(f"+{more} more")
@@ -3869,9 +3871,10 @@ def build_app(upstream_port: int, default_prompt: str | None = None,
                     # A cancelled call is not a failed one, but both end the
                     # line — and a `finally` here would report "ok" for a
                     # CancelledError, which is the lie this line exists to avoid.
-                    _log.warning("tool <- %s %.1fs %s: %s", name,
-                                 time.monotonic() - began,
-                                 type(e).__name__, str(e)[:120])
+                    # The type, not the message: an exception's text can quote
+                    # the arguments (REVIEW-2026-11 serve-security-1).
+                    _log.warning("tool <- %s %.1fs %s", name,
+                                 time.monotonic() - began, type(e).__name__)
                     raise
                 ok = not str(result).startswith("error")
                 _log.info("tool <- %s %.1fs %s %d chars%s", name,
