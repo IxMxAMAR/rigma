@@ -820,7 +820,11 @@ def purge(session_id: str) -> dict | None:
     for p in files:
         _unlink_counted(p, removed)
     _purge_engine_cache(s, removed)
-    _purge_engine_slots(session_id, removed, left)
+    if s.get("messages") or s.get("archive") or s.get("digest"):
+        # a chat with nothing in it never reached the engine, and erasing a
+        # slot of unknown occupant for it — `rigma chat` then exit, an unused
+        # "New chat" — would cost the owner a re-prefill for nothing
+        _purge_engine_slots(session_id, removed, left)
     _purge_tool_output(session_id, removed, left)
     _purge_harness_state(s, removed, left)
     _note_run(s, left)

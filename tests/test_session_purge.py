@@ -618,3 +618,17 @@ def test_the_route_forgets_what_serve_believed_about_slot0(tmp_path, monkeypatch
         eng.close()
     assert serve._PREFIX_STATE["warm_key"] == ""
     assert serve._PREFIX_STATE["last_points"] == {(fp, "otherchat001"): 2}
+
+
+def test_a_chat_that_never_said_anything_leaves_the_engine_alone(tmp_path, monkeypatch):
+    """`rigma chat` then exit, or a "New chat" deleted unused: the engine never
+    saw it, so erasing slot 0 (unknown occupant) would cost the owner a
+    re-prefill of whatever IS there for nothing."""
+    from rigma import kvcache
+    monkeypatch.setenv("RIGMA_HOME", str(tmp_path))
+    _engine_state(tmp_path)
+    calls = []
+    monkeypatch.setattr(kvcache, "slot_action", lambda *a, **k: calls.append(a))
+    s = sessions.create()
+    assert sessions.purge(s["id"])["ok"] is True
+    assert calls == []
