@@ -61,3 +61,22 @@ def test_a_card_with_nothing_pinned_still_answers_the_first():
     """When NO listed backend has a build, the old answer stands — the error
     then names the missing engine instead of the plan silently changing."""
     assert _backend(_prof(["rocm"], os_name="linux")) == "rocm"
+
+
+def test_linux_takes_a_backend_the_owner_registered_an_engine_for(tmp_path, monkeypatch):
+    """(REVIEW-2026-11 placement-5) The manifest pins no linux/cuda build, but a
+    user who ran `rigma engine-register --backend cuda` has one. Skipping cuda
+    sent a model only that fork can load to the pinned Vulkan build."""
+    from rigma import engine_registry
+    monkeypatch.setenv("RIGMA_HOME", str(tmp_path))
+    prof = _prof(["cuda", "vulkan"], os_name="linux")
+    assert _backend(prof) == "vulkan"
+    engine_registry.register(engine_registry.CustomEngine(
+        name="mycuda", path="/opt/llama-server", backend="cuda"))
+    assert _backend(prof) == "cuda"
+    # An engine with no declared backend fits any of them; it says nothing
+    # about cuda in particular.
+    engine_registry.forget("mycuda")
+    engine_registry.register(engine_registry.CustomEngine(
+        name="anything", path="/opt/llama-server"))
+    assert _backend(prof) == "vulkan"

@@ -1068,9 +1068,14 @@ def _backend(profile: HardwareProfile, override: str | None = None) -> str:
         # So prefer the first backend the manifest can actually serve. If it can
         # serve NONE of them, answer exactly as before: the failure should name
         # the missing engine rather than the plan quietly changing shape.
-        from . import runtime
+        #
+        # (REVIEW-2026-11 placement-5) A build the owner REGISTERED for that
+        # backend counts too: `engine_registry.select` picks it at launch, but
+        # only if the plan asks for its backend.
+        from . import engine_registry, runtime
+        registered = {e.backend for e in engine_registry.load().values()}
         for cand in gpu.backends:
-            if runtime.has_engine_asset(cand, profile.os):
+            if runtime.has_engine_asset(cand, profile.os) or cand in registered:
                 return cand
         return gpu.backends[0]
     if override not in gpu.backends:
