@@ -508,3 +508,21 @@ def test_a_refit_replaces_the_placement_note(tmp_path, monkeypatch):
     assert sum(ln.startswith("placement:") for ln in plan.explain) == 1, plan.explain
     assert "10/40 layers" in plan.placement[0], plan.placement
     assert not any(ln.startswith("WARNING:") for ln in plan.explain), plan.explain
+
+
+def test_a_combo_whose_experts_exceed_free_ram_says_so(tmp_path, monkeypatch):
+    """(REVIEW-2026-11 placement-4) The combo check read only the VRAM half of
+    the budget. A placement that fits the card but needs more host RAM than the
+    machine has free passed silently and then paged its experts from disk."""
+    from rigma.resolve import _fits_with_slack, _note_tier_plan
+    monkeypatch.setenv("RIGMA_HOME", str(tmp_path))
+    spec = _moe_registry().models["moe"]
+    plan = _run_plan(spec, spec.ggufs[0], n_cpu_moe=20)
+    profile = _card()
+    profile.ram_free_mb = 8000.0       # 20/40 of the slab is ~9.3GB
+    tier = _note_tier_plan(plan, spec, profile)
+    assert tier.headroom_mb >= 0, tier
+    assert not _fits_with_slack(tier)
+    warnings = [ln for ln in plan.explain if ln.startswith("WARNING:")]
+    assert len(warnings) == 1 and "RAM" in warnings[0], plan.explain
+    assert "over by" not in warnings[0], warnings

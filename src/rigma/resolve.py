@@ -1566,7 +1566,26 @@ def _fits_with_slack(tier: placement.TierPlan) -> bool:
     finding — and re-deriving a plan on that reading would throw away verified
     tuning for noise.
     """
-    return tier.headroom_mb >= -_COMBO_BUDGET_SLACK * tier.claimable_mb
+    # (REVIEW-2026-11 placement-4) The RAM half counts too: the calculator
+    # refuses a split whose host share exceeds usable RAM, and a combo that
+    # needs more than the machine has free pages its experts from disk on
+    # every token.
+    return (tier.headroom_mb >= -_COMBO_BUDGET_SLACK * tier.claimable_mb
+            and tier.host_weights_mb
+            <= tier.usable_ram_mb * (1 + _COMBO_BUDGET_SLACK))
+
+
+def _over_budget(tier: placement.TierPlan) -> str:
+    """Which half of the budget a placement overruns, in numbers."""
+    parts = []
+    if tier.headroom_mb < 0:
+        parts.append(f"{tier.card_mb:.0f}MB of weights and cache against "
+                     f"{tier.claimable_mb:.0f}MB usable VRAM "
+                     f"(over by {-tier.headroom_mb:.0f}MB)")
+    if tier.host_weights_mb > tier.usable_ram_mb:
+        parts.append(f"{tier.host_weights_mb:.0f}MB to RAM against "
+                     f"{tier.usable_ram_mb:.0f}MB usable RAM")
+    return ", ".join(parts)
 
 
 def _note_tier_plan(plan: RunPlan, spec: ModelSpec,
@@ -1592,11 +1611,10 @@ def _note_tier_plan(plan: RunPlan, spec: ModelSpec,
     plan.placement = list(tier.receipt())
     if not _fits_with_slack(tier):
         plan.explain.append(
-            f"WARNING: that placement does not fit right now - {tier.card_mb:.0f}MB "
-            f"of weights and cache against {tier.claimable_mb:.0f}MB usable VRAM "
-            f"(over by {-tier.headroom_mb:.0f}MB). The engine will page over PCIe "
-            f"or fail at launch; `rigma recalibrate` re-tunes this model, or pass "
-            f"--model to re-derive the fit instead of using the combo.")
+            f"WARNING: that placement does not fit right now - {_over_budget(tier)}. "
+            f"The engine will page over PCIe or fail at launch; `rigma "
+            f"recalibrate` re-tunes this model, or pass --model to re-derive the "
+            f"fit instead of using the combo.")
     return tier
 
 
@@ -1697,9 +1715,7 @@ def resolve(profile: HardwareProfile, registry: Registry,
                 # fits, so its verified tuning is overridden only when the
                 # alternative is a launch that pages.
                 why = (f"its placement does not fit this machine right now - "
-                       f"{tier.card_mb:.0f}MB of weights and cache against "
-                       f"{tier.claimable_mb:.0f}MB usable VRAM "
-                       f"(over by {-tier.headroom_mb:.0f}MB)")
+                       f"{_over_budget(tier)}")
             rejected = [f"registry {kind} '{rel}' NOT used: {why}",
                         "falling back to the fit calculator"]
     if model_override:
