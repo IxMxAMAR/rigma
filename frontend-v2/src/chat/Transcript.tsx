@@ -699,13 +699,15 @@ export default function Transcript() {
             abs === messages.length - 1 && m.partial === true
               ? tail.text : undefined;
           return (
-            <div key={abs} className="group/msg">
+            // (REVIEW-2026-11 frontend-6) per-block UI state (an opened thinking
+            // block) belongs to the chat, not to the message's index.
+            <div key={`${currentId}:${abs}`} className="group/msg">
               <Bubble m={m} tailNotice={tailNotice} />
               {isLastAssistant && !streaming && <MessageActions m={m} />}
             </div>
           );
         })}
-        {streaming && <LiveTurn turn={streaming} />}
+        {streaming && <LiveTurn key={currentId} turn={streaming} />}
         {/* R5-PERSIST: the agent's DURABLE state, shown when no turn is live.
             Goals, todos and plan mode outlive the turn that reported them, and the
             panel above is drawn from the turn — so before this, reloading a chat

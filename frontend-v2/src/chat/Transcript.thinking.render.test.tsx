@@ -85,6 +85,27 @@ describe("the thinking block", () => {
     expect(container.textContent).toContain(THINKING);
   });
 
+  it("does not carry one chat's expanded thinking into another chat", async () => {
+    // (REVIEW-2026-11 frontend-6)
+    seed([{ role: "assistant", content: "the answer", thinking: THINKING }]);
+    await act(async () => {
+      root.render(<Transcript />);
+    });
+    await act(async () => {
+      thinkingButton(container)!.dispatchEvent(
+        new MouseEvent("click", { bubbles: true }));
+    });
+    expect(thinkingButton(container)?.getAttribute("aria-expanded")).toBe("true");
+    await act(async () => {
+      useChat.setState({
+        currentId: "s2",
+        messages: [{ role: "assistant", content: "other", thinking: "elsewhere" }],
+        sessions: [{ id: "s2", title: "chat two", streaming: false }],
+      });
+    });
+    expect(thinkingButton(container)?.getAttribute("aria-expanded")).toBe("false");
+  });
+
   it("renders nothing for a turn that never reasoned", async () => {
     seed([{ role: "assistant", content: "a direct answer" }]);
     await act(async () => {
