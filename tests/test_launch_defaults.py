@@ -122,6 +122,53 @@ def test_perform_switch_applies_the_stored_defaults(home, monkeypatch):
     assert new["ctx"] == 8192 and new["quant"] == "Q3_K_M", new
 
 
+def test_perform_switch_drops_a_stored_conf_min_the_build_does_not_advertise(
+        home, monkeypatch):
+    """REVIEW-2026-11 specdecode-3: the UI relaunch sent `--spec-draft-conf-min`
+    to a build without it, and every trial then died in argparse."""
+    import os
+    from types import SimpleNamespace
+
+    from rigma import server_ops, spec_decode, state
+    from rigma.models import CpuInfo, GpuInfo, HardwareProfile
+    from rigma.registry import Registry
+
+    draft = home / "d.gguf"
+    draft.write_bytes(b"GGUF")
+    spec = _spec(launch=LaunchDefaults(
+        quant="Q3_K_M", vision=False, spec_type="draft-dspark",
+        spec_draft=str(draft), spec_conf_min=0.4))
+    reg = Registry([], {"m": spec}, {})
+    gpu = GpuInfo(vendor="amd", name="X", vram_mb=24576, backends=["vulkan"])
+    profile = HardwareProfile(gpus=[gpu], ram_mb=32768, ram_free_mb=24000,
+                              cpu=CpuInfo(cores=16), os="windows",
+                              disk_free_gb=200.0)
+    (home / "models").mkdir(parents=True, exist_ok=True)
+    (home / "models" / "q.gguf").write_text("x", encoding="utf-8")
+    state.write_state("other", "Q0", 18500, engine_pid=999999,
+                      ui_pid=os.getpid(), backend="vulkan", ctx=4096)
+    monkeypatch.setattr("rigma.state.kill_pid", lambda pid: None)
+    monkeypatch.setattr("rigma.runtime.ensure_engine",
+                        lambda backend, os_name: home / "llama-server.exe")
+    monkeypatch.setattr("rigma.hangar.draft_head_of_file", lambda p: "dspark")
+    monkeypatch.setattr(spec_decode, "probe_llamacpp", lambda *a, **k: (
+        spec_decode.EngineSpecCaps(
+            server_exe="x", spec_types=spec_decode.LLAMACPP_SPEC_TYPES,
+            flags=frozenset({"--spec-type", "--spec-draft-n-max"}),
+            markers=frozenset({"dspark"}), markers_probed=True)))
+    seen = {}
+
+    def _launch(exe, plan, mp, port=0, timeout=300.0, extra_args=None):
+        seen["plan"] = plan
+        return SimpleNamespace(proc=SimpleNamespace(pid=4242))
+
+    monkeypatch.setattr("rigma.runtime.launch_server", _launch)
+    server_ops.perform_switch("m", registry=reg, profile=profile)
+    assert seen["plan"].flags.spec_type == "draft-dspark"
+    assert seen["plan"].flags.spec_conf_min == 0.0
+    assert "--spec-draft-conf-min" not in seen["plan"].server_args("/m", 11500)
+
+
 def test_an_explicit_request_beats_the_stored_default():
     """Precedence: what the user just asked for wins. Otherwise changing
     context once would be impossible on a model that pins it."""
