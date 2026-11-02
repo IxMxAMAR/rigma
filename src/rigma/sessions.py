@@ -862,8 +862,10 @@ def _purge_engine_cache(session: dict, removed: dict) -> None:
 
 def _purge_tool_output(session_id: str, removed: dict, left: list) -> None:
     """What the chat's tools left on disk (owner request 2026-11-02, permanent
-    delete): undo snapshots hold the text its writes replaced."""
-    from . import tools
+    delete): undo snapshots hold the text its writes replaced, spilled results
+    and MCP artifacts are its tools' output. Whatever predates attribution is
+    kept and named, never guessed at."""
+    from . import mcp_client, tools
     n, freed, unknown = tools.purge_undo(session_id)
     removed["undo"] = n
     removed["bytes"] += freed
@@ -871,6 +873,17 @@ def _purge_tool_output(session_id: str, removed: dict, left: list) -> None:
         left.append(f"{unknown} older undo snapshot(s) in {rigma_home() / 'undo'}"
                     " record no chat, so they were kept — any of them may be "
                     "this chat's")
+    spilled, freed, folders = tools.purge_spills(session_id)
+    made, freed_mcp, loose = mcp_client.purge_artifacts(session_id)
+    removed["tool_output"] = spilled + made
+    removed["bytes"] += freed + freed_mcp
+    for folder in folders:
+        left.append(f"older spilled tool results in {folder} name no chat, so "
+                    "they were kept")
+    if loose:
+        left.append(f"{loose} older MCP artifact(s) in "
+                    f"{mcp_client.artifact_dir()} name no chat, so they were "
+                    "kept")
 
 
 def _purge_engine_slots(session_id: str, removed: dict, left: list) -> None:

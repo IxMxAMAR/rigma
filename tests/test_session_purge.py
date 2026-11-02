@@ -469,3 +469,63 @@ def test_purge_removes_the_chats_undo_entries_and_blobs(tmp_path, monkeypatch):
     assert (d / "bbb-b.txt").exists() and (d / "ccc-c.txt").exists()
     assert got["removed"]["undo"] == 1
     assert any("undo" in n and "1" in n for n in got["left"])
+
+
+# --- item 7: spilled tool results and MCP artifacts ---------------------------
+
+def test_a_spilled_result_is_named_for_its_chat_and_purged_wherever_it_went(tmp_path, monkeypatch):
+    from rigma import serve
+    monkeypatch.setenv("RIGMA_HOME", str(tmp_path / "home"))
+    s = _chat_with(TOKEN, saves=1)
+    big = (TOKEN + " ") * (serve.SPILL_CHARS // 10)
+    ws1, ws2 = tmp_path / "ws1", tmp_path / "ws2"
+    ws1.mkdir()
+    ws2.mkdir()
+    serve._spill_big_result("grep", big, {"workspace": str(ws1),
+                                          "session_id": s["id"]})
+    # the chat's workspace changed between turns: the spill folder did too
+    serve._spill_big_result("grep", big, {"workspace": str(ws2),
+                                          "session_id": s["id"]})
+    serve._spill_big_result("grep", big, {"workspace": str(ws1),
+                                          "session_id": "otherchat001"})
+    mine = sorted((ws1 / ".rigma-results").glob(f"{s['id']}.*")) + \
+        sorted((ws2 / ".rigma-results").glob(f"{s['id']}.*"))
+    assert len(mine) == 2
+    (ws1 / ".rigma-results" / "grep-0badc0de.txt").write_text(big, "utf-8")
+    got = sessions.purge(s["id"])
+    assert not any(p.exists() for p in mine)
+    assert sorted(p.name.split(".")[0] for p in
+                  (ws1 / ".rigma-results").iterdir()) == ["grep-0badc0de",
+                                                         "otherchat001"]
+    assert got["removed"]["tool_output"] == 2
+    assert any("spilled" in n for n in got["left"])
+
+
+def test_an_mcp_artifact_is_saved_under_its_chat_and_purged(tmp_path, monkeypatch):
+    import base64
+
+    from rigma import mcp_client, tools
+    monkeypatch.setenv("RIGMA_HOME", str(tmp_path))
+    s = _chat_with(TOKEN, saves=1)
+    seen = {}
+
+    class _Mgr:
+        def call(self, namespaced, args, chat=""):
+            seen["chat"] = chat
+            return mcp_client._render_content(
+                {"type": "audio", "mimeType": "audio/wav",
+                 "data": base64.b64encode(TOKEN.encode()).decode()}, chat=chat)
+    monkeypatch.setattr(mcp_client, "manager", lambda: _Mgr())
+    out = tools.run_tool("mcp__fake__speak", {},
+                         {"allow_code": True, "confirm_exec": True,
+                          "session_id": s["id"]})
+    assert seen["chat"] == s["id"]
+    mine = mcp_client.artifact_dir(s["id"])
+    assert str(mine) in out and len(list(mine.iterdir())) == 1
+    # an artifact from before artifacts were filed by chat
+    (mcp_client.artifact_dir() / "legacy.wav").write_bytes(b"RIFF")
+    got = sessions.purge(s["id"])
+    assert not mine.exists()
+    assert (mcp_client.artifact_dir() / "legacy.wav").exists()
+    assert got["removed"]["tool_output"] == 1
+    assert any("MCP" in n for n in got["left"])

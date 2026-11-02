@@ -20,6 +20,7 @@ import logging
 import operator
 import os
 import re
+import secrets
 import subprocess
 import sys
 import threading
@@ -780,8 +781,11 @@ def run_tool(name: str, args: dict, ctx: dict | None = None) -> str:
             return f"error: {why}"
         try:
             from . import mcp_client
+            # the chat files any artifact under its own folder, so deleting the
+            # chat can find it (owner request 2026-11-02, permanent delete)
             return _defuse_control_bytes(
-                mcp_client.manager().call(name, args or {}))
+                mcp_client.manager().call(
+                    name, args or {}, chat=str(ctx.get("session_id") or "")))
         except Exception as e:
             return f"error: mcp call failed: {e}"
     resolved = resolve_tool_name(name)
@@ -3068,6 +3072,75 @@ def _snapshot_before_write(p: Path, ctx: dict | None = None) -> bool:
         return True
     except Exception:
         return False
+
+
+# Spilled tool results (serve._spill_big_result) land in the chat's WORKSPACE,
+# which the chat can change between turns — so the file name alone cannot say
+# where to look. Each chat gets a small list of the folders it spilled into,
+# kept beside the sessions rather than in a spill folder that pruning empties.
+# A chat id never contains a dot, so `<chat>.<tool>-<hex>.txt` cannot be read
+# as another chat's prefix (owner request 2026-11-02, permanent delete).
+_SPILL_CHAT = re.compile(r"[A-Za-z0-9][A-Za-z0-9_-]{0,63}")
+
+
+def _spill_index(chat: str) -> Path:
+    from .runtime import rigma_home
+    return rigma_home() / "sessions" / "spills" / f"{chat}.txt"
+
+
+def spill_path(out: Path, name: str, chat: str) -> Path:
+    """Where a spilled `name` result goes in `out`, named for `chat` and with
+    `out` recorded against it. No chat (or an id that cannot name a file):
+    the old unattributed name."""
+    if not _SPILL_CHAT.fullmatch(chat or ""):
+        return out / f"{name}-{secrets.token_hex(4)}.txt"
+    index = _spill_index(chat)
+    folder = str(out)
+    try:
+        known = index.read_text(encoding="utf-8").splitlines()
+    except OSError:
+        known = []
+    if folder not in known:
+        index.parent.mkdir(parents=True, exist_ok=True)
+        with open(index, "a", encoding="utf-8") as f:
+            f.write(folder + "\n")
+    return out / f"{chat}.{name}-{secrets.token_hex(4)}.txt"
+
+
+def purge_spills(chat: str) -> tuple[int, int, list[str]]:
+    """Delete the results `chat` spilled; (files, bytes, folders still holding
+    spills that name no chat — written before spills were named)."""
+    from .runtime import rigma_home
+    if not _SPILL_CHAT.fullmatch(chat or ""):
+        return 0, 0, []
+    index = _spill_index(chat)
+    try:
+        folders = index.read_text(encoding="utf-8").splitlines()
+    except OSError:
+        folders = []
+    count = freed = 0
+    unattributed: list[str] = []
+    for folder in dict.fromkeys(folders + [str(rigma_home() / "results")]):
+        try:
+            files = [f for f in Path(folder).iterdir() if f.is_file()]
+        except OSError:
+            continue
+        for f in files:
+            if f.name.startswith(chat + "."):
+                try:
+                    size = f.stat().st_size
+                    f.unlink()
+                except OSError:
+                    continue
+                count += 1
+                freed += size
+            elif f.name.count(".") == 1 and folder not in unattributed:
+                unattributed.append(folder)
+    try:
+        index.unlink(missing_ok=True)
+    except OSError:
+        pass
+    return count, freed, unattributed
 
 
 def purge_undo(chat: str) -> tuple[int, int, int]:

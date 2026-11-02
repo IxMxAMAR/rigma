@@ -418,7 +418,7 @@ class _RoutedSrv:
         self.tools = []
         self.called = []
 
-    def call(self, tool, args):
+    def call(self, tool, args, chat=""):
         self.called.append((tool, args))
         return f"{self.name}/{tool}"
 

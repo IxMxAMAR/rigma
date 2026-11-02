@@ -118,14 +118,55 @@ def config_path():
     return rigma_home() / "mcp.json"
 
 
-def artifact_dir() -> Path:
+# A chat id as a folder name: what sessions._SAFE_SID admits.
+_CHAT_DIR = re.compile(r"[A-Za-z0-9][A-Za-z0-9_-]{0,63}")
+
+
+def artifact_dir(chat: str = "") -> Path:
     """Where non-text MCP results are decoded to, so the model can read them.
 
     Inside $RIGMA_HOME rather than a temp dir on purpose: the model is given
     this path and may use it several turns later, and the OS temp cleaner is
     entitled to delete anything in %TEMP% whenever it likes.
+
+    One folder per chat (owner request 2026-11-02, permanent delete): an
+    artifact is the chat's own output, and deleting the chat removes its
+    folder. Content addressing still holds within a chat. No chat — a call
+    from outside a chat turn — files it at the top, unattributed.
     """
-    return rigma_home() / "mcp_out"
+    base = rigma_home() / "mcp_out"
+    return base / chat if _CHAT_DIR.fullmatch(chat or "") else base
+
+
+def purge_artifacts(chat: str) -> tuple[int, int, int]:
+    """Delete `chat`'s artifact folder; (files, bytes, artifacts at the top
+    level that name no chat — saved before artifacts were filed by chat)."""
+    base = artifact_dir()
+    try:
+        unattributed = sum(1 for f in base.iterdir() if f.is_file())
+    except OSError:
+        unattributed = 0
+    if not _CHAT_DIR.fullmatch(chat or ""):
+        return 0, 0, unattributed
+    count = freed = 0
+    mine = artifact_dir(chat)
+    try:
+        files = [f for f in mine.iterdir() if f.is_file()]
+    except OSError:
+        files = []
+    for f in files:
+        try:
+            size = f.stat().st_size
+            f.unlink()
+        except OSError:
+            continue
+        count += 1
+        freed += size
+    try:
+        mine.rmdir()
+    except OSError:
+        pass
+    return count, freed, unattributed
 
 
 def _spec_fingerprint(spec: dict) -> str:
@@ -181,7 +222,7 @@ def _resolve_command(name: str, path: str | None = None) -> str:
         return name
 
 
-def _save_artifact(b64: str, mime: str, label: str) -> str:
+def _save_artifact(b64: str, mime: str, label: str, chat: str = "") -> str:
     """Decode one base64 payload to `$RIGMA_HOME/mcp_out/` and describe it.
 
     Content-addressed by the sha256 of the DECODED bytes, which buys two things
@@ -212,7 +253,7 @@ def _save_artifact(b64: str, mime: str, label: str) -> str:
         return (f"[{label}: {len(raw)} bytes is over the {_ARTIFACT_MAX}-byte "
                 "cap Rigma will write to disk, so it was not saved]")
     ext = _EXT_BY_MIME.get(str(mime or "").split(";")[0].strip().lower(), ".bin")
-    path = artifact_dir() / (hashlib.sha256(raw).hexdigest() + ext)
+    path = artifact_dir(chat) / (hashlib.sha256(raw).hexdigest() + ext)
     try:
         atomic_write_bytes(path, raw)
     except Exception as e:
@@ -225,7 +266,7 @@ def _save_artifact(b64: str, mime: str, label: str) -> str:
             "can read or inspect.")
 
 
-def _render_content(c: dict) -> str:
+def _render_content(c: dict, chat: str = "") -> str:
     """One MCP content block as text the model can actually use.
 
     `tools/call` may answer with `text`, `image`, `audio`, `resource` or
@@ -248,7 +289,7 @@ def _render_content(c: dict) -> str:
         return str(c.get("text", ""))
     if kind in ("image", "audio"):
         mime = str(c.get("mimeType") or "")
-        return _save_artifact(str(c.get("data") or ""), mime, kind)
+        return _save_artifact(str(c.get("data") or ""), mime, kind, chat)
     if kind == "resource":
         res = c.get("resource")
         if not isinstance(res, dict):
@@ -259,7 +300,7 @@ def _render_content(c: dict) -> str:
         if res.get("blob") is not None:
             return _save_artifact(str(res["blob"]),
                                   str(res.get("mimeType") or ""),
-                                  f"resource {uri or '(no uri)'}")
+                                  f"resource {uri or '(no uri)'}", chat)
         return f"[resource {uri or '(no uri)'}: no text or blob body]"
     if kind == "resource_link":
         return f"[resource_link {c.get('uri') or c.get('name') or '(no uri)'}]"
@@ -555,7 +596,7 @@ class McpServer:
             except Exception:
                 pass
 
-    def call(self, tool: str, args: dict) -> str:
+    def call(self, tool: str, args: dict, chat: str = "") -> str:
         result = self._send("tools/call",
                             {"name": tool, "arguments": args or {}}) or {}
         # A `result` that is not an object is the same trap as a non-object
@@ -568,7 +609,7 @@ class McpServer:
         parts = []
         for c in content if isinstance(content, list) else []:
             if isinstance(c, dict):
-                parts.append(_render_content(c))
+                parts.append(_render_content(c, chat))
         text = "\n".join(p for p in parts if p).strip() or "(no content)"
         if result.get("isError"):
             text = "error: " + text
@@ -712,7 +753,7 @@ class McpManager:
             return server, tool
         return None
 
-    def call(self, namespaced: str, args: dict) -> str:
+    def call(self, namespaced: str, args: dict, chat: str = "") -> str:
         self._ensure()
         routed = self._route(namespaced)
         if routed is None:
@@ -727,7 +768,7 @@ class McpManager:
                     f"({srv.reader_error}) — it is restarted when mcp.json "
                     "changes")
         try:
-            return srv.call(tool, args)
+            return srv.call(tool, args, chat)
         except Exception as e:
             return f"error: mcp {server}/{tool}: {e}"
 

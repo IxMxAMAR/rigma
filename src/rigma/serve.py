@@ -1224,8 +1224,6 @@ def _spill_big_result(name: str, result: str, tctx: dict) -> str:
     workspace makes the recovery path work wherever the chat is pointed, and
     `.rigma-results` is in `IGNORE_DIRS` so Rigma's own scratch output does not
     show up in the model's own searches."""
-    import secrets as _secrets
-
     from pathlib import Path as _Path
 
     from . import state as _st
@@ -1250,7 +1248,7 @@ def _spill_big_result(name: str, result: str, tctx: dict) -> str:
         out = _st.rigma_home() / "results"
     try:
         out.mkdir(parents=True, exist_ok=True)
-        path = out / f"{name}-{_secrets.token_hex(4)}.txt"
+        path = _toolkit.spill_path(out, name, str(tctx.get("session_id") or ""))
         path.write_text(result, encoding="utf-8", errors="replace")
         _prune_spills(out)
     except Exception:
