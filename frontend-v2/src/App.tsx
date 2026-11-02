@@ -4,7 +4,10 @@
 import { useEffect, useState } from "react";
 import AutonomousSurface from "./autonomous/AutonomousSurface";
 import { useChat } from "./chat/chatStore";
-import { Copy as CopyIcon, External } from "./Icon";
+import {
+  Copy as CopyIcon, External, NavAutonomous, NavChat, NavEngine, NavMemory,
+  NavModels, NavSettings, NavSkills, NavWorkflows,
+} from "./Icon";
 import ChatSurface from "./chat/ChatSurface";
 import EngineSurface from "./engine/EngineSurface";
 import ErrorBoundary from "./ErrorBoundary";
@@ -18,7 +21,18 @@ import WorkspacePanel from "./WorkspacePanel";
 import { parseParamRanges } from "./lib/paramLimits";
 import { tpsHint } from "./lib/telemetry";
 import { pickWorkspace, saveWorkspace } from "./lib/workspace";
-import { SURFACES, useApp } from "./store";
+import { SURFACES, type Surface, useApp } from "./store";
+
+const NAV_ICONS: Record<Surface, typeof NavChat> = {
+  chat: NavChat,
+  autonomous: NavAutonomous,
+  models: NavModels,
+  engine: NavEngine,
+  memory: NavMemory,
+  skills: NavSkills,
+  workflows: NavWorkflows,
+  settings: NavSettings,
+};
 
 function Sidebar() {
   const surface = useApp((s) => s.surface);
@@ -44,36 +58,48 @@ function Sidebar() {
           if (e.buttons === 1) setWidth(e.clientX);
         }}
       />
-      <div className="px-4 pb-3 font-mono font-semibold text-[13px] tracking-[0.08em] text-secondary">
-        RIGMA
+      <div className="flex items-center gap-2 px-4 pt-1 pb-4">
+        <span className="w-2 h-2 rounded-full bg-amber shadow-[0_0_10px_2px_rgb(235_179_102/0.45)]"
+              aria-hidden="true" />
+        <span className="font-display font-semibold text-[19px] leading-none text-primary">
+          Rigma
+        </span>
       </div>
       <ul className="flex flex-col gap-0.5 px-2">
-        {SURFACES.map((s) => (
-          <li key={s.id}>
-            <button
-              onClick={() => setSurface(s.id)}
-              aria-current={surface === s.id ? "page" : undefined}
-              className={`w-full text-left px-3 py-1.5 rounded-md text-[13.5px] ${
-                surface === s.id
-                  ? "bg-surface text-primary"
-                  : "text-secondary hover:bg-white/5 hover:text-primary"
-              }`}
-            >
-              {s.label}
-            </button>
-          </li>
-        ))}
+        {SURFACES.map((s) => {
+          const NavIcon = NAV_ICONS[s.id];
+          const active = surface === s.id;
+          return (
+            <li key={s.id}>
+              <button
+                onClick={() => setSurface(s.id)}
+                aria-current={active ? "page" : undefined}
+                className={`w-full flex items-center gap-2.5 text-left px-3 py-1.5 rounded-lg text-[13.5px] active:scale-[0.98] ${
+                  active
+                    ? "bg-surface text-primary"
+                    : "text-secondary hover:bg-white/5 hover:text-primary"
+                }`}
+              >
+                <NavIcon className={active ? "text-amber" : "text-muted"} />
+                {s.label}
+              </button>
+            </li>
+          );
+        })}
       </ul>
       <WorkspacePanel />
-      <div className="mt-auto px-4 pt-3 text-muted font-mono text-[11px]">
+      <div className="mt-auto flex flex-col gap-1 px-4 pt-3 text-muted text-[12px]">
         <button
-          className="hover:text-secondary"
+          className="flex items-center justify-between hover:text-secondary"
           onClick={() => useApp.getState().setPalette(true)}
         >
-          ctrl+k commands
+          commands
+          <kbd className="font-mono text-[11px] rounded-sm bg-surface px-1.5 py-px text-secondary">
+            Ctrl K
+          </kbd>
         </button>
-        <a href="/rizz" className="block pt-1 hover:text-secondary">
-          legacy ui →
+        <a href="/rizz" className="hover:text-secondary">
+          legacy ui
         </a>
       </div>
     </nav>
@@ -134,7 +160,7 @@ export function Header() {
   };
   return (
     <header className="h-12 shrink-0 flex items-center gap-4 px-5 bg-panel">
-      <h1 className="text-[14px] font-semibold shrink-0">{label}</h1>
+      <h1 className="font-display text-[16px] font-semibold shrink-0">{label}</h1>
       {surface === "chat" && currentId && (
         <span className="flex items-center gap-1.5 min-w-0 max-w-[44%]">
           {editingWs ? (
@@ -264,7 +290,7 @@ function Canvas() {
   return (
     <main className="flex-1 overflow-y-auto bg-canvas flex items-center justify-center">
       <div className="text-center max-w-[380px] px-6">
-        <div className="font-mono text-[12px] text-muted mb-2 uppercase tracking-[0.1em]">
+        <div className="font-display text-[17px] text-primary mb-2">
           {meta?.label}
         </div>
         <p className="text-secondary text-[13.5px]">

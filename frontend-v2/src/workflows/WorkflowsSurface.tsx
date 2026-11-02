@@ -42,7 +42,7 @@ export default function WorkflowsSurface() {
     <main className="flex-1 overflow-y-auto p-6">
       <div className="max-w-[720px] mx-auto flex flex-col gap-4">
         <section className="rounded-lg bg-panel p-4">
-          <h3 className="font-mono text-[11px] text-muted uppercase tracking-[0.08em] mb-3">
+          <h3 className="section-title mb-3">
             workflows & methods
           </h3>
           <p className="text-muted text-[13px] mb-4">

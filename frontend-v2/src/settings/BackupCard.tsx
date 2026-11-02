@@ -140,7 +140,7 @@ export default function BackupCard() {
 
   return (
     <section className="rounded-lg bg-panel p-4">
-      <h3 className="font-mono text-[11px] text-muted uppercase tracking-[0.08em] mb-2">
+      <h3 className="section-title mb-2">
         backup
       </h3>
       <p className="text-[13px] text-secondary mb-3">

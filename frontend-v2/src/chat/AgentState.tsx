@@ -138,7 +138,7 @@ function WorkflowBlock({ runs }: { runs: WorkflowRun[] }) {
   if (runs.length === 0) return null;
   return (
     <div className="border-t border-line pt-1.5 flex flex-col gap-1.5">
-      <span className="font-mono text-[10.5px] text-muted uppercase tracking-[0.08em]">
+      <span className="text-[11.5px] text-muted">
         agent workflows
       </span>
       {runs.map((r: WorkflowRun) => (
@@ -241,7 +241,7 @@ function GovernanceBlock({ gov, onAnswer }: {
   return (
     <div className="border-t border-line pt-1.5 flex flex-col gap-1">
       <div className="flex items-center gap-2 flex-wrap">
-        <span className="font-mono text-[10.5px] text-muted uppercase tracking-[0.08em]">
+        <span className="text-[11.5px] text-muted">
           permitted
         </span>
         {gov.sandbox && (
@@ -501,7 +501,7 @@ function AcpBlock({
   return (
     <div className="border-t border-line pt-1.5 flex flex-col gap-1.5">
       <div className="flex items-center gap-2 flex-wrap">
-        <span className="font-mono text-[10.5px] text-muted uppercase tracking-[0.08em]">
+        <span className="text-[11.5px] text-muted">
           acp
         </span>
         {/* The live selects. Shown because these are the two things a session can
@@ -528,7 +528,7 @@ function AcpBlock({
 
       {hasPlan && (
         <div>
-          <div className="font-mono text-[10.5px] text-muted uppercase tracking-[0.08em] mb-0.5">
+          <div className="text-[11.5px] text-muted mb-0.5">
             plan review
           </div>
           <pre className="text-[11.5px] text-primary whitespace-pre-wrap break-words max-h-48 overflow-auto">
@@ -541,7 +541,7 @@ function AcpBlock({
 
       {members.length > 0 && (
         <div>
-          <div className="font-mono text-[10.5px] text-muted uppercase tracking-[0.08em] mb-0.5">
+          <div className="text-[11.5px] text-muted mb-0.5">
             delegations
           </div>
           <ul className="flex flex-col gap-0.5">
@@ -579,7 +579,7 @@ function AcpBlock({
 
       {queue.length > 0 && (
         <div>
-          <div className="font-mono text-[10.5px] text-muted uppercase tracking-[0.08em] mb-0.5">
+          <div className="text-[11.5px] text-muted mb-0.5">
             queued ({queue.length})
           </div>
           <ul className="flex flex-col gap-0.5">
@@ -842,7 +842,7 @@ export default function AgentState({
       {hasGoal && (
         <div>
           <div className="flex items-center gap-2 mb-0.5">
-            <span className="font-mono text-[10.5px] text-muted uppercase tracking-[0.08em]">
+            <span className="text-[11.5px] text-muted">
               goal
             </span>
             {phase && (
@@ -878,7 +878,7 @@ export default function AgentState({
 
       {todos.length > 0 && (
         <div>
-          <div className="font-mono text-[10.5px] text-muted uppercase tracking-[0.08em] mb-1">
+          <div className="text-[11.5px] text-muted mb-1">
             todos
           </div>
           <ul className="flex flex-col gap-0.5">
@@ -898,7 +898,7 @@ export default function AgentState({
 
       {subagents.length > 0 && (
         <div>
-          <div className="font-mono text-[10.5px] text-muted uppercase tracking-[0.08em] mb-1">
+          <div className="text-[11.5px] text-muted mb-1">
             subagents
           </div>
           <ul className="flex flex-col gap-0.5">

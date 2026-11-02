@@ -50,7 +50,7 @@ export function IdleUnloadForm({
 }) {
   return (
     <section className="rounded-lg bg-panel p-4">
-      <h3 className="font-mono text-[11px] text-muted uppercase tracking-[0.08em] mb-2">
+      <h3 className="section-title mb-2">
         engine
       </h3>
       {loadError !== null ? (

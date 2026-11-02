@@ -2,7 +2,7 @@
 // Right sidecar (params, grounding) arrives in Phase 4.
 import { useEffect, useRef, useState } from "react";
 import FloatWindow from "../FloatWindow";
-import { Attach, Close, Download, Duplicate } from "../Icon";
+import { Attach, Close, Download, Duplicate, Plus } from "../Icon";
 import { CHAT_FILTER_EVENT } from "../lib/chatFilter";
 import { responseError } from "../lib/listFetch";
 import MacroStrip from "./MacroStrip";
@@ -64,9 +64,10 @@ export function SessionRail() {
       <div className="p-2 flex flex-col gap-1.5">
         <button
           onClick={() => void newChat()}
-          className="w-full rounded-md bg-surface hover:bg-float px-3 py-1.5 text-[13px] text-left"
+          className="w-full flex items-center gap-2 rounded-lg bg-surface hover:bg-float px-3 py-1.5 text-[13px] text-left active:scale-[0.98]"
         >
-          + new chat
+          <Plus className="text-amber" />
+          new chat
         </button>
         <input
           ref={filterRef}
@@ -473,7 +474,9 @@ export function Composer() {
           </button>
         </div>
       )}
-      <div className="relative flex items-end gap-2 rounded-xl bg-surface px-3 py-2 focus-within:bg-float">
+      <div className="relative flex items-end gap-2 rounded-2xl bg-surface px-3.5 py-2.5
+                      shadow-[inset_0_0_0_1px_var(--color-line),0_12px_32px_-12px_rgb(12_9_7/0.8)]
+                      focus-within:shadow-[inset_0_0_0_1px_rgb(235_179_102/0.35),0_12px_32px_-12px_rgb(12_9_7/0.8)]">
         <CommandMenu rows={menuRows} selected={selected} onPick={complete} />
         <input ref={fileRef} type="file" accept="image/*" multiple hidden
                onChange={(e) => { stage(e.target.files); e.target.value = ""; }} />
@@ -541,7 +544,7 @@ export function Composer() {
         {streaming ? (
           <button
             onClick={stop}
-            className="shrink-0 rounded-md bg-red/15 text-red px-3 py-1.5 text-[13px] font-semibold"
+            className="shrink-0 rounded-xl bg-red/15 text-red px-3.5 py-1.5 text-[13px] font-semibold hover:bg-red/25 active:scale-[0.98]"
           >
             stop
           </button>
@@ -549,7 +552,7 @@ export function Composer() {
           <button
             onClick={submit}
             disabled={!draft.trim()}
-            className="shrink-0 rounded-md bg-amber/15 text-amber px-3 py-1.5 text-[13px] font-semibold disabled:opacity-40"
+            className="shrink-0 rounded-xl bg-amber text-canvas px-3.5 py-1.5 text-[13px] font-semibold hover:brightness-110 active:scale-[0.98] disabled:bg-amber/15 disabled:text-amber disabled:opacity-60 disabled:cursor-not-allowed"
           >
             send
           </button>
@@ -618,19 +621,24 @@ function CommandMenu({ rows, selected, onPick }: {
 export default function ChatSurface() {
   const loadSessions = useChat((s) => s.loadSessions);
   const [sidecar, setSidecar] = useState(false);
+  // The lamp breathes while this chat is generating — this tab's turn, or one
+  // the server is still running from a reload or another tab.
+  const writing = useChat((s) => selectStreaming(s) !== null ||
+    (s.currentId ? s.remoteStreaming[s.currentId] === true : false));
   useEffect(() => {
     void loadSessions();
   }, [loadSessions]);
   return (
     <div className="flex-1 flex min-w-0 min-h-0">
       <SessionRail />
-      <div className="flex-1 flex flex-col min-w-0 min-h-0 relative">
+      <div className="lamplight flex-1 flex flex-col min-w-0 min-h-0"
+           data-writing={writing ? "" : undefined}>
         <button
           onClick={() => setSidecar(!sidecar)}
           aria-expanded={sidecar}
           aria-label="This chat's settings"
           title="this chat — grounding, sampling, workspace"
-          className="absolute top-2 right-3 z-10 rounded-md bg-surface/80 hover:bg-float px-2 py-0.5 font-mono text-[12px] text-secondary"
+          className="absolute top-2 right-3 z-10 rounded-lg bg-surface/80 hover:bg-float px-2 py-0.5 font-mono text-[12px] text-secondary"
         >
           ⚙
         </button>

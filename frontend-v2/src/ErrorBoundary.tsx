@@ -33,7 +33,7 @@ export default class ErrorBoundary extends Component<Props, State> {
     return (
       <main className="flex-1 overflow-y-auto bg-canvas flex items-center justify-center">
         <div className="text-center max-w-[420px] px-6">
-          <div className="font-mono text-[12px] text-red uppercase tracking-[0.1em] mb-2">
+          <div className="font-display text-[17px] text-red first-letter:uppercase mb-2">
             this screen crashed
           </div>
           <p className="text-secondary text-[13.5px] mb-4 break-words">

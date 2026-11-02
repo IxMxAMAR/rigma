@@ -103,7 +103,7 @@ export function Launcher({ onLaunched, missionRef }: {
   const [busy, setBusy] = useState(false);
   return (
     <section className="rounded-lg bg-panel p-4">
-      <h3 className="font-mono text-[11px] text-muted uppercase tracking-[0.08em] mb-2">
+      <h3 className="section-title mb-2">
         new mission
       </h3>
       <textarea
@@ -284,7 +284,7 @@ function ActiveRun({ run, onAction }: { run: Run; onAction: () => void }) {
       <p className="text-[13px] text-secondary mb-3">{run.mission}</p>
       {run.pending_question?.q && (
         <div className="rounded-md bg-amber/10 border border-amber/30 p-3 mb-3">
-          <div className="font-mono text-[11px] text-amber uppercase tracking-[0.08em] mb-1">
+          <div className="text-[12px] font-semibold text-amber mb-1">
             the agent is asking you
           </div>
           <p className="text-[13px] text-primary mb-2">{run.pending_question.q}</p>
@@ -298,7 +298,7 @@ function ActiveRun({ run, onAction }: { run: Run; onAction: () => void }) {
           every step and not the objective they served. */}
       {run.spec?.objective && (
         <div className="rounded-md bg-panel px-3 py-2 mb-3">
-          <div className="font-mono text-[10.5px] text-muted uppercase tracking-[0.08em] mb-0.5">
+          <div className="text-[11.5px] text-muted mb-0.5">
             objective
             {run.spec.compiled === false && (
               <span className="text-amber normal-case tracking-normal">
@@ -503,7 +503,7 @@ export default function AutonomousSurface() {
           </section>
         )}
         <section className="rounded-lg bg-panel p-4">
-          <h3 className="font-mono text-[11px] text-muted uppercase tracking-[0.08em] mb-2">
+          <h3 className="section-title mb-2">
             history
           </h3>
           {actErr && <InlineError message={actErr} />}

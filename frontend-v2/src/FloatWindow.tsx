@@ -61,7 +61,7 @@ export default function FloatWindow({
           localStorage.setItem(key, JSON.stringify(pos));
         }}
       >
-        <span className="font-mono text-[11px] text-secondary uppercase tracking-[0.08em] flex-1">
+        <span className="section-title flex-1">
           {title}
         </span>
         <button

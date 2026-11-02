@@ -74,3 +74,71 @@ export const Duplicate = ({ size = 13, className }: P) => (
     <path d="M4 16c-1.1 0-2-.9-2-2V4c0-1.1.9-2 2-2h10c1.1 0 2 .9 2 2" />
   </svg>
 );
+
+export const Plus = ({ size = 14, className }: P) => (
+  <svg {...base(size)} className={className}>
+    <path d="M12 5v14M5 12h14" />
+  </svg>
+);
+
+// Sidebar navigation: one line icon per surface, 1.75 stroke so they sit
+// quieter than the action icons above.
+const nav = (size: number) => ({ ...base(size), strokeWidth: 1.75 });
+
+export const NavChat = ({ size = 16, className }: P) => (
+  <svg {...nav(size)} className={className}>
+    <path d="M21 12a8.5 8.5 0 0 1-12.3 7.6L4 20.5l1-4.4A8.5 8.5 0 1 1 21 12z" />
+  </svg>
+);
+
+export const NavAutonomous = ({ size = 16, className }: P) => (
+  <svg {...nav(size)} className={className}>
+    <circle cx="12" cy="12" r="9" />
+    <path d="m15.5 8.5-2 5-5 2 2-5z" />
+  </svg>
+);
+
+export const NavModels = ({ size = 16, className }: P) => (
+  <svg {...nav(size)} className={className}>
+    <path d="M21 8 12 3 3 8v8l9 5 9-5z" />
+    <path d="m3 8 9 5 9-5M12 13v8" />
+  </svg>
+);
+
+export const NavEngine = ({ size = 16, className }: P) => (
+  <svg {...nav(size)} className={className}>
+    <path d="M4.9 18a8.5 8.5 0 1 1 14.2 0" />
+    <path d="m12 14 3.5-4.5" />
+    <circle cx="12" cy="14" r="1.2" />
+  </svg>
+);
+
+export const NavMemory = ({ size = 16, className }: P) => (
+  <svg {...nav(size)} className={className}>
+    <path d="M6 3h12v18l-6-4-6 4z" />
+  </svg>
+);
+
+export const NavSkills = ({ size = 16, className }: P) => (
+  <svg {...nav(size)} className={className}>
+    <path d="M2 5h6a4 4 0 0 1 4 4v11a3 3 0 0 0-3-3H2z" />
+    <path d="M22 5h-6a4 4 0 0 0-4 4v11a3 3 0 0 1 3-3h7z" />
+  </svg>
+);
+
+export const NavWorkflows = ({ size = 16, className }: P) => (
+  <svg {...nav(size)} className={className}>
+    <circle cx="6" cy="19" r="2" />
+    <circle cx="18" cy="5" r="2" />
+    <path d="M8 19h8.5a3.5 3.5 0 0 0 0-7h-9a3.5 3.5 0 0 1 0-7H16" />
+  </svg>
+);
+
+export const NavSettings = ({ size = 16, className }: P) => (
+  <svg {...nav(size)} className={className}>
+    <path d="M4 6h10M18 6h2M4 12h4M12 12h8M4 18h12" />
+    <circle cx="16" cy="6" r="2" />
+    <circle cx="10" cy="12" r="2" />
+    <circle cx="18" cy="18" r="2" />
+  </svg>
+);

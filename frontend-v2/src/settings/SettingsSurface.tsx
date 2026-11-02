@@ -83,7 +83,7 @@ export default function SettingsSurface() {
         <BackupCard />
         <McpCard />
         <section className="rounded-lg bg-panel p-4">
-          <h3 className="font-mono text-[11px] text-muted uppercase tracking-[0.08em] mb-3">
+          <h3 className="section-title mb-3">
             presets
           </h3>
           {loadErr && (
@@ -215,7 +215,7 @@ export default function SettingsSurface() {
           </form>
         </section>
         <section className="rounded-lg bg-panel p-4">
-          <h3 className="font-mono text-[11px] text-muted uppercase tracking-[0.08em] mb-2">
+          <h3 className="section-title mb-2">
             interfaces
           </h3>
           <p className="text-[13px] text-secondary">

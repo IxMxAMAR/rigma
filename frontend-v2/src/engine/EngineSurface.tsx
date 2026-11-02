@@ -19,7 +19,7 @@ function Stat({ label, value, tone, title }: { label: string; value: string;
                                         title?: string }) {
   return (
     <div className="flex flex-col gap-0.5" title={title}>
-      <span className="font-mono text-[11px] text-muted uppercase tracking-[0.08em]">
+      <span className="text-[11.5px] text-muted">
         {label}
       </span>
       <span
@@ -126,7 +126,7 @@ export default function EngineSurface() {
     return (
       <main className="flex-1 flex items-center justify-center">
         <div className="text-center">
-          <div className="font-mono text-[12px] text-muted uppercase tracking-[0.1em] mb-2">
+          <div className="font-display text-[17px] text-primary first-letter:uppercase mb-2">
             engine
           </div>
           <p className="text-secondary text-[13.5px]">
@@ -174,7 +174,7 @@ export default function EngineSurface() {
             the app can see this: it is one WARN line in a log nobody opens. */}
         {findings.length > 0 && (
           <section className="rounded-lg bg-panel p-5">
-            <h3 className="font-mono text-[11px] text-muted uppercase tracking-[0.08em] mb-3">
+            <h3 className="section-title mb-3">
               engine decisions
             </h3>
             <div className="flex flex-col gap-3">
@@ -313,7 +313,7 @@ export default function EngineSurface() {
             shown rather than guessed. */}
         {stats && (
           <section className="rounded-lg bg-panel p-5">
-            <h3 className="font-mono text-[11px] text-muted uppercase tracking-[0.08em] mb-3">
+            <h3 className="section-title mb-3">
               usage
             </h3>
             <div className="grid grid-cols-2 sm:grid-cols-3 gap-4">
@@ -360,7 +360,7 @@ export default function EngineSurface() {
 
         {options.length > 0 && (
           <section className="rounded-lg bg-panel p-5">
-            <h3 className="font-mono text-[11px] text-muted uppercase tracking-[0.08em] mb-3">
+            <h3 className="section-title mb-3">
               switch to (on disk, no downloads)
             </h3>
             <ul className="flex flex-col gap-1">
@@ -388,7 +388,7 @@ export default function EngineSurface() {
             copyable; the tail bound is the server's own (`?lines=`). */}
         <details open className="rounded-lg bg-panel p-5">
           <summary className="cursor-pointer list-none">
-            <span className="font-mono text-[11px] text-muted uppercase tracking-[0.08em]">
+            <span className="section-title">
               engine log
             </span>
           </summary>

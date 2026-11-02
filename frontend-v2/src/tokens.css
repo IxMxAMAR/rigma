@@ -1,25 +1,41 @@
 /* RIGMA DESIGN CONSTITUTION tokens — docs/design/CONSTITUTION.md is law.
-   Never invent hex codes, spacing, or durations outside this file. */
+   Never invent hex codes, spacing, or durations outside this file.
+   Direction (2026-11): a lamplit study, not machine chrome. Warm walnut darks,
+   parchment text, honey lamplight; the model's prose is set like a book. */
 @import "tailwindcss";
 
 @theme {
-  /* Section 3: color architecture */
-  --color-canvas: #0d0d12;
-  --color-panel: #16161d;
-  --color-surface: #23232e;
-  --color-float: #2e2e3a;
-  --color-primary: #f2f2f5;
-  --color-secondary: #a0a0ab;
-  --color-muted: #686873;
-  --color-amber: #e8a94f;   /* telemetry */
-  --color-moss: #8fb573;    /* grounded / healthy */
-  --color-red: #e06c5f;     /* degraded only */
+  /* Section 3: color architecture — every step is warm, none is blue-black */
+  --color-canvas: #191513;
+  --color-panel: #211c19;
+  --color-surface: #2c2622;
+  --color-float: #38312c;
+  --color-primary: #f1e8dc;   /* parchment, not paper-white */
+  --color-secondary: #c8bcad;
+  --color-muted: #a99d90;     /* still 4.5:1 on panel and surface: muted text is read */
+  --color-amber: #ebb366;     /* lamplight: the accent, telemetry, the live turn */
+  --color-moss: #a3c487;      /* sage: grounded / healthy */
+  --color-red: #ec8074;       /* rosehip: degraded only */
+  --color-line: rgb(255 236 214 / 0.09);
+  /* `white/N` and `black/N` overlays are used for hover and scrims; warm them so
+     a hover lifts toward lamplight instead of toward cold grey. */
+  --color-white: #fff4e8;
+  --color-black: #0c0907;
 
-  /* Section 2: typography — Windows-native, offline, two weights only */
+  /* Section 2: typography — Windows-native, offline, two weights only.
+     Sitka is the reading face Windows ships; Georgia is the fallback. */
   --font-sans: "Segoe UI Variable Text", "Segoe UI", system-ui, sans-serif;
+  --font-serif: "Sitka Text", "Sitka", Georgia, Cambria, serif;
+  --font-display: "Sitka Subheading", "Sitka", Georgia, serif;
   --font-mono: "Cascadia Code", Consolas, ui-monospace, monospace;
 
-  /* Section 6: motion — 150ms ease-out, nothing else */
+  /* Section 5: softer corners, one step rounder than Tailwind's defaults */
+  --radius-sm: 0.3125rem;
+  --radius-md: 0.5rem;
+  --radius-lg: 0.75rem;
+  --radius-xl: 1rem;
+
+  /* Section 6: motion — 150ms ease-out for interface; the lamp is the exception */
   --ease-app: cubic-bezier(0, 0, 0.2, 1);
 }
 
@@ -46,39 +62,85 @@ body {
   transition-timing-function: var(--ease-app);
 }
 :focus-visible { outline: 2px solid var(--color-amber); outline-offset: 2px; }
-::selection { background: rgba(232, 169, 79, 0.2); }
+::selection { background: rgb(235 179 102 / 0.26); }
 * { scrollbar-width: thin; scrollbar-color: var(--color-float) transparent; }
 
-/* markdown prose inside the transcript — constitution-conformant, no plugin */
-.prose-rigma { color: var(--color-primary); }
-.prose-rigma p { margin: 0.4em 0; }
+/* The lamp. One pool of warm light over the conversation, and the only
+   decoration in the app. While the model is writing it breathes, slowly — the
+   owner could not tell a long silent think from a dead turn (2026-10-23), and a
+   lamp that is visibly on answers that from across the room. */
+.lamplight { position: relative; isolation: isolate; }
+.lamplight::before {
+  content: ""; position: absolute; inset: 0; z-index: -1; pointer-events: none;
+  background:
+    radial-gradient(ellipse 58% 360px at 50% -40px, rgb(235 179 102 / 0.085), transparent 72%),
+    radial-gradient(ellipse 90% 70% at 50% 110%, rgb(12 9 7 / 0.55), transparent 70%);
+  opacity: 0.8;
+  transition: opacity 600ms var(--ease-app);
+}
+.lamplight[data-writing]::before {
+  opacity: 1;
+  animation: lamp-breathe 3.6s ease-in-out infinite alternate;
+}
+@keyframes lamp-breathe { from { opacity: 0.82; } to { opacity: 1; } }
+
+/* A card or panel heading: the reading face, sentence case. Replaces the
+   tracked-uppercase mono label, which read as instrument panel, not study. */
+.section-title {
+  display: block;
+  font-family: var(--font-display);
+  font-size: 15.5px; font-weight: 600; line-height: 1.3;
+  color: var(--color-primary);
+}
+.section-title::first-letter { text-transform: uppercase; }
+
+/* markdown prose inside the transcript — set like a book page */
+.prose-rigma {
+  color: var(--color-primary);
+  font-family: var(--font-serif);
+  font-size: 15.5px;
+  line-height: 1.72;
+  font-variant-numeric: oldstyle-nums proportional-nums;
+  hanging-punctuation: first;
+  text-wrap: pretty;
+}
+.prose-rigma p { margin: 0.55em 0; }
+/* a book measure for running text; code and tables keep the full column */
+.prose-rigma :is(p, li, blockquote, h1, h2, h3) { max-width: 36em; }
 .prose-rigma h1, .prose-rigma h2, .prose-rigma h3 {
-  font-weight: 600; margin: 0.9em 0 0.35em; line-height: 1.3; }
+  font-family: var(--font-display);
+  font-weight: 600; margin: 1.1em 0 0.4em; line-height: 1.3; }
 .prose-rigma h1 { font-size: 1.25em; }
 .prose-rigma h2 { font-size: 1.15em; }
 .prose-rigma h3 { font-size: 1.05em; }
 .prose-rigma ul, .prose-rigma ol { padding-left: 1.4em; margin: 0.4em 0; }
 .prose-rigma li { margin: 0.15em 0; }
 .prose-rigma code {
-  font-family: var(--font-mono); font-size: 0.9em;
+  font-family: var(--font-mono); font-size: 0.82em;
   background: var(--color-surface); padding: 0.1em 0.35em; border-radius: 5px; }
 .prose-rigma pre {
-  background: var(--color-panel); border-radius: 9px;
-  padding: 12px; margin: 0.6em 0; overflow-x: auto; }
-.prose-rigma pre code { background: none; padding: 0; font-size: 12.5px; }
+  background: var(--color-panel); border-radius: 12px;
+  padding: 12px 16px; margin: 0.8em 0; overflow-x: auto;
+  box-shadow: inset 0 0 0 1px var(--color-line); }
+.prose-rigma pre code { background: none; padding: 0; font-size: 12.5px;
+  line-height: 1.55; }
 .prose-rigma blockquote {
-  border-left: 2px solid var(--color-float); color: var(--color-secondary);
-  padding-left: 12px; margin: 0.5em 0; }
-.prose-rigma table { border-collapse: collapse; margin: 0.6em 0;
-  font-size: 0.95em; }
+  border-left: 2px solid rgb(235 179 102 / 0.4); color: var(--color-secondary);
+  font-style: italic; padding-left: 16px; margin: 0.8em 0; }
+/* tables are data, not prose: back to the interface face */
+.prose-rigma table { border-collapse: collapse; margin: 0.8em 0;
+  font-family: var(--font-sans); font-size: 13.5px; line-height: 1.5;
+  font-variant-numeric: lining-nums tabular-nums; }
 .prose-rigma th, .prose-rigma td {
-  padding: 4px 10px; border-bottom: 1px solid rgba(255,255,255,0.06); }
+  padding: 4px 12px; border-bottom: 1px solid var(--color-line); }
 .prose-rigma th { color: var(--color-secondary); font-weight: 600;
   text-align: left; }
-.prose-rigma a { color: var(--color-amber); }
+.prose-rigma a { color: var(--color-amber); text-underline-offset: 3px; }
 .prose-rigma a:hover { text-decoration: underline; }
-.prose-rigma hr { border: 0; border-top: 1px solid rgba(255,255,255,0.08);
-  margin: 1em 0; }
+/* a scene break, the way a book marks one */
+.prose-rigma hr { border: 0; height: 1.6em; margin: 1.2em 0; text-align: center; }
+.prose-rigma hr::after { content: "\2042"; color: var(--color-muted);
+  font-size: 15px; line-height: 1.6em; }
 
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after {

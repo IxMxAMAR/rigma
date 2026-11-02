@@ -99,7 +99,7 @@ export function EngineCard() {
 
   return (
     <section className="rounded-lg bg-panel p-3 flex flex-col gap-1.5">
-      <h3 className="font-mono text-[11px] text-muted uppercase tracking-[0.08em]">
+      <h3 className="section-title">
         engine — affects every chat
       </h3>
 
@@ -883,7 +883,7 @@ export function SamplingCard() {
 
   return (
     <section className="rounded-lg bg-panel p-3 flex flex-col gap-1.5">
-      <h3 className="font-mono text-[11px] text-muted uppercase tracking-[0.08em]">
+      <h3 className="section-title">
         this chat
       </h3>
       <label className="flex items-center gap-2 text-[12.5px]"
@@ -1063,7 +1063,7 @@ export function SamplingCard() {
           too. Off is the honest starting point; turning one on is a real
           grant, so each sentence says exactly what it permits. */}
       <fieldset className="mt-1 rounded-md bg-surface px-2.5 py-2 flex flex-col gap-1.5">
-        <legend className="px-1 font-mono text-[10.5px] text-muted uppercase tracking-[0.08em]">
+        <legend className="px-1 text-[11.5px] text-muted">
           this chat may
         </legend>
         {GRANTS.map((g) => (
@@ -1260,7 +1260,7 @@ export function MethodCard({ onApplied }: { onApplied?: () => void }) {
 
   return (
     <section className="rounded-lg bg-panel p-3 flex flex-col gap-1.5">
-      <h3 className="font-mono text-[11px] text-muted uppercase tracking-[0.08em]">
+      <h3 className="section-title">
         method
       </h3>
       <p className="text-[11.5px] text-muted -mt-0.5">

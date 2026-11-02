@@ -85,7 +85,7 @@ export default function WorkspacePanel() {
         <button
           onClick={() => { setDraft(data?.path ?? ""); setEditing(!editing); }}
           aria-label="Set workspace folder" title="click to change folder"
-          className="font-mono text-[10.5px] text-muted hover:text-secondary uppercase tracking-[0.08em] flex-1 text-left inline-flex items-center gap-1.5"
+          className="text-[12px] text-muted hover:text-secondary flex-1 text-left inline-flex items-center gap-1.5"
         >
           workspace <EditIcon size={10} />
         </button>

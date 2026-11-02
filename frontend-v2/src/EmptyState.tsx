@@ -13,20 +13,20 @@ export default function EmptyState({ title, body, actionLabel, onAction }: {
   onAction?: () => void;
 }) {
   return (
-    <div className="text-center pt-16 pb-4">
-      <div className="font-mono text-[14px] text-muted mb-2" aria-hidden="true">
+    <div className="text-center pt-16 pb-4 flex flex-col items-center gap-2">
+      <div className="text-[15px] text-amber/70" aria-hidden="true">
         ◇
       </div>
-      <div className="font-mono text-[12px] text-muted uppercase tracking-[0.1em] mb-2">
+      <div className="font-display text-[17px] text-primary first-letter:uppercase">
         {title}
       </div>
-      <p className="text-secondary text-[13.5px] max-w-[420px] mx-auto">
+      <p className="text-secondary text-[13.5px] max-w-[420px]">
         {body}
       </p>
       {actionLabel && onAction && (
         <button
           onClick={onAction}
-          className="mt-3 rounded-md bg-amber/15 text-amber px-3 py-1.5 text-[13px] font-semibold"
+          className="mt-1 rounded-lg bg-amber/15 text-amber px-3.5 py-1.5 text-[13px] font-semibold hover:bg-amber/25 active:scale-[0.98]"
         >
           {actionLabel}
         </button>

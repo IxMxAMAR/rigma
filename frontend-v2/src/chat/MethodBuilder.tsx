@@ -51,7 +51,7 @@ export default function MethodBuilder({ draftId }: { draftId: string }) {
 
   return (
     <section className="rounded-lg bg-panel p-3 flex flex-col gap-1.5">
-      <h3 className="font-mono text-[11px] text-muted uppercase tracking-[0.08em]">
+      <h3 className="section-title">
         new method
       </h3>
 

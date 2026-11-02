@@ -163,7 +163,7 @@ function Bubble({ m, tailNotice }: { m: ChatMessage; tailNotice?: string }) {
       <div
         className={
           isUser
-            ? "max-w-[78%] rounded-lg bg-surface px-4 py-2.5 text-[14px] whitespace-pre-wrap break-words"
+            ? "max-w-[78%] rounded-2xl rounded-br-md bg-surface px-4 py-2.5 text-[14px] leading-relaxed whitespace-pre-wrap break-words shadow-[inset_0_0_0_1px_var(--color-line)]"
             : "max-w-full text-[14px]"
         }
       >
@@ -589,6 +589,14 @@ function TurnError({ text, onClose }: { text: string; onClose: () => void }) {
 
 const WINDOW = 150;
 
+/** The empty chat's welcome, by the local hour. Exported for its test. */
+export function greeting(hour: number): string {
+  if (hour >= 5 && hour < 12) return "Good morning";
+  if (hour >= 12 && hour < 17) return "Good afternoon";
+  if (hour >= 17 && hour < 22) return "Good evening";
+  return "Burning the midnight oil";
+}
+
 export default function Transcript() {
   const messages = useChat((s) => s.messages);
   const streaming = useChat(selectStreaming);
@@ -661,12 +669,12 @@ export default function Transcript() {
     >
       <div className="max-w-[760px] mx-auto flex flex-col gap-4">
         {messages.length === 0 && !streaming && (
-          <div className="text-center pt-24">
-            <div className="font-mono text-[12px] text-muted uppercase tracking-[0.1em] mb-2">
-              new conversation
+          <div className="text-center pt-28 flex flex-col items-center gap-2">
+            <div className="font-display text-[27px] leading-tight text-primary">
+              {greeting(new Date().getHours())}
             </div>
-            <p className="text-secondary text-[13.5px]">
-              Send a message to the loaded model. Ctrl+K for commands.
+            <p className="text-secondary text-[14px]">
+              Write to the loaded model below. Ctrl K opens commands.
             </p>
           </div>
         )}

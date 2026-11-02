@@ -519,7 +519,7 @@ function VariantChips({ axes, on, toggle, counts }: {
 }) {
   return (
     <div className="flex items-center gap-1.5 px-3 pb-2 flex-wrap">
-      <span className="font-mono text-[10px] text-muted uppercase tracking-[0.06em] mr-0.5">
+      <span className="font-mono text-[10.5px] text-muted mr-0.5">
         variants
       </span>
       {axes.map((a) => (
@@ -622,7 +622,7 @@ function QuantTable({ card, rows, onAction, best, extra }: {
           below, so changing one here without the other silently un-aligns the
           column — the cells are the components CtxCell/RunsCell/QualityCell. */}
       <div className="flex items-center gap-2 px-3 pb-1 font-mono text-[10px]
-                      text-muted uppercase tracking-[0.06em]">
+                      text-muted">
         <span className="w-1.5 shrink-0" />
         <span className="w-24 shrink-0">quant</span>
         <span className="w-[52px] shrink-0 text-right">size</span>
@@ -982,7 +982,7 @@ function RepoPreview({ id, cfg }: { id: string; cfg: FitConfig }) {
                       counts={v.counts} />
       )}
       <div className="flex items-center gap-2 px-3 pb-1 font-mono text-[10px]
-                      text-muted uppercase tracking-[0.06em]">
+                      text-muted">
         <span className="w-24 shrink-0">quant</span>
         <span className="w-[52px] shrink-0 text-right">size</span>
         <span className="w-[46px] shrink-0 text-right">ctx</span>
@@ -1069,8 +1069,8 @@ function HfSearch({ onAdded, cfg, inputRef }: {
 
   return (
     <section className="rounded-lg bg-panel p-4">
-      <h3 className="font-mono text-[11px] text-muted uppercase tracking-[0.08em] mb-2">
-        add from hugging face
+      <h3 className="section-title mb-2">
+        add from Hugging Face
       </h3>
       <input
         ref={inputRef}
@@ -1161,7 +1161,7 @@ function FitControls({ cfg, onChange }: {
   const sel = "rounded bg-surface px-1.5 py-0.5 font-mono text-[11px] outline-none";
   return (
     <div className="flex flex-wrap items-center gap-x-4 gap-y-1.5 rounded-lg bg-panel px-4 py-2">
-      <span className="font-mono text-[10px] text-muted uppercase tracking-[0.08em]">
+      <span className="font-mono text-[10.5px] text-muted">
         assume
       </span>
 

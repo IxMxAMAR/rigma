@@ -241,7 +241,7 @@ export default function ControlPanel({ sessionId, harness, transport, hasSession
               list already implies. */}
           {config.length > 0 && (
             <div className="flex flex-col gap-1 border-t border-muted/20 pt-1.5 mt-0.5">
-              <span className="text-[10.5px] text-muted uppercase tracking-[0.08em]">
+              <span className="text-[11.5px] text-muted">
                 session settings
               </span>
               {config.map((c: AcpConfigOption, i) => {
@@ -293,7 +293,7 @@ export default function ControlPanel({ sessionId, harness, transport, hasSession
               matching the server on the next mcode version, which is exactly why
               this operation had no UI until the real list reached a consumer. */}
           <div className="flex flex-col gap-1 border-t border-muted/20 pt-1.5 mt-0.5">
-            <span className="text-[10.5px] text-muted uppercase tracking-[0.08em]">
+            <span className="text-[11.5px] text-muted">
               session mode
             </span>
             {modes.unknown ? (
