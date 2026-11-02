@@ -80,3 +80,42 @@ def test_linux_takes_a_backend_the_owner_registered_an_engine_for(tmp_path, monk
     engine_registry.register(engine_registry.CustomEngine(
         name="anything", path="/opt/llama-server"))
     assert _backend(prof) == "vulkan"
+
+
+def test_a_backend_only_a_registered_engine_serves_launches_that_engine(
+        tmp_path, monkeypatch):
+    """(REVIEW-2026-11 regression of placement-5) `_backend` now picks linux/cuda
+    because the owner registered a cuda build - but the launch seam only used a
+    registered engine when the model was on disk AND its types were scanned, so
+    every other launch asked `ensure_engine` for a pinned linux/cuda build that
+    does not exist, and `rigma up` fell back to a CPU model instead."""
+    from rigma import engine_registry, runtime, server_ops
+    from rigma.models import GgufFile
+    monkeypatch.setenv("RIGMA_HOME", str(tmp_path))
+    exe = tmp_path / "llama-server"
+    exe.write_bytes(b"")
+    engine_registry.register(engine_registry.CustomEngine(
+        name="mycuda", path=str(exe), backend="cuda"))
+
+    def no_pin(backend, os_name):
+        raise RuntimeError(f"no pinned engine build for {os_name}/{backend}")
+    monkeypatch.setattr(runtime, "ensure_engine", no_pin)
+    monkeypatch.setattr(runtime, "has_engine_asset", lambda b, o: False)
+    gguf = GgufFile(repo="r", file="not-downloaded-yet.gguf", bytes=1, quant="Q4")
+    got, record = server_ops.engine_binary_for(gguf, "cuda", "linux")
+    assert got == exe and record["kind"] == "registered"
+    assert record["name"] == "mycuda"
+
+
+def test_a_pinned_backend_still_uses_the_pin(tmp_path, monkeypatch):
+    from rigma import engine_registry, runtime, server_ops
+    from rigma.models import GgufFile
+    monkeypatch.setenv("RIGMA_HOME", str(tmp_path))
+    engine_registry.register(engine_registry.CustomEngine(
+        name="myvk", path=str(tmp_path / "x"), backend="vulkan"))
+    pin = tmp_path / "pinned-llama-server"
+    monkeypatch.setattr(runtime, "has_engine_asset", lambda b, o: True)
+    monkeypatch.setattr(runtime, "ensure_engine", lambda b, o: pin)
+    gguf = GgufFile(repo="r", file="m.gguf", bytes=1, quant="Q4")
+    got, record = server_ops.engine_binary_for(gguf, "vulkan", "windows")
+    assert got == pin and record["kind"] == "pinned"

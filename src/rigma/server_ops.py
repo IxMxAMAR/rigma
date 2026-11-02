@@ -256,6 +256,20 @@ def engine_binary_for(gguf, backend: str, os_name: str):
         return custom.exe, {"kind": "registered", "name": custom.name,
                             "path": str(custom.exe), "source": custom.source,
                             "is_prism_fork": engine_compat.engine_is_prism_fork(custom)}
+    # (REVIEW-2026-11) A backend with no pinned build is only ever chosen because
+    # the owner registered an engine for it (`resolve._backend`). The type-matched
+    # pick above declines before the model is downloaded, or for an engine whose
+    # types were never scanned - and asking `ensure_engine` for a pin that does not
+    # exist then failed every launch on that backend. The owner's own build for
+    # that backend is the only engine that can serve it.
+    if not runtime.has_engine_asset(backend, os_name):
+        from . import engine_registry
+        own = next((e for e in engine_registry.load().values()
+                    if e.backend == backend and e.exe.exists()), None)
+        if own is not None:
+            return own.exe, {"kind": "registered", "name": own.name,
+                             "path": str(own.exe), "source": own.source,
+                             "is_prism_fork": engine_compat.engine_is_prism_fork(own)}
     exe = runtime.ensure_engine(backend, os_name)
     return exe, {"kind": "pinned", "name": f"{os_name}/{backend}",
                  "path": str(exe), "source": "", "is_prism_fork": False}
