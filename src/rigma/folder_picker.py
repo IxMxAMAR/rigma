@@ -22,6 +22,7 @@ reported as a reason rather than as an empty path: "the owner cancelled" and
 """
 from __future__ import annotations
 
+import base64
 import os
 import platform
 import subprocess
@@ -135,7 +136,12 @@ try {
     $picked = $fb.SelectedPath
   } else { $picked = $null }
 }
-if ($picked) { Write-Output ('OK:' + $picked); exit 0 }
+# Base64 of the UTF-8 bytes, so the path never meets a code page: a redirected
+# stdout is written in the console's OEM page and read back in Python's ANSI one.
+if ($picked) {
+  Write-Output ('OK:' + [Convert]::ToBase64String([Text.Encoding]::UTF8.GetBytes($picked)))
+  exit 0
+}
 exit 3
 """
 
@@ -153,9 +159,15 @@ def pick_folder(initial: str = "", *, timeout: float = 300.0) -> Picked:
     if platform.system() != "Windows":
         return Picked(reason="the native folder picker is Windows-only")
     env = {**os.environ, "RIGMA_PICK_INITIAL": str(initial or "")}
+    # (REVIEW-2026-11 tools-harness-3 / frontend-4) The path arrives as base64
+    # of its UTF-8 bytes. Read in the locale code page, `D:\Café` came back as
+    # `D:\Caf‚` and was saved as the workspace, and `D:\Müsik` crashed the
+    # reader thread into a bogus "exited with code 0". `errors="replace"` keeps
+    # stderr, which is still in the OEM page, from doing the same.
     try:
         proc = subprocess.run([*_PS_FLAGS, _PS_SCRIPT], capture_output=True,
-                              text=True, timeout=timeout, env=env)
+                              text=True, encoding="utf-8", errors="replace",
+                              timeout=timeout, env=env)
     except FileNotFoundError:
         return Picked(reason="powershell was not found on PATH")
     except subprocess.TimeoutExpired:
@@ -163,7 +175,8 @@ def pick_folder(initial: str = "", *, timeout: float = 300.0) -> Picked:
                              f"{int(timeout)}s")
     for line in reversed((proc.stdout or "").splitlines()):
         if line.startswith("OK:"):
-            return Picked(path=line[3:].strip())
+            return Picked(path=base64.b64decode(line[3:].strip())
+                          .decode("utf-8"))
     if proc.returncode == 3:
         return Picked(cancelled=True)
     detail = " ".join((proc.stderr or "").split())[-300:]

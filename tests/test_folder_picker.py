@@ -4,6 +4,7 @@ No test here shows a dialog. `subprocess.run` is stubbed for the mapping and
 `folder_picker.pick_folder` is stubbed for the route, so a CI machine with no
 desktop (and no Windows) still covers every branch the caller can see.
 """
+import base64
 import subprocess
 
 import pytest
@@ -26,11 +27,15 @@ def _fake_run(result, seen=None):
     return run
 
 
+def _ok(path):
+    return "OK:" + base64.b64encode(path.encode("utf-8")).decode() + "\r\n"
+
+
 def test_a_chosen_folder_comes_back_as_a_path(monkeypatch):
     monkeypatch.setattr(folder_picker.platform, "system", lambda: "Windows")
     seen = []
     monkeypatch.setattr(folder_picker.subprocess, "run",
-                        _fake_run(_Proc(stdout="OK:D:\\Writing\r\n"), seen))
+                        _fake_run(_Proc(stdout=_ok("D:\\Writing")), seen))
     got = folder_picker.pick_folder("C:\\start")
     assert got == folder_picker.Picked(path="D:\\Writing")
     # -STA is what the COM dialog needs; the start folder rides in the env, not
@@ -39,6 +44,28 @@ def test_a_chosen_folder_comes_back_as_a_path(monkeypatch):
     assert "-STA" in cmd
     assert kw["env"]["RIGMA_PICK_INITIAL"] == "C:\\start"
     assert "C:\\start" not in " ".join(cmd)
+
+
+@pytest.mark.parametrize("want", ["D:\\Café", "D:\\Müsik", "C:\\Users\\Bjö€rn",
+                                  "D:\\日本"])
+def test_a_non_ascii_folder_survives_the_round_trip(monkeypatch, want):
+    # REVIEW-2026-11 tools-harness-3 / frontend-4. Windows PowerShell writes a
+    # redirected stdout in the OEM code page (cp437 here) and Python read it in
+    # the ANSI one (cp1252): `Café` came back `Caf‚` and was saved as the
+    # workspace, `Müsik` crashed the reader. This fake does what that pair did,
+    # unless the script hands the path over in a code-page-proof form.
+    monkeypatch.setattr(folder_picker.platform, "system", lambda: "Windows")
+
+    def run(cmd, **kw):
+        if "ToBase64String" in cmd[-1]:
+            raw = _ok(want).encode("ascii")
+        else:
+            raw = ("OK:" + want + "\r\n").encode("cp437", "replace")
+        out = raw.decode(kw.get("encoding") or "cp1252",
+                         kw.get("errors") or "strict")
+        return _Proc(stdout=out)
+    monkeypatch.setattr(folder_picker.subprocess, "run", run)
+    assert folder_picker.pick_folder() == folder_picker.Picked(path=want)
 
 
 def test_closing_the_dialog_is_a_cancel_not_a_failure(monkeypatch):

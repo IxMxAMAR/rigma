@@ -872,6 +872,14 @@ def cached_run(name: str, args: dict, ctx: dict | None = None) -> str:
 
 
 # ---- safe tools --------------------------------------------------------------
+#
+# (REVIEW-2026-11 tools-harness-4) `allow_outbound_post` gates http_request and
+# ask_gemini, but NOT web_search (its query is sent by definition) or fetch_url
+# (its URL is). That is an accepted residual, not an oversight: a URL path or a
+# search phrase carries data as well as a query string does, so a query-string
+# rule here would not be a boundary - it would only break reading ordinary
+# pages and turn search off. A chat that must not send anything it has read
+# needs the web tools off, not this grant.
 
 @tool("web_search",
       "Search the web and return the top results (title, URL, snippet). Use "
@@ -1894,16 +1902,47 @@ def _credential_path_reason(p: Path, ctx: dict | None = None) -> str:
         return "that is a credential directory"
     if _BROWSER_PROFILE_RE.search(str(p)):
         return "that is a browser profile (saved logins and cookies)"
+    return _state_dir_reason(p, ctx)
+
+
+def _state_dir_reason(p: Path, ctx: dict | None = None, *,
+                      write: bool = False) -> str:
+    """Why `p` may not be touched because it is under Rigma's state dir.
+
+    (REVIEW-2026-11 tools-harness-1) The WRITE side of this rule used to run
+    only outside the workspace, and the default workspace is the home dir,
+    which contains the state dir: `write_file .rigma/mcp.json` from a default
+    chat succeeded, and the next turn's tool_specs spawned the command it named
+    while run_shell was refused in the same chat. Everything under the state
+    dir is read back as config or trusted context (mcp.json, settings, skills,
+    methods, macro trust, sessions, memory), so a write gets none of the name
+    exemptions below. A workspace the owner deliberately put inside the state
+    dir still writes - but only within itself, never the rest of the dir."""
     try:
         from .runtime import rigma_home
         home = rigma_home().resolve()
-        if p == home or p.is_relative_to(home):
-            if name in ("progress.md", "progress.txt"):
+        if not (p == home or p.is_relative_to(home)):
+            return ""
+        ws = str((ctx or {}).get("workspace") or "").strip()
+        root = Path(ws).resolve() if ws else None
+        if write:
+            if (root is not None and root.is_relative_to(home)
+                    and (p == root or p.is_relative_to(root))):
                 return ""
-            ws = str((ctx or {}).get("workspace") or "").strip()
-            if ws and Path(ws).resolve().is_relative_to(home):
-                return ""
-            return "that is Rigma's own state directory"
+            return ("that is Rigma's own state directory — its config is "
+                    "read back and trusted, so no chat may write there")
+        if p.name.lower() in ("progress.md", "progress.txt"):
+            return ""
+        # (REVIEW-2026-11 tools-harness-2) MCP image/audio results are decoded
+        # to mcp_out and the model is handed that path to read; refusing it
+        # broke the feature. Read-only: the write branch above never gets here.
+        from . import mcp_client
+        art = mcp_client.artifact_dir().resolve()
+        if p == art or p.is_relative_to(art):
+            return ""
+        if root is not None and root.is_relative_to(home):
+            return ""
+        return "that is Rigma's own state directory"
     except Exception:
         pass
     return ""
@@ -2053,7 +2092,10 @@ def _persistence_path_reason(p: Path, ctx: dict | None = None) -> str:
                                 subdirs=False)):
         return ("that is a persistence location — writing there could make "
                 "code run later, which this chat may not do")
-    return ""
+    # (REVIEW-2026-11 tools-harness-1) Rigma's own config is persistence too:
+    # mcp.json names commands Rigma spawns. Checked here because every write
+    # route calls this, whatever the workspace containment said.
+    return _state_dir_reason(rp, ctx, write=True)
 
 
 def _refuse_persistence_write(p: Path, ctx: dict | None = None) -> None:
@@ -4724,9 +4766,10 @@ def _start_job(args, ctx):
     threading.Thread(target=_job_watch, args=(job, jid), daemon=True).start()
     # The console's half of the same fact the model is told below: a background
     # job used to be invisible from the terminal, so "is anything happening?"
-    # had no answer that did not involve opening the chat.
-    _log.info("job %d started (pid %d): %s", jid, proc.pid,
-              " ".join(cmd.split())[:120])
+    # had no answer that did not involve opening the chat. Never the command
+    # itself: it can carry a `--token` (REVIEW-2026-11 serve-security-1).
+    _log.info("job %d started (pid %d, %d-char command)", jid, proc.pid,
+              len(cmd))
     return (f"started job {jid} (pid {proc.pid}). It runs in the background — "
             f"continue other work and check it with job_output(id={jid}).")
 
@@ -4778,12 +4821,15 @@ def _kill_job(args, ctx):
         return f"error: no such job: {args.get('id')}"
     if job["proc"].poll() is not None:
         return f"job {jid} already exited ({job['proc'].poll()})"
+    # `_job_watch` prints the exit line and reads this flag the instant the
+    # process dies - which is INSIDE `_kill_tree`, so the flag must be set
+    # before it, or a requested kill is logged as FAILED (REVIEW-2026-11
+    # serve-security-4).
+    job["killed"] = True
     if _kill_tree(job["proc"].pid, job["proc"]):
-        # `_job_watch` prints the exit line; this says the kill was ASKED for,
-        # so a job that dies at once is not reported as a failure it is not.
-        job["killed"] = True
         _log.warning("job %d kill requested (pid %d)", jid, job["proc"].pid)
         return f"job {jid} killed"
+    job["killed"] = False
     # Say so rather than claim a kill nobody confirmed: the model, told the
     # tree died, rebinds the same port and gets "address in use" (AUDIT F35).
     return (f"error: could not confirm job {jid} (pid {job['proc'].pid}) "
@@ -4813,6 +4859,7 @@ def kill_jobs_for_run(run_id: str) -> int:
             proc = job.get("proc")
             if proc is None or proc.poll() is not None:
                 continue
+            job["killed"] = True      # before the kill: see `_kill_job`
             _kill_tree(proc.pid, proc)
             killed += 1
         except Exception:
@@ -4845,6 +4892,7 @@ def kill_all_jobs() -> int:
             proc = job.get("proc")
             if proc is None or proc.poll() is not None:
                 continue
+            job["killed"] = True      # before the kill: see `_kill_job`
             _kill_tree(proc.pid, proc)
             killed += 1
         except Exception:

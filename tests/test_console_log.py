@@ -101,7 +101,7 @@ def test_brief_args_is_one_ascii_line_and_counts_what_it_dropped():
     line = serve._brief_args({"path": "C:/a/b/c.txt", "q": "x" * 200,
                               "n": 3, "extra": True, "more": [1, 2]})
     assert "\n" not in line
-    assert line.startswith("(path=C:/a/b/c.txt, q=")
+    assert line.startswith("(path:12, q:200")
     assert "+2 more" in line, "dropped arguments must be counted, not implied"
     assert line.isascii(), "a Windows console is not UTF-8"
 
@@ -109,6 +109,56 @@ def test_brief_args_is_one_ascii_line_and_counts_what_it_dropped():
 def test_brief_args_empty_for_no_arguments():
     assert serve._brief_args(None) == ""
     assert serve._brief_args({}) == ""
+
+
+def test_brief_args_names_keys_and_sizes_never_values():
+    # REVIEW-2026-11 serve-security-1: this line lands in the detached log and
+    # the container log, and argument values carry tokens and the owner's prose.
+    line = serve._brief_args({
+        "url": "https://example.invalid/?t=SYNTHETIC-url",
+        "headers": {"Authorization": "Bearer sk-SYNTHETIC0123456789abcdef"},
+        "value": "SYNTHETIC 12 Example Street, Springfield"})
+    assert "SYNTHETIC" not in line and "Bearer" not in line, line
+    for key in ("url", "headers", "value"):
+        assert key in line, line
+
+
+def test_the_job_start_line_does_not_print_the_command(monkeypatch, tmp_path,
+                                                       caplog):
+    from rigma import tools
+
+    class _Proc:                     # nothing is launched: the spawn is faked
+        pid = 4242
+
+        def __init__(self):
+            self.stdout, self.stderr = io.StringIO(""), io.StringIO("")
+
+        def poll(self):
+            return None
+
+        def wait(self, timeout=None):
+            return 0
+
+    monkeypatch.setattr(tools, "_JOBS", {})
+    monkeypatch.setattr(tools, "exec_decision", lambda cmd, ctx: (True, ""))
+    monkeypatch.setattr(tools, "_launch_killable", lambda *a: _Proc())
+    with caplog.at_level(logging.INFO, logger="rigma.tools"):
+        out = tools._start_job(
+            {"command": "tool login --token hf_SYNTHETICTOKEN0123456789"},
+            {"workspace": str(tmp_path)})
+    assert out.startswith("started job 1"), out
+    assert "job 1 started (pid 4242" in caplog.text
+    assert "SYNTHETIC" not in caplog.text, caplog.text
+
+
+def test_memory_lines_name_a_rule_by_id_not_by_its_text(caplog):
+    from rigma import memory
+    rows = [{"id": f"r{i}", "kind": "pitfall",
+             "text": f"SYNTHETIC private rule {i}"} for i in range(3)]
+    with caplog.at_level(logging.INFO, logger="rigma.memory"):
+        assert memory._cap_rows(rows, cap=2)
+    assert "evicted" in caplog.text
+    assert "SYNTHETIC" not in caplog.text, caplog.text
 
 
 def test_run_ui_installs_the_handler_before_serving(monkeypatch):
@@ -130,7 +180,7 @@ def test_run_ui_installs_the_handler_before_serving(monkeypatch):
     fake_uvicorn = types.ModuleType("uvicorn")
     fake_uvicorn.run = fake_run          # type: ignore[attr-defined]
     monkeypatch.setitem(sys.modules, "uvicorn", fake_uvicorn)
-    monkeypatch.setattr(serve, "build_app", lambda port: object())
+    monkeypatch.setattr(serve, "build_app", lambda port, host: object())
     monkeypatch.setattr(serve, "run_ui", _REAL_RUN_UI)
 
     root = logging.getLogger()

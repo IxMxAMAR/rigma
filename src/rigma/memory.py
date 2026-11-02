@@ -104,8 +104,10 @@ def _cap_rows(rows: list[dict], cap: int = MAX_PITFALLS) -> bool:
             group.remove(victim)
             rows.remove(victim)
             evicted = True
-            log.info("memory: %s cap reached, evicted %r", kind,
-                     victim.get("text", "")[:60])
+            # ids, never rule text: these lines reach the console and the
+            # detached log at INFO (REVIEW-2026-11 serve-security-1)
+            log.info("memory: %s cap reached, evicted %s", kind,
+                     victim.get("id"))
     return evicted
 
 _WIN_PATH = re.compile(r"[A-Za-z]:[\\/]")
@@ -1060,8 +1062,8 @@ def score_memories(store: MemoryStore, ids: list[str], delta: int,
                             and run_id and r.get("born_run")
                             and r["born_run"] != run_id):
                         r["status"] = "verified"
-                        log.info("memory: %r graduated to verified",
-                                 r.get("text", "")[:60])
+                        log.info("memory: %s graduated to verified",
+                                 r.get("id"))
                     hit = True
             if hit:
                 store._write_all(rows)
@@ -1162,17 +1164,17 @@ async def add_consolidated(store: MemoryStore, kind: str, text: str,
             if hit is not None:
                 if hit.get("status") == "verified":
                     hit["status"] = "draft"
-                    log.info("memory: %r demoted by conflict with %r",
-                             hit.get("text", "")[:50], text[:50])
+                    log.info("memory: %s demoted by a conflicting %s",
+                             hit.get("id"), kind)
                 else:
                     hit["status"] = "retired"
-                    log.info("memory: %r superseded %r", text[:50],
-                             hit.get("text", "")[:50])
+                    log.info("memory: %s superseded by a new %s",
+                             hit.get("id"), kind)
                 applied = True
                 store._write_all(rows)
         if not applied:
-            log.info("memory: conflict verdict for %r dropped — the nominated "
-                     "rule changed while the gate answered", text[:50])
+            log.info("memory: conflict verdict dropped — the nominated rule "
+                     "changed while the gate answered")
         return store.add(kind=kind, text=text, born_run=run_id)
     if is_duplicate:
         merged = None

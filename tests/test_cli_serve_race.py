@@ -114,11 +114,14 @@ def test_run_ui_binds_the_host_it_is_given(monkeypatch):
     """The last hop: uvicorn must receive it, not a hardcoded loopback."""
     import uvicorn
 
-    got = {}
-    monkeypatch.setattr(serve, "build_app", lambda upstream: object())
+    got, built = {}, {}
+    monkeypatch.setattr(serve, "build_app",
+                        lambda upstream, host: built.update(host=host))
     monkeypatch.setattr(uvicorn, "run", lambda app, **kw: got.update(kw))
     serve.run_ui(11500, 11499, "0.0.0.0")
     assert got == {"host": "0.0.0.0", "port": 11500, "log_level": "warning"}
+    # the request guard is told the bind too (REVIEW-2026-11 serve-security-3)
+    assert built == {"host": "0.0.0.0"}
 
 
 def test_run_ui_still_defaults_to_loopback(monkeypatch):
@@ -126,8 +129,9 @@ def test_run_ui_still_defaults_to_loopback(monkeypatch):
     needed to. The default is the promise; the flag is the exception."""
     import uvicorn
 
-    got = {}
-    monkeypatch.setattr(serve, "build_app", lambda upstream: object())
+    got, built = {}, {}
+    monkeypatch.setattr(serve, "build_app",
+                        lambda upstream, host: built.update(host=host))
     monkeypatch.setattr(uvicorn, "run", lambda app, **kw: got.update(kw))
     serve.run_ui(11500, 11499)
-    assert got["host"] == "127.0.0.1"
+    assert got["host"] == "127.0.0.1" and built == {"host": "127.0.0.1"}

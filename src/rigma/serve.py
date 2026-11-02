@@ -184,13 +184,21 @@ def _is_private_literal(host: str) -> bool:
 
 def guard_request(host: str, origin: str, *, sec_fetch_site: str = "",
                   path: str = "", method: str = "GET",
-                  server: str = "") -> str:
+                  server: str = "", off_loopback: bool = False) -> str:
     """Empty when the request may proceed; otherwise why it may not.
 
     `server` is `scope["server"][0]`: the address this connection arrived on.
+    `off_loopback` is whether the UI is bound off loopback (`--host 0.0.0.0`).
+
+    (REVIEW-2026-11 serve-security-3) `_is_private_literal` admits a Host only
+    in that mode. It exists for a container behind a proxy that rewrites Host,
+    and the argument that makes it safe - "Host is not the attacker's to
+    choose" - stops holding exactly when such a proxy forwards a rebound name
+    as its upstream address. A desktop bound to loopback has no such proxy, so
+    there the rule only widened what the guard admits.
     """
     if (not _is_local_host(host) and not _is_own_address(host, server)
-            and not _is_private_literal(host)):
+            and not (off_loopback and _is_private_literal(host))):
         # Name what it compared against. The first version of this message said
         # only what it refused, so a real pod's 403 could not be told apart from
         # "the fix is not deployed" without another deploy to find out.
@@ -204,7 +212,18 @@ def guard_request(host: str, origin: str, *, sec_fetch_site: str = "",
         if "://" not in o:
             return "refusing a request with an opaque Origin"
         netloc = o.split("://", 1)[1].split("/", 1)[0].lower()
-        if netloc != (host or "").strip().lower():
+        # (REVIEW-2026-11 serve-security-2) Behind a Host-rewriting proxy the
+        # Origin is the public URL and never equals the rewritten Host, so
+        # every POST from the page was refused. Accept it there when the
+        # browser itself says same-origin (a page can neither forge nor
+        # suppress Sec-Fetch-Site) over TLS: a rebinding page behind a LAN
+        # proxy also says same-origin, but cannot get a TLS origin on its
+        # own name through someone else's proxy.
+        proxied_page = (off_loopback and not _is_local_host(host)
+                        and o.lower().startswith("https://")
+                        and (sec_fetch_site or "").strip().lower()
+                        == "same-origin")
+        if netloc != (host or "").strip().lower() and not proxied_page:
             return (f"refusing a cross-origin request from {o} — this server "
                     "answers only its own page")
     # AUDIT 13-1/13-5: a no-Origin GET is admitted by the Host/Origin rule, and
@@ -269,8 +288,9 @@ def work_route_rate_limited(path: str, now: float | None = None) -> bool:
 class LocalOriginGuard:
     """Pure-ASGI so it cannot interfere with the SSE streams (AUDIT F39)."""
 
-    def __init__(self, app):
+    def __init__(self, app, off_loopback: bool = False):
         self.app = app
+        self.off_loopback = off_loopback
 
     async def __call__(self, scope, receive, send):
         if scope.get("type") != "http":
@@ -283,7 +303,8 @@ class LocalOriginGuard:
         why = guard_request(head.get("host", ""), head.get("origin", ""),
                             sec_fetch_site=head.get("sec-fetch-site", ""),
                             path=path, method=method,
-                            server=(srv[0] if srv else ""))
+                            server=(srv[0] if srv else ""),
+                            off_loopback=self.off_loopback)
         status = 403
         if not why and _work_route(path) and method == "GET" \
                 and work_route_rate_limited(path):
@@ -316,9 +337,13 @@ def _brief_args(args, limit: int = 3, width: int = 48) -> str:
     and a terminal that says only "tool: read_file" cannot show it. A full
     argument dump is a wall of JSON in a pane that has to stay scannable, so
     this keeps the first few pairs, clips each, and says how many were dropped
-    instead of ending mid-word. ASCII only: a Windows console is not UTF-8, so a
-    non-ASCII argument arrives as a run of backslash escapes and the line stops
-    being readable at a glance.
+    instead of ending mid-word. ASCII only: a Windows console is not UTF-8.
+
+    (REVIEW-2026-11 serve-security-1) Keys and value SIZES, never values. This
+    line lands in the detached log and the container log, and a value is an
+    Authorization header, a `--token` on a command line, or the owner's own
+    prose handed to `remember` - printed before the call is even allowed. A
+    size still tells a loop (`path:12` twice) from progress (`content:4012`).
     """
     if not isinstance(args, dict) or not args:
         return ""
@@ -326,10 +351,8 @@ def _brief_args(args, limit: int = 3, width: int = 48) -> str:
     for key, val in list(args.items())[:limit]:
         text = val if isinstance(val, str) else json.dumps(
             val, ensure_ascii=True, default=str)
-        text = " ".join(str(text).split())
-        if len(text) > width:
-            text = text[:width] + "..."
-        parts.append(f"{key}={text}")
+        name = str(key)[:width].encode("ascii", "replace").decode()
+        parts.append(f"{name}:{len(text)}")
     more = len(args) - len(parts)
     if more > 0:
         parts.append(f"+{more} more")
@@ -2142,7 +2165,7 @@ def _apply_restore(store, targets, patch, normalized, rows):
 
 
 def build_app(upstream_port: int, default_prompt: str | None = None,
-              registry=None) -> FastAPI:
+              registry=None, host: str = "127.0.0.1") -> FastAPI:
 
     @asynccontextmanager
     async def _lifespan(_app: FastAPI):
@@ -2186,7 +2209,8 @@ def build_app(upstream_port: int, default_prompt: str | None = None,
 
     app = FastAPI(title="rigma", docs_url=None, redoc_url=None,
                   lifespan=_lifespan)
-    app.add_middleware(LocalOriginGuard)   # AUDIT F39: see LocalOriginGuard
+    # AUDIT F39: see LocalOriginGuard. `host` is the UI's bind address.
+    app.add_middleware(LocalOriginGuard, off_loopback=not _is_local_host(host))
     base = f"http://127.0.0.1:{upstream_port}"
     client = httpx.AsyncClient(base_url=base, timeout=httpx.Timeout(600.0))
     # One breaker for the engine endpoint this process talks to. A sustained
@@ -3869,9 +3893,10 @@ def build_app(upstream_port: int, default_prompt: str | None = None,
                     # A cancelled call is not a failed one, but both end the
                     # line — and a `finally` here would report "ok" for a
                     # CancelledError, which is the lie this line exists to avoid.
-                    _log.warning("tool <- %s %.1fs %s: %s", name,
-                                 time.monotonic() - began,
-                                 type(e).__name__, str(e)[:120])
+                    # The type, not the message: an exception's text can quote
+                    # the arguments (REVIEW-2026-11 serve-security-1).
+                    _log.warning("tool <- %s %.1fs %s", name,
+                                 time.monotonic() - began, type(e).__name__)
                     raise
                 ok = not str(result).startswith("error")
                 _log.info("tool <- %s %.1fs %s %d chars%s", name,
@@ -8375,5 +8400,5 @@ def run_ui(public_port: int, upstream_port: int,
     console_log.install()
     _log.info("ui on http://%s:%d - engine on 127.0.0.1:%d",
               host, public_port, upstream_port)
-    uvicorn.run(build_app(upstream_port), host=host, port=public_port,
+    uvicorn.run(build_app(upstream_port, host=host), host=host, port=public_port,
                 log_level="warning")
