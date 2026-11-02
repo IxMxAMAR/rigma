@@ -114,6 +114,36 @@ def test_a_loopback_desktop_bind_admits_no_private_literal_host():
                                    off_loopback=off) == ""
 
 
+_POD = "https://abc123-11500.proxy.runpod.net"
+
+
+def test_a_proxied_same_origin_post_is_admitted():
+    # REVIEW-2026-11 serve-security-2: Runpod's edge rewrites Host to the pod's
+    # CGNAT address but leaves Origin as the public URL, so every POST from the
+    # page was refused as cross-origin. Sec-Fetch-Site is set by the browser
+    # and cannot be forged by a page, so it proves the request is same-origin.
+    assert serve.guard_request("100.65.31.217:11500", _POD, method="POST",
+                               path="/api/chat", sec_fetch_site="same-origin",
+                               off_loopback=True) == ""
+    # ...and only that: a cross-site page, a non-TLS origin (what a rebinding
+    # page behind a Host-rewriting LAN proxy would be), no proof, or a desktop
+    # bind are all still refused.
+    for origin, sfs, off in ((_POD, "cross-site", True),
+                             (_POD, "same-site", True),
+                             (_POD, "", True),
+                             ("http://rebind.attacker.example:11500",
+                              "same-origin", True),
+                             (_POD, "same-origin", False)):
+        assert serve.guard_request("100.65.31.217:11500", origin,
+                                   method="POST", path="/api/chat",
+                                   sec_fetch_site=sfs,
+                                   off_loopback=off) != "", (origin, sfs, off)
+    # a loopback Host keeps the strict Origin match even when bound off loopback
+    assert serve.guard_request("127.0.0.1:11500", _POD, method="POST",
+                               sec_fetch_site="same-origin",
+                               off_loopback=True) != ""
+
+
 def test_the_bind_host_reaches_the_guard(home):
     # The wiring: run_ui's bind decides the mode, through build_app. Read off
     # the installed middleware, because TestClient echoes Host into

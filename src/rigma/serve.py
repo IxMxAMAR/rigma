@@ -212,7 +212,18 @@ def guard_request(host: str, origin: str, *, sec_fetch_site: str = "",
         if "://" not in o:
             return "refusing a request with an opaque Origin"
         netloc = o.split("://", 1)[1].split("/", 1)[0].lower()
-        if netloc != (host or "").strip().lower():
+        # (REVIEW-2026-11 serve-security-2) Behind a Host-rewriting proxy the
+        # Origin is the public URL and never equals the rewritten Host, so
+        # every POST from the page was refused. Accept it there when the
+        # browser itself says same-origin (a page can neither forge nor
+        # suppress Sec-Fetch-Site) over TLS: a rebinding page behind a LAN
+        # proxy also says same-origin, but cannot get a TLS origin on its
+        # own name through someone else's proxy.
+        proxied_page = (off_loopback and not _is_local_host(host)
+                        and o.lower().startswith("https://")
+                        and (sec_fetch_site or "").strip().lower()
+                        == "same-origin")
+        if netloc != (host or "").strip().lower() and not proxied_page:
             return (f"refusing a cross-origin request from {o} — this server "
                     "answers only its own page")
     # AUDIT 13-1/13-5: a no-Origin GET is admitted by the Host/Origin rule, and
