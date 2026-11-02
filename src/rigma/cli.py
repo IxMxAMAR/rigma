@@ -2537,6 +2537,10 @@ def up(use_case: str = typer.Option("general", "--use-case"),
                     _upd["spec_draft"] = _d["spec_draft"]
                 if _d.get("spec_conf_min"):
                     _upd["spec_conf_min"] = _d["spec_conf_min"]
+                # (REVIEW-2026-11 specdecode-8) `perform_switch` carries this
+                # one; without it a CLI and a UI launch of one model differed.
+                if _d.get("spec_p_min"):
+                    _upd["spec_p_min"] = _d["spec_p_min"]
             else:
                 typer.echo(f"{rp.model_slug} stores {_d['spec_type']} as a "
                            f"launch default, but {rp.gguf.file} carries no MTP "

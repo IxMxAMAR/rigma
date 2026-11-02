@@ -954,6 +954,24 @@ def test_up_refuses_draft_mtp_on_a_gguf_it_downloaded_and_cannot_verify(
     assert not launched
 
 
+def test_up_carries_a_stored_p_min_default_like_the_ui_does(
+        tmp_path, monkeypatch):
+    """REVIEW-2026-11 specdecode-8."""
+    from rigma import cli
+    from rigma.models import LaunchDefaults
+    from rigma.registry import Registry
+    runner = _up_engine_world(tmp_path, monkeypatch)
+    reg = Registry.load()
+    spec = reg.models["mtp-model"]
+    reg.models["mtp-model"] = spec.model_copy(update={"launch": LaunchDefaults(
+        spec_type="draft-mtp", spec_p_min=0.1)})
+    monkeypatch.setattr(sd, "probe_llamacpp", lambda *a, **k: None)
+    res = runner.invoke(cli.app, ["up", "--model", "mtp-model", "--yes",
+                                  "--no-browser", "--no-calibrate", "--dry-run"])
+    assert res.exit_code == 0, res.output
+    assert "--spec-draft-p-min 0.1" in res.output
+
+
 # --- REVIEW-2026-11 specdecode-2 / -7: the gate must not fetch or guess ------
 
 
