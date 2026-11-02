@@ -101,3 +101,31 @@ def test_a_workspace_the_owner_put_inside_the_state_dir_writes_only_itself(home)
     _refused(tools.run_tool("write_file", {"path": "../mcp.json",
                                            "content": "x"}, ctx))
     assert not (home / ".rigma" / "mcp.json").exists()
+
+
+def test_an_mcp_artifact_is_readable_where_rigma_said_it_is(home):
+    # tools-harness-2: Rigma decodes MCP image/audio results to mcp_out and
+    # hands the model that path; the state-dir rule refused the read.
+    from rigma import mcp_client
+    d = mcp_client.artifact_dir()
+    d.mkdir(parents=True)
+    art = d / "abc.txt"
+    art.write_text("SYNTHETIC artifact", encoding="utf-8")
+    out = tools.run_tool("read_file", {"path": str(art)}, _ctx(home))
+    assert "SYNTHETIC artifact" in out, out
+
+
+def test_the_artifact_exception_is_read_only_and_only_mcp_out(home):
+    from rigma import mcp_client
+    mcp_client.artifact_dir().mkdir(parents=True)
+    _refused(tools.run_tool("write_file", {
+        "path": ".rigma/mcp_out/planted.txt", "content": "x"}, _ctx(home)))
+    # a sibling whose name merely starts with mcp_out is not the artifact dir
+    other = home / ".rigma" / "mcp_out_x"
+    other.mkdir()
+    (other / "f.txt").write_text("state", encoding="utf-8")
+    _refused(tools.run_tool("read_file", {"path": str(other / "f.txt")},
+                            _ctx(home)))
+    (home / ".rigma" / "settings.json").write_text("{}", encoding="utf-8")
+    _refused(tools.run_tool("read_file", {"path": ".rigma/settings.json"},
+                            _ctx(home)))

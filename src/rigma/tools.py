@@ -1925,6 +1925,13 @@ def _state_dir_reason(p: Path, ctx: dict | None = None, *,
                     "read back and trusted, so no chat may write there")
         if p.name.lower() in ("progress.md", "progress.txt"):
             return ""
+        # (REVIEW-2026-11 tools-harness-2) MCP image/audio results are decoded
+        # to mcp_out and the model is handed that path to read; refusing it
+        # broke the feature. Read-only: the write branch above never gets here.
+        from . import mcp_client
+        art = mcp_client.artifact_dir().resolve()
+        if p == art or p.is_relative_to(art):
+            return ""
         if root is not None and root.is_relative_to(home):
             return ""
         return "that is Rigma's own state directory"
