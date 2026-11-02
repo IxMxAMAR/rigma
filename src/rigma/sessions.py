@@ -820,6 +820,7 @@ def purge(session_id: str) -> dict | None:
     for p in files:
         _unlink_counted(p, removed)
     _purge_engine_cache(s, removed)
+    _purge_engine_slots(session_id, removed, left)
     return {"ok": True, "removed": removed, "left": left}
 
 
@@ -844,16 +845,55 @@ def _purge_engine_cache(session: dict, removed: dict) -> None:
     """The engine-state dumps on disk that hold this conversation (owner
     request 2026-11-02, permanent delete): prefix snapshots are gigabytes of
     the model's computed state for the chat, readable back into an engine."""
-    from . import prefixcache
+    from . import kvcache, prefixcache
     from . import state as st
     save_dir = rigma_home() / "sessions"
-    fps = prefixcache.recorded_fps(save_dir)
+    fps = prefixcache.recorded_fps(save_dir) | kvcache.saved_fps(save_dir)
     fps.add(str((st.read_state() or {}).get("kv_fp") or ""))
     fps.discard("")
     n, freed = prefixcache.purge(save_dir, session["id"],
                                  _prefix_keys_for(session, fps))
-    removed["engine_cache"] = removed.get("engine_cache", 0) + n
-    removed["bytes"] += freed
+    # the whole-slot dump `rigma unload` writes is the same kind of state
+    m, freed_kv = kvcache.purge(save_dir, session["id"])
+    removed["engine_cache"] = removed.get("engine_cache", 0) + n + m
+    removed["bytes"] += freed + freed_kv
+
+
+def _purge_engine_slots(session_id: str, removed: dict, left: list) -> None:
+    """Erase the chat from the RUNNING engine's memory (owner request
+    2026-11-02, permanent delete).
+
+    Slot 1 always: titles, compaction and delegate saw this chat's text there,
+    and it holds nothing worth keeping. Slot 0 when this chat may be what it
+    holds — it was the last chat served there by this engine process, or
+    nobody knows (a request llama-server routed itself, or no turn since the
+    engine started) — but NOT when another chat is known to be resident:
+    erasing that would cost the owner a multi-minute re-prefill for nothing.
+    An engine that is down or refuses is reported, never fatal: the delete
+    already happened."""
+    from . import kvcache
+    from . import state as st
+    s = st.read_state() or {}
+    if s.get("unloaded") or not s.get("public_port"):
+        return          # no engine process, so no memory to hold the chat
+    port = int(s["public_port"]) - 1
+    save_dir = rigma_home() / "sessions"
+    gen = kvcache.generation(s)
+    who = kvcache.resident(save_dir, gen)
+    slots = [kvcache.AUX_SLOT]
+    if who is None or who == session_id:
+        slots.insert(0, kvcache.MAIN_SLOT)
+    erased = removed.setdefault("engine_slots", [])
+    for slot in slots:
+        err = kvcache.slot_action(port, slot, "erase", "", timeout=10.0)
+        if err:
+            left.append(f"the engine did not erase slot {slot} ({err}) — if it "
+                        "is still running, this chat stays in its memory "
+                        "until the model is unloaded")
+            continue
+        erased.append(slot)
+        if slot == kvcache.MAIN_SLOT:
+            kvcache.note_resident(save_dir, gen, "")
 
 
 def delete(session_id: str) -> bool:

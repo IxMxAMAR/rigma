@@ -33,9 +33,20 @@ from pathlib import Path
 
 import httpx
 
+from .atomicio import atomic_write_json
+
 # Slot 0 is the user's conversation; slot 1 is Rigma's own aux calls
 # (auto-title, compaction, delegate). Only the conversation is worth persisting.
 MAIN_SLOT = 0
+AUX_SLOT = 1
+
+# Which chat slot 0 holds, for the engine process named by `generation`. A
+# permanent delete (owner request 2026-11-02) must erase the deleted chat from
+# the live engine, but erasing slot 0 when ANOTHER chat sits there costs the
+# owner a multi-minute re-prefill for nothing — so the delete needs to know.
+# A file beside the dumps, not process memory: `rigma unload` names the owner
+# in the dump's meta from another process, and so can a CLI delete.
+RESIDENT_FILE = "slot0.json"
 
 # Every field a saved cache depends on. Named explicitly rather than "whatever
 # is in the dict" so that adding a flag to ComboFlags cannot silently widen what
@@ -116,6 +127,47 @@ def cache_name(fp: str) -> str:
 
 def _meta_path(save_dir: Path, fp: str) -> Path:
     return save_dir / f"kv-{fp}.json"
+
+
+def generation(state: dict) -> str:
+    """The engine PROCESS a statement about its slots is true of: pid plus its
+    create time, so a restart under the same pid is a different engine."""
+    return f"{state.get('engine_pid')}:{state.get('engine_started_at')}"
+
+
+def note_resident(save_dir: Path, gen: str, chat: str | None) -> None:
+    """Record what slot 0 of engine `gen` holds: a chat id, "" for nothing,
+    or None for "unknown" — a request whose slot llama-server chose.
+
+    Written only when it changes, so the per-turn call is a read in the
+    common case. Never raises: a missing record reads as unknown, and unknown
+    only ever costs an erase, never a missed one.
+    """
+    rec = {"gen": gen, "chat": chat}
+    path = save_dir / RESIDENT_FILE
+    try:
+        if json.loads(path.read_text(encoding="utf-8")) == rec:
+            return
+    except (OSError, ValueError):
+        pass
+    try:
+        save_dir.mkdir(parents=True, exist_ok=True)
+        atomic_write_json(path, rec)
+    except Exception:
+        pass
+
+
+def resident(save_dir: Path, gen: str) -> str | None:
+    """The chat slot 0 of engine `gen` holds ("" = nothing), or None when that
+    is not known — no record, or a record about another engine process."""
+    try:
+        rec = json.loads((save_dir / RESIDENT_FILE).read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return None
+    if not isinstance(rec, dict) or rec.get("gen") != gen:
+        return None
+    chat = rec.get("chat")
+    return chat if isinstance(chat, str) else None
 
 
 def slot_action(port: int, slot: int, action: str, filename: str,
@@ -284,6 +336,10 @@ def save(port: int, save_dir: Path, fp: str, *, meta: dict | None = None,
     try:
         _meta_path(save_dir, fp).write_text(
             json.dumps({**{k: (meta or {}).get(k) for k in FINGERPRINT_FIELDS},
+                        # whose conversation this is, so a permanent delete
+                        # can find it (owner request 2026-11-02); None when
+                        # slot 0's occupant was not known at unload
+                        "chat": (meta or {}).get("chat"),
                         "saved_at": time.time()}, indent=2), encoding="utf-8")
     except OSError:
         pass          # the cache itself is what matters; metadata is for humans
@@ -343,3 +399,44 @@ def prune(save_dir: Path, keep: int = KEEP_CACHES) -> list[str]:
         except OSError:
             continue
     return removed
+
+
+def saved_fps(save_dir: Path) -> set[str]:
+    """The fingerprints a dump exists for — each a config a prefix snapshot of
+    some chat may also have been keyed under."""
+    try:
+        return {p.stem[3:] for p in save_dir.glob("kv-*.bin")}
+    except OSError:
+        return set()
+
+
+def purge(save_dir: Path, chat: str) -> tuple[int, int]:
+    """Delete the dumps that may hold `chat`; (dumps removed, bytes freed).
+
+    Owner request 2026-11-02, permanent delete. A dump whose meta names this
+    chat goes, and so does one that names NO chat — written before owners were
+    recorded, or at an unload when slot 0's occupant was unknown — because an
+    unknown owner could be this chat. A dump naming another chat stays.
+    """
+    try:
+        blobs = list(save_dir.glob("kv-*.bin"))
+    except OSError:
+        return 0, 0
+    count = freed = 0
+    for blob in blobs:
+        meta_path = blob.with_suffix(".json")
+        try:
+            owner = json.loads(meta_path.read_text(encoding="utf-8")).get("chat")
+        except (OSError, ValueError, AttributeError):
+            owner = None
+        if owner and owner != chat:
+            continue
+        for p in (blob, meta_path):
+            try:
+                size = p.stat().st_size
+                p.unlink()
+            except OSError:
+                continue
+            freed += size
+            count += p is blob
+    return count, freed

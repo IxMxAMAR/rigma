@@ -595,8 +595,29 @@ def _prefix_ctx():
     fp = s.get("kv_fp") or ""
     if not fp or s.get("unloaded") or not s.get("public_port"):
         return None
-    gen = f"{s.get('engine_pid')}:{s.get('engine_started_at')}"
-    return int(s["public_port"]) - 1, rigma_home() / "sessions", fp, gen
+    from .kvcache import generation
+    return (int(s["public_port"]) - 1, rigma_home() / "sessions", fp,
+            generation(s))
+
+
+def _note_slot0(chat: str | None) -> None:
+    """Record what the running engine's slot 0 is about to hold: `chat`, or
+    None when llama-server picks the slot and so nobody knows.
+
+    A permanent delete (owner request 2026-11-02) erases the deleted chat from
+    the live engine, and reads this to avoid erasing a DIFFERENT chat's
+    multi-minute prefill for nothing. Never raises."""
+    try:
+        from . import kvcache
+        from . import state as _st
+        from .runtime import rigma_home
+        s = _st.read_state() or {}
+        if s.get("unloaded") or not s.get("public_port"):
+            return
+        kvcache.note_resident(rigma_home() / "sessions",
+                              kvcache.generation(s), chat)
+    except Exception:
+        pass
 
 
 def _prefix_warm(msgs: list[dict], chain: str = "") -> None:
@@ -607,6 +628,9 @@ def _prefix_warm(msgs: list[dict], chain: str = "") -> None:
     to arrive at the same place. `chain` names the conversation, so the growth
     bookkeeping below is per-chain rather than process-wide (AUDIT 02-5).
     """
+    # every turn that reaches here is about to put `chain` in slot 0, warm or
+    # not — "" (no id) is the one case that cannot say whose it is
+    _note_slot0(chain or None)
     try:
         ctx = _prefix_ctx()
         if ctx is None:
@@ -8334,6 +8358,11 @@ def build_app(upstream_port: int, default_prompt: str | None = None,
     async def proxy(request: Request, path: str):
         activity["last"] = _now()   # keep-alive: external agents count too
         await _ensure_loaded()      # auto-reload if idle-unloaded
+        if request.method == "POST":
+            # the CLI chat, harness turns and external agents come through
+            # here unpinned, so llama-server picks their slot: whatever chat
+            # slot 0 held may have been replaced (permanent delete, 2026-11-02)
+            _note_slot0(None)
         headers = {k: v for k, v in request.headers.items()
                    if k.lower() not in _HOP_HEADERS}
         upstream = client.build_request(

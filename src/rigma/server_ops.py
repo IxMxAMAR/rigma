@@ -1474,8 +1474,13 @@ def perform_unload() -> dict:
         sessions = runtime.rigma_home() / "sessions"
         try:
             kvcache.save(int(s["public_port"]) - 1, sessions, s["kv_fp"],
-                         meta={k: s.get(k) for k in ("model", "quant", "gguf",
-                                                     "backend", "ctx")})
+                         meta={**{k: s.get(k) for k in ("model", "quant", "gguf",
+                                                        "backend", "ctx")},
+                               # whose conversation slot 0 holds, so deleting
+                               # that chat finds this dump (owner request
+                               # 2026-11-02, permanent delete)
+                               "chat": kvcache.resident(
+                                   sessions, kvcache.generation(s))})
             kvcache.prune(sessions)
         except Exception:
             pass      # never let a cache write block freeing the GPU

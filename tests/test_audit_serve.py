@@ -971,7 +971,7 @@ def test_a_snapshot_is_not_skipped_after_the_engine_was_replaced(
     monkeypatch.setattr(prefixcache, "available", lambda d: {"K"})
     monkeypatch.setattr(
         prefixcache, "warm",
-        lambda port, d, key, slot=0: restored.append(key) or None)
+        lambda port, d, key, slot=0, chat="": restored.append(key) or None)
     monkeypatch.setitem(serve._PREFIX_STATE, "warm_key", "")
     monkeypatch.setitem(serve._PREFIX_STATE, "last_points", {})
 
@@ -998,7 +998,7 @@ def test_a_snapshot_is_not_skipped_after_the_engine_was_replaced(
                         lambda msgs, fp: [prefixcache.PrefixPoint(
                             n_messages=2, key="K2", approx_tokens=20000)])
     monkeypatch.setattr(prefixcache, "snapshot",
-                        lambda port, d, key, slot=0, meta=None: None)
+                        lambda port, d, key, slot=0, meta=None, chat="": None)
     monkeypatch.setitem(serve._PREFIX_STATE, "last_points", {})
     serve._prefix_snapshot(msgs)
     assert serve._PREFIX_STATE["warm_key"] == "pid-2:K2"
@@ -1024,7 +1024,7 @@ def test_a_long_chat_does_not_suppress_a_new_chats_snapshot(monkeypatch,
     monkeypatch.setattr(serve, "_prefix_ctx",
                         lambda: (1, tmp_path, "FP", "gen"))
     monkeypatch.setattr(prefixcache, "snapshot",
-                        lambda port, d, key, slot=0, meta=None:
+                        lambda port, d, key, slot=0, meta=None, chat="":
                         taken.append(key) or None)
     monkeypatch.setitem(serve._PREFIX_STATE, "last_points", {})
 

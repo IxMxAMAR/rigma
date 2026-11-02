@@ -100,7 +100,8 @@ def _engine_state(home, port=40001, fp="fpaaaa0000000000"):
     import os
 
     from rigma import state
-    state.write_state("m", "q", public_port=port + 1, engine_pid=os.getpid(),
+    # a pid that names no process: nothing in a test may point at a real one
+    state.write_state("m", "q", public_port=port + 1, engine_pid=4_000_000,
                       ui_pid=os.getpid(), kv_fp=fp)
     return fp
 
@@ -140,8 +141,9 @@ def _snap(save_dir, key, meta=None):
 
 
 def test_purge_deletes_the_chats_prefix_snapshots_and_keeps_others(tmp_path, monkeypatch):
-    from rigma import prefixcache
+    from rigma import kvcache, prefixcache
     monkeypatch.setenv("RIGMA_HOME", str(tmp_path))
+    monkeypatch.setattr(kvcache, "slot_action", lambda *a, **k: None)
     fp = _engine_state(tmp_path)
     s = _chat_with(TOKEN, saves=1)
     save_dir = tmp_path / "sessions"
@@ -175,3 +177,181 @@ def test_purge_finds_legacy_snapshots_under_an_fp_only_a_meta_recorded(tmp_path,
     assert not (save_dir / f"pfx-{legacy}.bin").exists()
     assert (save_dir / "pfx-00000000000000aa.bin").exists()
     assert got["removed"]["engine_cache"] >= 1
+
+
+# --- items 4 and 5: the unload-time slot dump and the running engine ---------
+
+class _Slots:
+    """A fake llama-server /slots endpoint that records every action."""
+
+    def __init__(self, status=200):
+        import threading
+        from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+        seen = self.seen = []
+        code = status
+
+        class H(BaseHTTPRequestHandler):
+            def do_POST(self):
+                n = int(self.headers.get("content-length", 0))
+                self.rfile.read(n)
+                seen.append(self.path)
+                self.send_response(code)
+                self.send_header("content-type", "application/json")
+                self.end_headers()
+                self.wfile.write(b"{}")
+
+            def log_message(self, *a):
+                pass
+
+        self.srv = ThreadingHTTPServer(("127.0.0.1", 0), H)
+        self.port = self.srv.server_address[1]
+        threading.Thread(target=self.srv.serve_forever, daemon=True).start()
+
+    def erased(self):
+        return sorted(int(p.split("/slots/")[1].split("?")[0])
+                      for p in self.seen if "action=erase" in p)
+
+    def close(self):
+        self.srv.shutdown()
+        self.srv.server_close()     # really down: refuse, do not hang
+
+
+def _gen():
+    from rigma import kvcache, state
+    return kvcache.generation(state.read_state())
+
+
+def test_a_native_turn_records_its_chat_as_resident_in_slot0(tmp_path, monkeypatch):
+    from rigma import kvcache, serve
+    monkeypatch.setenv("RIGMA_HOME", str(tmp_path))
+    _engine_state(tmp_path)
+    monkeypatch.setattr(kvcache, "slot_action", lambda *a, **k: None)
+    serve._prefix_warm(_long_messages(TOKEN, 1), "chataaaa0001")
+    assert kvcache.resident(tmp_path / "sessions", _gen()) == "chataaaa0001"
+    # a different engine process says nothing about what this one holds
+    assert kvcache.resident(tmp_path / "sessions", "1:2.0") is None
+
+
+def test_a_proxied_request_makes_slot0_unknown(tmp_path, monkeypatch, oai_upstream):
+    from fastapi.testclient import TestClient
+
+    from rigma import kvcache
+    from rigma.serve import build_app
+    monkeypatch.setenv("RIGMA_HOME", str(tmp_path))
+    _engine_state(tmp_path, port=oai_upstream.port)
+    kvcache.note_resident(tmp_path / "sessions", _gen(), "chataaaa0001")
+    c = TestClient(build_app(upstream_port=oai_upstream.port),
+                   base_url="http://127.0.0.1:11500")
+    # the CLI chat, a harness turn and any external agent all arrive here, and
+    # llama-server picks the slot: whatever was resident may not be any more
+    c.post("/v1/chat/completions",
+           json={"messages": [{"role": "user", "content": "hi"}]})
+    assert kvcache.resident(tmp_path / "sessions", _gen()) is None
+
+
+def test_unload_dump_names_the_chat_resident_in_slot0(tmp_path, monkeypatch):
+    from rigma import kvcache, server_ops, state
+    monkeypatch.setenv("RIGMA_HOME", str(tmp_path))
+    fp = _engine_state(tmp_path)
+    (tmp_path / "sessions").mkdir()
+    kvcache.note_resident(tmp_path / "sessions", _gen(), "chataaaa0001")
+    monkeypatch.setattr(kvcache, "slot_action", lambda *a, **k: None)
+    monkeypatch.setattr(state, "kill_recorded", lambda *a, **k: True)
+    server_ops.perform_unload()
+    meta = json.loads((tmp_path / "sessions" / f"kv-{fp}.json").read_text("utf-8"))
+    assert meta["chat"] == "chataaaa0001"
+
+
+def _dump(save_dir, fp, meta):
+    save_dir.mkdir(parents=True, exist_ok=True)
+    (save_dir / f"kv-{fp}.bin").write_bytes(b"k" * 32)
+    if meta is not None:
+        (save_dir / f"kv-{fp}.json").write_text(json.dumps(meta), "utf-8")
+
+
+def test_purge_deletes_slot_dumps_that_are_the_chats_or_unattributed(tmp_path, monkeypatch):
+    monkeypatch.setenv("RIGMA_HOME", str(tmp_path))
+    s = _chat_with(TOKEN, saves=1)
+    d = tmp_path / "sessions"
+    _dump(d, "1111111111111111", {"chat": s["id"]})
+    _dump(d, "2222222222222222", {"chat": "otherchat001"})
+    _dump(d, "3333333333333333", {"model": "m"})     # written before owners
+    _dump(d, "4444444444444444", None)               # meta lost
+    got = sessions.purge(s["id"])
+    assert sorted(p.name for p in d.glob("kv-*")) == [
+        "kv-2222222222222222.bin", "kv-2222222222222222.json"]
+    assert got["removed"]["engine_cache"] == 3
+
+
+def test_purge_erases_slot0_when_the_chat_is_resident_and_always_slot1(tmp_path, monkeypatch):
+    from rigma import kvcache
+    monkeypatch.setenv("RIGMA_HOME", str(tmp_path))
+    eng = _Slots()
+    try:
+        _engine_state(tmp_path, port=eng.port)
+        s = _chat_with(TOKEN, saves=1)
+        kvcache.note_resident(tmp_path / "sessions", _gen(), s["id"])
+        got = sessions.purge(s["id"])
+        assert eng.erased() == [0, 1]
+        assert got["left"] == []
+        # slot 0 is known empty now, so deleting another chat leaves it be
+        other = _chat_with(OTHER, saves=1)
+        eng.seen.clear()
+        sessions.purge(other["id"])
+        assert eng.erased() == [1]
+    finally:
+        eng.close()
+
+
+def test_purge_erases_slot0_when_what_it_holds_is_unknown(tmp_path, monkeypatch):
+    monkeypatch.setenv("RIGMA_HOME", str(tmp_path))
+    eng = _Slots()
+    try:
+        _engine_state(tmp_path, port=eng.port)
+        s = _chat_with(TOKEN, saves=1)
+        sessions.purge(s["id"])        # nothing recorded since this engine started
+        assert eng.erased() == [0, 1]
+    finally:
+        eng.close()
+
+
+def test_purge_leaves_slot0_alone_when_another_chat_is_resident(tmp_path, monkeypatch):
+    from rigma import kvcache
+    monkeypatch.setenv("RIGMA_HOME", str(tmp_path))
+    eng = _Slots()
+    try:
+        _engine_state(tmp_path, port=eng.port)
+        s = _chat_with(TOKEN, saves=1)
+        kvcache.note_resident(tmp_path / "sessions", _gen(), "otherchat001")
+        sessions.purge(s["id"])
+        assert eng.erased() == [1]
+    finally:
+        eng.close()
+
+
+def test_an_engine_that_refuses_or_is_down_never_fails_the_delete(tmp_path, monkeypatch):
+    monkeypatch.setenv("RIGMA_HOME", str(tmp_path))
+    eng = _Slots(status=501)
+    try:
+        _engine_state(tmp_path, port=eng.port)
+        s = _chat_with(TOKEN, saves=1)
+        got = sessions.purge(s["id"])
+    finally:
+        eng.close()
+    assert got["ok"] is True and sessions.load(s["id"]) is None
+    assert any("slot 0" in n for n in got["left"])
+    s2 = _chat_with(OTHER, saves=1)
+    got = sessions.purge(s2["id"])          # nothing listening now
+    assert got["ok"] is True and any("slot" in n for n in got["left"])
+
+
+def test_an_unloaded_engine_is_not_contacted(tmp_path, monkeypatch):
+    from rigma import kvcache, state
+    monkeypatch.setenv("RIGMA_HOME", str(tmp_path))
+    _engine_state(tmp_path)
+    state.update_state(unloaded=True)
+    calls = []
+    monkeypatch.setattr(kvcache, "slot_action", lambda *a, **k: calls.append(a))
+    s = _chat_with(TOKEN, saves=1)
+    got = sessions.purge(s["id"])
+    assert calls == [] and got["left"] == []
