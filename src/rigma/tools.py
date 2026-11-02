@@ -1894,16 +1894,40 @@ def _credential_path_reason(p: Path, ctx: dict | None = None) -> str:
         return "that is a credential directory"
     if _BROWSER_PROFILE_RE.search(str(p)):
         return "that is a browser profile (saved logins and cookies)"
+    return _state_dir_reason(p, ctx)
+
+
+def _state_dir_reason(p: Path, ctx: dict | None = None, *,
+                      write: bool = False) -> str:
+    """Why `p` may not be touched because it is under Rigma's state dir.
+
+    (REVIEW-2026-11 tools-harness-1) The WRITE side of this rule used to run
+    only outside the workspace, and the default workspace is the home dir,
+    which contains the state dir: `write_file .rigma/mcp.json` from a default
+    chat succeeded, and the next turn's tool_specs spawned the command it named
+    while run_shell was refused in the same chat. Everything under the state
+    dir is read back as config or trusted context (mcp.json, settings, skills,
+    methods, macro trust, sessions, memory), so a write gets none of the name
+    exemptions below. A workspace the owner deliberately put inside the state
+    dir still writes - but only within itself, never the rest of the dir."""
     try:
         from .runtime import rigma_home
         home = rigma_home().resolve()
-        if p == home or p.is_relative_to(home):
-            if name in ("progress.md", "progress.txt"):
+        if not (p == home or p.is_relative_to(home)):
+            return ""
+        ws = str((ctx or {}).get("workspace") or "").strip()
+        root = Path(ws).resolve() if ws else None
+        if write:
+            if (root is not None and root.is_relative_to(home)
+                    and (p == root or p.is_relative_to(root))):
                 return ""
-            ws = str((ctx or {}).get("workspace") or "").strip()
-            if ws and Path(ws).resolve().is_relative_to(home):
-                return ""
-            return "that is Rigma's own state directory"
+            return ("that is Rigma's own state directory — its config is "
+                    "read back and trusted, so no chat may write there")
+        if p.name.lower() in ("progress.md", "progress.txt"):
+            return ""
+        if root is not None and root.is_relative_to(home):
+            return ""
+        return "that is Rigma's own state directory"
     except Exception:
         pass
     return ""
@@ -2053,7 +2077,10 @@ def _persistence_path_reason(p: Path, ctx: dict | None = None) -> str:
                                 subdirs=False)):
         return ("that is a persistence location — writing there could make "
                 "code run later, which this chat may not do")
-    return ""
+    # (REVIEW-2026-11 tools-harness-1) Rigma's own config is persistence too:
+    # mcp.json names commands Rigma spawns. Checked here because every write
+    # route calls this, whatever the workspace containment said.
+    return _state_dir_reason(rp, ctx, write=True)
 
 
 def _refuse_persistence_write(p: Path, ctx: dict | None = None) -> None:
