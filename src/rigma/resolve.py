@@ -1544,7 +1544,8 @@ def _tier_plan(spec: ModelSpec, gguf: GgufFile, profile: HardwareProfile,
     reserved_mb = max(total_vram - usable_vram, 0.0)
     return placement.from_offload(
         flags.n_cpu_moe, expert_mb, gguf.bytes / 2**20, kv_mb, mm_mb,
-        usable_vram, usable_ram, spec.n_layers, exact, note, reserved_mb)
+        usable_vram, usable_ram, spec.n_layers, exact, note, reserved_mb,
+        n_gpu_layers=flags.ngl)
 
 
 def _fits_with_slack(tier: placement.TierPlan) -> bool:

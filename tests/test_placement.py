@@ -430,3 +430,26 @@ def test_the_real_registry_combo_reports_its_placement():
     plan = resolve(_card(), Registry.load(), use_case="coding")
     assert plan.origin.startswith(("combo:", "class:")), plan.origin
     assert any(ln.startswith("placement:") for ln in plan.explain), plan.explain
+
+
+def test_a_dense_partial_offload_charges_only_the_layers_on_the_card(tmp_path, monkeypatch):
+    """(REVIEW-2026-11 placement-1) A dense model larger than the card spills to
+    `-ngl N`. The receipt used to charge the whole file to the card, so the
+    plan that actually fits was reported as 5GB over budget, with a WARNING,
+    and described as "all 64 layers on the card"."""
+    from rigma.models import CachePolicy, GgufFile, ModelSpec
+    from rigma.registry import Registry
+    from rigma.resolve import resolve
+    monkeypatch.setenv("RIGMA_HOME", str(tmp_path))
+    spec = ModelSpec(slug="dense", family="qwen3", kind="dense", n_layers=64,
+                     full_attn_layers=64, kv_heads=8, head_dim=128,
+                     native_ctx=8192, use_cases=["general"],
+                     cache_type_policy=CachePolicy(),
+                     ggufs=[GgufFile(repo="r", file="d.gguf",
+                                     bytes=int(19.8 * 2**30), quant="Q4_K_M")])
+    plan = resolve(_card(), Registry([], {"dense": spec}, {}), use_case="general")
+    assert 0 < plan.flags.ngl < 64, plan.flags
+    assert not any("WARNING" in ln for ln in plan.explain), plan.explain
+    assert f"{plan.flags.ngl}/64 layers on the card" in plan.placement[0], plan.placement
+    assert "all 64 layers" not in " ".join(plan.explain)
+    assert any(ln.strip().startswith("host") for ln in plan.placement), plan.placement

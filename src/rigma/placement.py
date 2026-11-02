@@ -74,6 +74,7 @@ class TierPlan:
     exact: bool                # weights measured from the tensor table, or ratioed
     slab_note: str             # how `expert_mb` was obtained, for the receipt
     reserved_mb: float = 0.0   # card space taken before the plan starts
+    n_gpu_layers: int = -1     # -> -ngl when it holds back layers; -1 = all of them
 
     @property
     def card_mb(self) -> float:
@@ -97,6 +98,12 @@ class TierPlan:
         return (self.n_layers - self.n_off) / self.n_layers
 
     @property
+    def _layers_on_card(self) -> str:
+        if 0 <= self.n_gpu_layers < self.n_layers:
+            return f"{self.n_gpu_layers}/{self.n_layers} layers"
+        return f"all {self.n_layers} layers"
+
+    @property
     def summary(self) -> str:
         """One line for `explain`, which is printed per fit attempt.
 
@@ -110,7 +117,7 @@ class TierPlan:
             # A dense model has no expert slab: every weight is on the card or
             # the model does not fit at all. The budget is still worth stating,
             # because it is the same arithmetic that decides that.
-            return (f"placement: dense, all {self.n_layers} layers on the card, "
+            return (f"placement: dense, {self._layers_on_card} on the card, "
                     f"headroom {self.headroom_mb:.0f}MB")
         return (f"placement: {self.n_layers - self.n_off}/{self.n_layers} layers' "
                 f"experts on the card ({self.expert_share_on_card:.0%} of expert "
@@ -120,7 +127,7 @@ class TierPlan:
     def receipt(self) -> tuple[str, ...]:
         """The plan, one term per line — the thing a bug report can be read from."""
         if self.expert_mb <= 0:
-            out = [f"placement: dense model, all {self.n_layers} layers on the card"]
+            out = [f"placement: dense model, {self._layers_on_card} on the card"]
         else:
             out = [
                 f"placement: {self.n_layers - self.n_off}/{self.n_layers} layers' "
@@ -141,19 +148,19 @@ class TierPlan:
             + (f" + other {self.extra_mb:.0f}" if self.extra_mb else "")
             + f", headroom {self.headroom_mb:.0f}MB",
         ]
+        if self.expert_mb > 0 or self.host_weights_mb > 0:
+            out.append(f"  host   {self.host_weights_mb:.0f}MB of "
+                       f"{self.usable_ram_mb:.0f}MB RAM")
         if self.expert_mb > 0:
-            out += [
-                f"  host   {self.host_weights_mb:.0f}MB of "
-                f"{self.usable_ram_mb:.0f}MB RAM",
-                f"  slab   {self.expert_mb:.0f}MB experts ({self.slab_note})",
-            ]
+            out.append(f"  slab   {self.expert_mb:.0f}MB experts ({self.slab_note})")
         return tuple(out)
 
 
 def from_offload(n_off: int, expert_mb: float, file_mb: float, kv_mb: float,
                  extra_mb: float, claimable_mb: float, usable_ram_mb: float,
                  n_layers: int, exact: bool, slab_note: str,
-                 reserved_mb: float = 0.0) -> TierPlan | None:
+                 reserved_mb: float = 0.0,
+                 n_gpu_layers: int = -1) -> TierPlan | None:
     """The plan implied by a GIVEN offload, rather than by solving for one.
 
     This is the reporting half of `split`. A placement that Rigma did not choose
@@ -166,10 +173,18 @@ def from_offload(n_off: int, expert_mb: float, file_mb: float, kv_mb: float,
     if n_layers <= 0 or not 0 <= n_off <= n_layers:
         return None
     host_mb = expert_mb * n_off / n_layers
+    gpu_mb = file_mb - host_mb
+    if 0 <= n_gpu_layers < n_layers:
+        # (REVIEW-2026-11 placement-1) `-ngl N` keeps only N layers' weights on
+        # the card; the rest sit in RAM. A dense spill is expressed only this
+        # way, and charging it the whole file reported a plan that fits as
+        # 5GB over budget.
+        host_mb += gpu_mb * (n_layers - n_gpu_layers) / n_layers
+        gpu_mb = file_mb - host_mb
     return TierPlan(
         n_layers=n_layers,
         n_off=n_off,
-        gpu_weights_mb=file_mb - host_mb,
+        gpu_weights_mb=gpu_mb,
         host_weights_mb=host_mb,
         kv_mb=kv_mb,
         extra_mb=extra_mb,
@@ -179,6 +194,7 @@ def from_offload(n_off: int, expert_mb: float, file_mb: float, kv_mb: float,
         exact=exact,
         slab_note=slab_note,
         reserved_mb=reserved_mb,
+        n_gpu_layers=n_gpu_layers,
     )
 
 
