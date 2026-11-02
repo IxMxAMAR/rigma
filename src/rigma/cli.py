@@ -1372,6 +1372,12 @@ def _spawn_detached(port: int, spawn=None) -> None:
 def list_local():
     """List models on disk with their size (ollama list parity)."""
     from . import hangar
+    from . import state as st
+    # The same liveness check `status` makes, for the side effect that matters
+    # here: a record whose processes are gone (a crash, a power cut) is dropped.
+    # list_models reads the record raw, so without this a dead model showed as
+    # running, and `rm` refused to delete it with nothing running at all.
+    st.server_running()
     out = hangar.list_models()
     any_disk = False
     for m in out["models"]:
@@ -1451,6 +1457,8 @@ def rm(model: str = typer.Argument(..., help="Model slug (see `rigma list`)"),
        yes: bool = typer.Option(False, "--yes", "-y")):
     """Delete a model's files from disk (ollama rm parity)."""
     from . import hangar
+    from . import state as st
+    st.server_running()           # drop a dead record first - see list_local
     out = hangar.list_models()
     m = next((x for x in out["models"] if x["slug"] == model), None)
     if m is None:
