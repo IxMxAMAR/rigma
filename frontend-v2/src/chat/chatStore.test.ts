@@ -725,6 +725,24 @@ describe("store: one chat's turn never lands in another chat", () => {
     await turn;
   });
 
+  it("re-opening a streaming chat does not draw the server checkpoint beside the live turn",
+     async () => {
+    // (REVIEW-2026-11 frontend-1)
+    holdOpen();
+    await useChat.getState().open("A");
+    const turn = useChat.getState().send("first");
+    await tick();
+    await useChat.getState().open("B");
+    server.A.messages = [asUser("first"),
+      { role: "assistant", content: "saved so far", partial: true,
+        ckpt_id: "t1" } as ChatMessage];
+    await useChat.getState().open("A");
+    expect(useChat.getState().messages.some((m) => m.partial === true))
+      .toBe(false);
+    release.A();
+    await turn;
+  });
+
   it("a regenerate left running in one chat cannot fold its take into another",
      async () => {
     server.A.messages = [asUser("go"), asAsst("A's discarded take")];

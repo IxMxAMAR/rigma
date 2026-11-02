@@ -108,6 +108,50 @@ describe("the Sidecar's harness card", () => {
   });
 });
 
+describe("the Sidecar's session load", () => {
+  it("ignores a slow answer for the chat you already left", async () => {
+    // (REVIEW-2026-11 frontend-2)
+    (globalThis as unknown as { IS_REACT_ACT_ENVIRONMENT: boolean })
+      .IS_REACT_ACT_ENVIRONMENT = true;
+    const container = document.createElement("div");
+    document.body.appendChild(container);
+    const root = createRoot(container);
+    let answerA: () => void = () => {};
+    vi.stubGlobal("fetch", vi.fn(async (url: string) => {
+      const u = String(url);
+      if (u.startsWith("/api/harnesses")) return reply(200, MENU);
+      if (u.startsWith("/api/presets")) return reply(200, []);
+      if (u === "/api/sessions/A") {
+        await new Promise<void>((r) => { answerA = r; });
+        return reply(200, { id: "A", system_prompt: "A's prompt" });
+      }
+      if (u === "/api/sessions/B")
+        return reply(200, { id: "B", system_prompt: "B's prompt" });
+      return reply(200, {});
+    }));
+    useChat.setState({ harness: "native", currentId: "A" });
+    await act(async () => {
+      root.render(<SamplingCard />);
+      await new Promise((resolve) => setTimeout(resolve, 0));
+    });
+    await act(async () => {
+      useChat.setState({ currentId: "B" });
+      await new Promise((resolve) => setTimeout(resolve, 0));
+    });
+    await act(async () => {
+      answerA();
+      await new Promise((resolve) => setTimeout(resolve, 0));
+    });
+    const box = container.querySelector<HTMLTextAreaElement>(
+      "textarea[aria-label='System prompt']")!;
+    expect(box.value).toBe("B's prompt");
+    await act(async () => { root.unmount(); });
+    container.remove();
+    vi.unstubAllGlobals();
+    useChat.setState({ currentId: null });
+  });
+});
+
 describe("the engine card's launch-defaults tooltip", () => {
   let container: HTMLDivElement;
   let root: Root;

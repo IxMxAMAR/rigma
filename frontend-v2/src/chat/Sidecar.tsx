@@ -728,7 +728,11 @@ export function SamplingCard() {
 
   useEffect(() => {
     if (!currentId) return;
+    // (REVIEW-2026-11 frontend-2) a slower answer for the chat just left must not
+    // land its prompt, params and grants in this one, where Save would write them.
+    let live = true;
     api.getSession(currentId).then((s) => {
+      if (!live) return;
       const raw = (s as unknown as { params?: Record<string, number>;
                                      system_prompt?: string;
                                      preset_id?: string });
@@ -751,6 +755,7 @@ export function SamplingCard() {
       setMcpSession(String(hs?.mcode ?? ""));
       setDirty(false);
     }).catch(() => {});
+    return () => { live = false; };
   }, [currentId]);
 
   // R7-CONTROL-SESSION: the backend session id is CREATED BY A TURN, and a turn does not

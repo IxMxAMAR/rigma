@@ -1150,7 +1150,12 @@ export const useChat = create<ChatState>((set, get) => ({
       const spent = get().remoteStopRequested[id] === true
         && stopRequestSpent(s.streaming === true, liveTurnId(s.messages ?? []),
                             get().remoteStopTurn[id]);
-      set({ currentId: id, messages: s.messages,
+      // (REVIEW-2026-11 frontend-1) A chat this tab is still streaming draws its
+      // reply from LiveTurn; the server's `partial` checkpoint of that same reply
+      // would be drawn a second time beside it (refreshRemote has the same guard).
+      const messages = get().streams[id]
+        ? s.messages.filter((m) => m.partial !== true) : s.messages;
+      set({ currentId: id, messages,
             harness: s.harness ?? "native",
         permission: s.permission ?? "full", mcodeTransport: s.mcode_transport ?? "exec", lastError: null,
         notice: null,
