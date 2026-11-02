@@ -184,11 +184,32 @@ def available(save_dir: Path) -> set[str]:
         return set()
 
 
-def touch(save_dir: Path, key: str, meta: dict | None = None) -> None:
+def _read_meta(path: Path) -> dict:
+    try:
+        meta = json.loads(path.read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return {}
+    return meta if isinstance(meta, dict) else {}
+
+
+def _owners(meta: dict) -> list[str]:
+    chats = meta.get("chats")
+    return [str(c) for c in chats if c] if isinstance(chats, list) else []
+
+
+def touch(save_dir: Path, key: str, meta: dict | None = None,
+          *, chat: str = "") -> None:
     """Record that a snapshot was just useful, so eviction keeps it.
 
     Eviction is by last USE, not last write: the snapshot of the chapter being
     worked on is the valuable one even if it was taken days ago.
+
+    `chat` joins the snapshot's `chats` list (owner request 2026-11-02,
+    permanent delete). The key is content-derived, so nothing about it says
+    whose conversation a multi-gigabyte dump of engine state is — and a prefix
+    can be shared: a duplicated chat warms from its original's snapshots. The
+    list is what lets deleting EITHER chat find the dump; earlier owners are
+    kept when a new meta is written.
     """
     try:
         p = save_dir / snapshot_name(key)
@@ -196,25 +217,32 @@ def touch(save_dir: Path, key: str, meta: dict | None = None) -> None:
             now = time.time()
             import os
             os.utime(p, (now, now))
-        if meta is not None:
-            (save_dir / f"pfx-{key}.json").write_text(
-                json.dumps({**meta, "used_at": time.time()}, indent=2),
+        if meta is not None or chat:
+            mp = save_dir / f"pfx-{key}.json"
+            old = _read_meta(mp)
+            owners = _owners(old)
+            if chat and chat not in owners:
+                owners.append(chat)
+            mp.write_text(
+                json.dumps({**(old if meta is None else meta),
+                            "chats": owners, "used_at": time.time()}, indent=2),
                 encoding="utf-8")
     except OSError:
         pass
 
 
 def snapshot(port: int, save_dir: Path, key: str, *, slot: int = 0,
-             meta: dict | None = None) -> str | None:
+             meta: dict | None = None, chat: str = "") -> str | None:
     """Write the slot to a prefix snapshot. Returns an error, or None."""
     from .kvcache import slot_action
     err = slot_action(port, slot, "save", snapshot_name(key))
     if err is None:
-        touch(save_dir, key, meta)
+        touch(save_dir, key, meta, chat=chat)
     return err
 
 
-def warm(port: int, save_dir: Path, key: str, *, slot: int = 0) -> str | None:
+def warm(port: int, save_dir: Path, key: str, *, slot: int = 0,
+         chat: str = "") -> str | None:
     """Restore a prefix snapshot into the slot. Returns an error, or None.
 
     Only ever called with a key from `best_match`, so the config fingerprint
@@ -225,8 +253,51 @@ def warm(port: int, save_dir: Path, key: str, *, slot: int = 0) -> str | None:
     from .kvcache import slot_action
     err = slot_action(port, slot, "restore", snapshot_name(key))
     if err is None:
-        touch(save_dir, key)
+        touch(save_dir, key, chat=chat)
     return err
+
+
+def recorded_fps(save_dir: Path) -> set[str]:
+    """The config fingerprints snapshot metas name. A purge needs every
+    fingerprint a snapshot of the chat could have been keyed under, and the
+    engine that took an old one may be long gone from state.json."""
+    try:
+        metas = list(save_dir.glob("pfx-*.json"))
+    except OSError:
+        return set()
+    return {str(m["fp"]) for m in map(_read_meta, metas) if m.get("fp")}
+
+
+def purge(save_dir: Path, chat: str, keys: set[str]) -> tuple[int, int]:
+    """Delete every snapshot `chat` used; (snapshots removed, bytes freed).
+
+    Owner request 2026-11-02, permanent delete. A snapshot goes when its meta
+    names the chat, or when its key is one of `keys` — the chat's own prefix
+    keys, which is the only way to recognise a snapshot taken before owners
+    were recorded. A key match deletes a snapshot another chat ALSO owns: the
+    bytes are this chat's conversation either way, and a cache costs only a
+    re-prefill to rebuild.
+    """
+    try:
+        found = {p.stem[4:] for p in save_dir.glob("pfx-*.bin")}
+        found |= {p.stem[4:] for p in save_dir.glob("pfx-*.json")}
+    except OSError:
+        return 0, 0
+    count = freed = 0
+    for key in found:
+        meta_path = save_dir / f"pfx-{key}.json"
+        if key not in keys and chat not in _owners(_read_meta(meta_path)):
+            continue
+        blob = save_dir / snapshot_name(key)
+        for p in (blob, meta_path):
+            try:
+                size = p.stat().st_size
+                p.unlink()
+            except OSError:
+                continue
+            freed += size
+            count += p is blob
+    return count, freed
 
 
 def evict(save_dir: Path, budget_bytes: int = DEFAULT_BUDGET_BYTES) -> list[str]:

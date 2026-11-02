@@ -618,7 +618,8 @@ def _prefix_warm(msgs: list[dict], chain: str = "") -> None:
         warm_key = f"{gen}:{hit.key}" if hit is not None else ""
         if hit is None or warm_key == _PREFIX_STATE["warm_key"]:
             return
-        if prefixcache.warm(port, save_dir, hit.key, slot=MAIN_SLOT) is None:
+        if prefixcache.warm(port, save_dir, hit.key, slot=MAIN_SLOT,
+                            chat=chain) is None:
             _PREFIX_STATE["warm_key"] = warm_key
             _PREFIX_STATE["last_points"][(fp, chain)] = hit
     except Exception:
@@ -641,9 +642,14 @@ def _prefix_snapshot(msgs: list[dict], chain: str = "") -> None:
         last = _PREFIX_STATE["last_points"].get((fp, chain))
         if not prefixcache.should_snapshot(tip, last):
             return
+        # `chat` and `fp` are what a permanent delete (owner request
+        # 2026-11-02) needs to find this dump again: the key alone says
+        # neither whose conversation it is nor which config it was keyed under
         if prefixcache.snapshot(port, save_dir, tip.key, slot=MAIN_SLOT,
                                 meta={"n_messages": tip.n_messages,
-                                      "approx_tokens": tip.approx_tokens}) is None:
+                                      "approx_tokens": tip.approx_tokens,
+                                      "fp": fp},
+                                chat=chain) is None:
             _PREFIX_STATE["warm_key"] = f"{gen}:{tip.key}"
             _PREFIX_STATE["last_points"][(fp, chain)] = tip
             prefixcache.evict(save_dir)

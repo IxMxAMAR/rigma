@@ -819,7 +819,41 @@ def purge(session_id: str) -> dict | None:
         files = []      # an id that cannot name a file cannot have left one (F40)
     for p in files:
         _unlink_counted(p, removed)
+    _purge_engine_cache(s, removed)
     return {"ok": True, "removed": removed, "left": left}
+
+
+def _prefix_keys_for(session: dict, fps: set[str]) -> set[str]:
+    """Every prefix key the turn path could have snapshotted this chat under.
+
+    serve hashes what `build_messages` sends, not the stored messages, so this
+    rebuilds that — with the default prompt and preset as they are NOW. A
+    snapshot taken before either changed hashes differently and is not found
+    this way; a snapshot that recorded its owner is found regardless.
+    """
+    try:
+        from . import presets, prefixcache
+        preset = presets.resolve(session.get("preset_id", ""))
+        built = build_messages(session, default_prompt(), preset)
+    except Exception:
+        return set()
+    return {p.key for fp in fps for p in prefixcache.prefix_keys(built, fp)}
+
+
+def _purge_engine_cache(session: dict, removed: dict) -> None:
+    """The engine-state dumps on disk that hold this conversation (owner
+    request 2026-11-02, permanent delete): prefix snapshots are gigabytes of
+    the model's computed state for the chat, readable back into an engine."""
+    from . import prefixcache
+    from . import state as st
+    save_dir = rigma_home() / "sessions"
+    fps = prefixcache.recorded_fps(save_dir)
+    fps.add(str((st.read_state() or {}).get("kv_fp") or ""))
+    fps.discard("")
+    n, freed = prefixcache.purge(save_dir, session["id"],
+                                 _prefix_keys_for(session, fps))
+    removed["engine_cache"] = removed.get("engine_cache", 0) + n
+    removed["bytes"] += freed
 
 
 def delete(session_id: str) -> bool:
