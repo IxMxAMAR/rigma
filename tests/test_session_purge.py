@@ -578,3 +578,16 @@ def test_a_native_chat_reports_no_harness_copies(tmp_path, monkeypatch):
     s = _chat_with(TOKEN, saves=1)
     got = sessions.purge(s["id"])
     assert not any("mcode" in n or "DSH" in n for n in got["left"])
+
+
+def test_a_chat_that_drove_a_run_is_told_where_the_run_is_kept(tmp_path, monkeypatch):
+    """Runs are their own records (Runs page) and are not deleted with the
+    chat, but they hold the chat's mission and progress, so the receipt says
+    so rather than letting the owner believe everything went."""
+    from rigma import runs
+    monkeypatch.setenv("RIGMA_HOME", str(tmp_path))
+    s = _chat_with(TOKEN, saves=1)
+    s["run_id"] = "r20261102a"
+    sessions.save(s)
+    got = sessions.purge(s["id"])
+    assert any(str(runs.run_dir("r20261102a")) in n for n in got["left"])

@@ -823,6 +823,7 @@ def purge(session_id: str) -> dict | None:
     _purge_engine_slots(session_id, removed, left)
     _purge_tool_output(session_id, removed, left)
     _purge_harness_state(s, removed, left)
+    _note_run(s, left)
     return {"ok": True, "removed": removed, "left": left}
 
 
@@ -916,6 +917,24 @@ def _purge_harness_state(session: dict, removed: dict, left: list) -> None:
         left.append(f"DSH keeps its own session logs in "
                     f"{harness_dsh.data_home()}; Rigma is never told which "
                     "of them is this chat's, so it leaves them alone")
+
+
+def _note_run(session: dict, left: list) -> None:
+    """A run this chat drove is its own record — listed on the Runs page, with
+    its mission, plan and progress log — and is not deleted with the chat. It
+    still holds the chat's words, so the receipt names it rather than letting
+    "deleted" read as "everything went" (owner request 2026-11-02)."""
+    from . import runs
+    rid = str(session.get("run_id") or "")
+    if not rid:
+        return
+    try:
+        where = runs.run_dir(rid)
+    except runs.RunIdError:
+        return
+    left.append(f"the autonomous run {rid} this chat drove keeps its mission, "
+                f"plan and progress log in {where} (and any rigma-progress.md "
+                "it wrote in the workspace)")
 
 
 def _purge_engine_slots(session_id: str, removed: dict, left: list) -> None:
