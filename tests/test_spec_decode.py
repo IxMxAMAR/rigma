@@ -622,6 +622,22 @@ class _Rp:
         self.gguf = SimpleNamespace(file="f.gguf", mtp=None)
 
 
+def test_the_gate_hands_the_engine_the_draft_file_it_verified(
+        tmp_path, monkeypatch):
+    """REVIEW-2026-11 specdecode-4: a bare name found under the models dir must
+    reach `-md` as that file's path, not as the name."""
+    from rigma import cli
+    monkeypatch.setenv("RIGMA_HOME", str(tmp_path / "home"))
+    (tmp_path / "home" / "models").mkdir(parents=True)
+    d = tmp_path / "home" / "models" / "d.gguf"
+    d.write_bytes(b"GGUF")
+    monkeypatch.chdir(tmp_path)
+    monkeypatch.setattr("rigma.hangar.draft_head_of_file", lambda p: "dflash")
+    rp = _Rp(spec_type="draft-dflash", spec_draft="d.gguf")
+    assert cli._spec_verdict(rp)[0] == ""
+    assert rp.flags.spec_draft == str(d.resolve())
+
+
 def test_the_gate_refuses_a_draft_file_that_is_not_there():
     from rigma import cli
     refusal, _ = cli._spec_verdict(

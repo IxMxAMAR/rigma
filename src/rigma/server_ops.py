@@ -378,6 +378,10 @@ def spec_verdict(rp, *, engine_exe: str = "") -> tuple[str, str]:
                 return (f"the draft file {rp.flags.spec_draft} is not on disk "
                         "(checked as given and under Rigma's models directory)"), warn
         else:
+            # (REVIEW-2026-11 specdecode-4) Launch the file that was checked: a
+            # bare name resolved under the models directory would otherwise reach
+            # `-md` raw and be looked up against Rigma's cwd by the engine.
+            rp.flags = rp.flags.model_copy(update={"spec_draft": str(path.resolve())})
             head = hangar.draft_head_of_file(path)
             bad = spec_decode.head_mismatch(mode, head)
             if bad:
