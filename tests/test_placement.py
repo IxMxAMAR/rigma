@@ -526,3 +526,37 @@ def test_a_combo_whose_experts_exceed_free_ram_says_so(tmp_path, monkeypatch):
     warnings = [ln for ln in plan.explain if ln.startswith("WARNING:")]
     assert len(warnings) == 1 and "RAM" in warnings[0], plan.explain
     assert "over by" not in warnings[0], warnings
+
+
+def test_expert_bytes_are_kept_per_block(tmp_path):
+    """(REVIEW-2026-11 placement-2) A leading dense block has no expert tensors,
+    and `--n-cpu-moe` counts blocks from 0, so the table has to say which block
+    each expert byte belongs to."""
+    p = tmp_path / "b.gguf"
+    p.write_bytes(_gguf([
+        _tensor(b"blk.0.attn_q.weight", [100], 0, 0),
+        _tensor(b"blk.1.ffn_gate_exps.weight", [100], 0, 1000),
+        _tensor(b"blk.1.attn_q.weight", [100], 0, 4000),
+        _tensor(b"blk.2.ffn_gate_exps.weight", [100], 0, 5000),
+        _tensor(b"output.weight", [100], 0, 8000),
+    ], 9000))
+    idx = read_tensor_index(p)
+    assert idx.expert_block_bytes == {1: 3000, 2: 3000}
+    assert sum(idx.expert_block_bytes.values()) == idx.expert_bytes
+
+
+def test_split_counts_only_the_experts_the_first_blocks_hold():
+    """(REVIEW-2026-11 placement-2) Block 0 is dense, so offloading it frees
+    nothing. The average (2250MB a block) said two blocks free 4500MB and fit;
+    they free 3000MB against a 3200MB need."""
+    blocks = (0.0, 3000.0, 3000.0, 3000.0)
+    args = dict(expert_mb=9000, file_mb=10500, kv_mb=700, extra_mb=0,
+                claimable_mb=8000, usable_ram_mb=16000, n_layers=4,
+                exact=True, slab_note="tensor table")
+    assert placement.split(**args).n_off == 2        # the average's wrong answer
+    plan = placement.split(**args, block_mb=blocks)
+    assert plan.n_off == 3
+    assert plan.host_weights_mb == 6000
+    assert plan.fits
+    assert placement.split(**{**args, "claimable_mb": 1000},
+                           block_mb=blocks) is None

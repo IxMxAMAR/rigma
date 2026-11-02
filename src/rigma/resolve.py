@@ -879,7 +879,8 @@ def _fit_with_cache(spec: ModelSpec, gguf: GgufFile, profile: HardwareProfile,
     plan = placement.split(
         expert_mb=expert_mb, file_mb=file_mb, kv_mb=kv_mb + rs_mb,
         extra_mb=mm_mb, claimable_mb=usable_vram, usable_ram_mb=usable_ram,
-        n_layers=spec.n_layers, exact=exact, slab_note=slab_note)
+        n_layers=spec.n_layers, exact=exact, slab_note=slab_note,
+        block_mb=placement.expert_blocks_mb(spec, gguf, spec.n_layers))
     if plan is None:
         return None
     # The split is NOT reported here. This runs once per cache type the ladder
@@ -1543,8 +1544,10 @@ def _tier_plan(spec: ModelSpec, gguf: GgufFile, profile: HardwareProfile,
         # MoE models — the one case where a reader can least check it, because a
         # dense model that overcommits pages instead of refusing.
         expert_mb, exact, note = 0.0, True, "dense model"
+        block_mb = None
     else:
         expert_mb, exact, note = placement.expert_slab_mb(spec, gguf)
+        block_mb = placement.expert_blocks_mb(spec, gguf, spec.n_layers)
     # What the card gives up before the plan starts: the per-OS floor, the
     # desktop's measured hold (whichever is larger, see `_budgets`) and the
     # compute buffer. Stated rather than inferred, because it is the term most
@@ -1554,7 +1557,7 @@ def _tier_plan(spec: ModelSpec, gguf: GgufFile, profile: HardwareProfile,
     return placement.from_offload(
         flags.n_cpu_moe, expert_mb, gguf.bytes / 2**20, kv_mb, mm_mb,
         usable_vram, usable_ram, spec.n_layers, exact, note, reserved_mb,
-        n_gpu_layers=flags.ngl)
+        n_gpu_layers=flags.ngl, block_mb=block_mb)
 
 
 def _fits_with_slack(tier: placement.TierPlan) -> bool:
