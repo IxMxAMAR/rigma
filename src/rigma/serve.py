@@ -184,13 +184,21 @@ def _is_private_literal(host: str) -> bool:
 
 def guard_request(host: str, origin: str, *, sec_fetch_site: str = "",
                   path: str = "", method: str = "GET",
-                  server: str = "") -> str:
+                  server: str = "", off_loopback: bool = False) -> str:
     """Empty when the request may proceed; otherwise why it may not.
 
     `server` is `scope["server"][0]`: the address this connection arrived on.
+    `off_loopback` is whether the UI is bound off loopback (`--host 0.0.0.0`).
+
+    (REVIEW-2026-11 serve-security-3) `_is_private_literal` admits a Host only
+    in that mode. It exists for a container behind a proxy that rewrites Host,
+    and the argument that makes it safe - "Host is not the attacker's to
+    choose" - stops holding exactly when such a proxy forwards a rebound name
+    as its upstream address. A desktop bound to loopback has no such proxy, so
+    there the rule only widened what the guard admits.
     """
     if (not _is_local_host(host) and not _is_own_address(host, server)
-            and not _is_private_literal(host)):
+            and not (off_loopback and _is_private_literal(host))):
         # Name what it compared against. The first version of this message said
         # only what it refused, so a real pod's 403 could not be told apart from
         # "the fix is not deployed" without another deploy to find out.
@@ -269,8 +277,9 @@ def work_route_rate_limited(path: str, now: float | None = None) -> bool:
 class LocalOriginGuard:
     """Pure-ASGI so it cannot interfere with the SSE streams (AUDIT F39)."""
 
-    def __init__(self, app):
+    def __init__(self, app, off_loopback: bool = False):
         self.app = app
+        self.off_loopback = off_loopback
 
     async def __call__(self, scope, receive, send):
         if scope.get("type") != "http":
@@ -283,7 +292,8 @@ class LocalOriginGuard:
         why = guard_request(head.get("host", ""), head.get("origin", ""),
                             sec_fetch_site=head.get("sec-fetch-site", ""),
                             path=path, method=method,
-                            server=(srv[0] if srv else ""))
+                            server=(srv[0] if srv else ""),
+                            off_loopback=self.off_loopback)
         status = 403
         if not why and _work_route(path) and method == "GET" \
                 and work_route_rate_limited(path):
@@ -2144,7 +2154,7 @@ def _apply_restore(store, targets, patch, normalized, rows):
 
 
 def build_app(upstream_port: int, default_prompt: str | None = None,
-              registry=None) -> FastAPI:
+              registry=None, host: str = "127.0.0.1") -> FastAPI:
 
     @asynccontextmanager
     async def _lifespan(_app: FastAPI):
@@ -2188,7 +2198,8 @@ def build_app(upstream_port: int, default_prompt: str | None = None,
 
     app = FastAPI(title="rigma", docs_url=None, redoc_url=None,
                   lifespan=_lifespan)
-    app.add_middleware(LocalOriginGuard)   # AUDIT F39: see LocalOriginGuard
+    # AUDIT F39: see LocalOriginGuard. `host` is the UI's bind address.
+    app.add_middleware(LocalOriginGuard, off_loopback=not _is_local_host(host))
     base = f"http://127.0.0.1:{upstream_port}"
     client = httpx.AsyncClient(base_url=base, timeout=httpx.Timeout(600.0))
     # One breaker for the engine endpoint this process talks to. A sustained
@@ -8378,5 +8389,5 @@ def run_ui(public_port: int, upstream_port: int,
     console_log.install()
     _log.info("ui on http://%s:%d - engine on 127.0.0.1:%d",
               host, public_port, upstream_port)
-    uvicorn.run(build_app(upstream_port), host=host, port=public_port,
+    uvicorn.run(build_app(upstream_port, host=host), host=host, port=public_port,
                 log_level="warning")

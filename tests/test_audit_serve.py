@@ -61,13 +61,13 @@ def test_a_proxy_that_rewrites_host_to_our_own_address_is_admitted():
     assert serve.guard_request("100.65.29.116", "",
                                server="100.65.29.116") == ""
     # Only that address, and - after a real pod refused this while running the
-    # code above - the Host alone is now enough. See
+    # code above - the Host alone is now enough when bound off loopback. See
     # test_a_private_literal_host_is_admitted_without_any_server.
-    assert serve.guard_request("100.65.29.116:11500", "",
-                               server="127.0.0.1") == ""
+    assert serve.guard_request("100.65.29.116:11500", "", server="127.0.0.1",
+                               off_loopback=True) == ""
     assert serve.guard_request("evil.example:11500", "",
                                server="100.65.29.116") != ""
-    assert serve.guard_request("10.0.0.1", "") == ""
+    assert serve.guard_request("10.0.0.1", "", off_loopback=True) == ""
     # The one that matters most: a NAME that matches scope["server"] exactly.
     # An ASGI test client derives server from the request URL, so without the
     # literal-only rule this is "Host == Host" and the guard is off - which is
@@ -89,13 +89,42 @@ def test_a_private_literal_host_is_admitted_without_any_server():
               "192.168.1.9:11500", "169.254.1.1", "0.0.0.0",
               "[fd00::1]:11500", "[::ffff:100.65.31.217]:11500"):
         assert serve._is_private_literal(h) is True, h
-        assert serve.guard_request(h, "") == "", h
+        assert serve.guard_request(h, "", off_loopback=True) == "", h
     # Still not a hole: a public literal is refused unless it is this
     # connection's own address, and no name is ever admitted.
     for h in ("1.2.3.4", "8.8.8.8:11500", "[2606:4700::1111]"):
         assert serve._is_private_literal(h) is False, h
+        assert serve.guard_request(h, "", off_loopback=True) != "", h
+    assert serve.guard_request("evil.example:11500", "",
+                               off_loopback=True) != ""
+
+
+def test_a_loopback_desktop_bind_admits_no_private_literal_host():
+    # REVIEW-2026-11 serve-security-3: the private-literal rule exists for a
+    # container behind a proxy that rewrites Host. A desktop bound to loopback
+    # has no such proxy, so there it only widened what the guard admits.
+    for h in ("192.168.1.9:11500", "10.0.0.1", "100.65.31.217:11500",
+              "[fd00::1]:11500"):
         assert serve.guard_request(h, "") != "", h
-    assert serve.guard_request("evil.example:11500", "") != ""
+    # rebinding stays refused in both modes; the real UI stays admitted
+    for off in (False, True):
+        assert serve.guard_request("rebind.attacker.example:11500", "",
+                                   off_loopback=off) != ""
+        assert serve.guard_request("127.0.0.1:11500", "",
+                                   off_loopback=off) == ""
+
+
+def test_the_bind_host_reaches_the_guard(home):
+    # The wiring: run_ui's bind decides the mode, through build_app. Read off
+    # the installed middleware, because TestClient echoes Host into
+    # scope["server"] and `_is_own_address` would admit any literal end to end.
+    def mode(app):
+        return next(m.kwargs["off_loopback"] for m in app.user_middleware
+                    if m.cls is serve.LocalOriginGuard)
+    assert mode(build_app(upstream_port=1, host="0.0.0.0")) is True
+    assert mode(build_app(upstream_port=1, host="::")) is True
+    assert mode(build_app(upstream_port=1)) is False
+    assert mode(build_app(upstream_port=1, host="localhost")) is False
 
 
 # --------------------------------------------------------------------------
@@ -362,9 +391,10 @@ def test_the_guard_rules_directly():
     assert serve.guard_request("[::1]:11500", "") == ""
     assert serve.guard_request("127.0.0.1:11500", "null")
     assert serve.guard_request("127.0.0.1:11500", "https://evil.example")
-    # A private literal is admitted (a pod's proxy puts its own CGNAT address in
-    # Host); a public one still is not, unless it is the connection's address.
-    assert serve.guard_request("192.168.1.9:11500", "") == ""
+    # A private literal is admitted when bound off loopback (a pod's proxy puts
+    # its own CGNAT address in Host); a public one still is not, unless it is
+    # the connection's address.
+    assert serve.guard_request("192.168.1.9:11500", "", off_loopback=True) == ""
     assert serve.guard_request("1.2.3.4", "") != ""
     assert serve.guard_request("", "")
 

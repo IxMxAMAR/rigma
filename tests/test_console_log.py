@@ -180,7 +180,7 @@ def test_run_ui_installs_the_handler_before_serving(monkeypatch):
     fake_uvicorn = types.ModuleType("uvicorn")
     fake_uvicorn.run = fake_run          # type: ignore[attr-defined]
     monkeypatch.setitem(sys.modules, "uvicorn", fake_uvicorn)
-    monkeypatch.setattr(serve, "build_app", lambda port: object())
+    monkeypatch.setattr(serve, "build_app", lambda port, host: object())
     monkeypatch.setattr(serve, "run_ui", _REAL_RUN_UI)
 
     root = logging.getLogger()

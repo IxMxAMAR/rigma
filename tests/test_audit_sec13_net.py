@@ -145,10 +145,15 @@ def test_the_middleware_admits_the_address_the_connection_arrived_on():
     # not crash - and since a private literal is now admitted on the Host alone,
     # the pod's own address still gets through without it. That is the case a
     # real pod hit: Rigma 0.12.1 running, and this comparison still refusing.
+    # (Only when bound off loopback: REVIEW-2026-11 serve-security-3.)
     called.clear()
     scope.pop("server")
-    asyncio.run(serve.LocalOriginGuard(_app)(scope, receive, send))
+    asyncio.run(serve.LocalOriginGuard(_app, off_loopback=True)(
+        scope, receive, send))
     assert called == [True]
+    called.clear()
+    asyncio.run(serve.LocalOriginGuard(_app)(scope, receive, send))
+    assert called == []
 
     # What must not get through, server or no server: a name an attacker can
     # publish. That is the entire point of the guard.
