@@ -61,6 +61,43 @@ def test_kill_jobs_for_run_only_kills_that_runs_live_jobs(fake_kill):
     assert set(tools._JOBS) == {1, 2, 3, 4}
 
 
+@pytest.fixture
+def seen_at_death(monkeypatch):
+    """A `_kill_tree` that records what `_job_watch` would read the instant the
+    process dies - which is inside `_kill_tree`, before it returns."""
+    seen = []
+    monkeypatch.setattr(tools, "_JOBS", {})
+
+    def _kill(pid, proc=None):
+        seen.append(next(j.get("killed") for j in tools._JOBS.values()
+                         if j["proc"].pid == pid))
+        return True
+    monkeypatch.setattr(tools, "_kill_tree", _kill)
+    yield seen
+    tools._JOBS.clear()
+
+
+def test_every_kill_marks_the_job_before_the_process_dies(seen_at_death):
+    # REVIEW-2026-11 serve-security-4: the flag was set after `_kill_tree`
+    # returned (and never by the run/shutdown teardowns), so the watcher woke
+    # first and logged a requested kill as "FAILED: exit 1".
+    tools._JOBS[1] = _job(101)
+    tools._kill_job({"id": 1}, {})
+    tools._JOBS[2] = _job(102, run_id="run-a")
+    tools.kill_jobs_for_run("run-a")
+    tools._JOBS[3] = _job(103)
+    tools.kill_all_jobs()
+    # (the fakes never exit, so kill_all_jobs takes all three again)
+    assert len(seen_at_death) >= 3 and all(seen_at_death), seen_at_death
+
+
+def test_an_unconfirmed_kill_does_not_stay_marked(monkeypatch):
+    monkeypatch.setattr(tools, "_JOBS", {1: _job(101)})
+    monkeypatch.setattr(tools, "_kill_tree", lambda pid, proc=None: False)
+    assert tools._kill_job({"id": 1}, {}).startswith("error")
+    assert not tools._JOBS[1].get("killed")
+
+
 def test_kill_jobs_for_run_with_no_run_id_matches_nothing(fake_kill):
     tools._JOBS[1] = _job(101, run_id="")
     assert tools.kill_jobs_for_run("") == 0

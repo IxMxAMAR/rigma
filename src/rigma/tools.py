@@ -4813,12 +4813,15 @@ def _kill_job(args, ctx):
         return f"error: no such job: {args.get('id')}"
     if job["proc"].poll() is not None:
         return f"job {jid} already exited ({job['proc'].poll()})"
+    # `_job_watch` prints the exit line and reads this flag the instant the
+    # process dies - which is INSIDE `_kill_tree`, so the flag must be set
+    # before it, or a requested kill is logged as FAILED (REVIEW-2026-11
+    # serve-security-4).
+    job["killed"] = True
     if _kill_tree(job["proc"].pid, job["proc"]):
-        # `_job_watch` prints the exit line; this says the kill was ASKED for,
-        # so a job that dies at once is not reported as a failure it is not.
-        job["killed"] = True
         _log.warning("job %d kill requested (pid %d)", jid, job["proc"].pid)
         return f"job {jid} killed"
+    job["killed"] = False
     # Say so rather than claim a kill nobody confirmed: the model, told the
     # tree died, rebinds the same port and gets "address in use" (AUDIT F35).
     return (f"error: could not confirm job {jid} (pid {job['proc'].pid}) "
@@ -4848,6 +4851,7 @@ def kill_jobs_for_run(run_id: str) -> int:
             proc = job.get("proc")
             if proc is None or proc.poll() is not None:
                 continue
+            job["killed"] = True      # before the kill: see `_kill_job`
             _kill_tree(proc.pid, proc)
             killed += 1
         except Exception:
@@ -4880,6 +4884,7 @@ def kill_all_jobs() -> int:
             proc = job.get("proc")
             if proc is None or proc.poll() is not None:
                 continue
+            job["killed"] = True      # before the kill: see `_kill_job`
             _kill_tree(proc.pid, proc)
             killed += 1
         except Exception:
