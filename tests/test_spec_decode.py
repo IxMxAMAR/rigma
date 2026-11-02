@@ -884,3 +884,53 @@ def test_up_warns_instead_of_refusing_when_no_engine_can_be_asked(
                                   "--dry-run"])
     assert res.exit_code == 0, res.output
     assert "spec: " in res.output and "unverified" in res.output
+
+
+# --- REVIEW-2026-11 specdecode-1: draft-mtp on a file nobody read -----------
+
+
+def test_the_gate_refuses_mtp_on_a_file_it_could_not_read(
+        tmp_path, monkeypatch):
+    """On disk but unreadable is not "not downloaded yet" - no tensors were
+    checked, and the unchecked case is the Vulkan driver reset."""
+    from rigma import cli
+    monkeypatch.setenv("RIGMA_HOME", str(tmp_path))
+    (tmp_path / "models").mkdir()
+    (tmp_path / "models" / "f.gguf").write_bytes(b"not a gguf")
+    refusal, _ = cli._spec_verdict(_Rp(spec_type="draft-mtp"))
+    assert refusal and "MTP tensors" in refusal
+
+
+def test_the_gate_only_warns_about_mtp_on_a_file_not_downloaded_yet(
+        tmp_path, monkeypatch):
+    from rigma import cli
+    monkeypatch.setenv("RIGMA_HOME", str(tmp_path))
+    refusal, warn = cli._spec_verdict(_Rp(spec_type="draft-mtp"))
+    assert refusal == ""
+    assert "not on disk yet" in warn
+
+
+def test_up_refuses_draft_mtp_on_a_gguf_it_downloaded_and_cannot_verify(
+        tmp_path, monkeypatch):
+    """The gate runs before the download, so it can only warn; the launch loop
+    must look again once `ensure_model` has the file, and stop before the
+    engine is asked for a head the file may not have."""
+    from rigma import cli
+    runner = _up_engine_world(tmp_path, monkeypatch, mtp=None)
+    model = tmp_path / "models" / "m.gguf"
+    model.unlink()
+
+    def fetch(g):
+        model.write_bytes(b"not a gguf")
+        return model
+    launched = []
+    monkeypatch.setattr("rigma.runtime.ensure_model", fetch)
+    monkeypatch.setattr("rigma.runtime.launch_server",
+                        lambda *a, **k: launched.append(a))
+    monkeypatch.setattr(sd, "probe_llamacpp", lambda *a, **k: B9867)
+    res = runner.invoke(cli.app, ["up", "--model", "mtp-model", "--spec",
+                                  "draft-mtp", "--yes", "--no-browser",
+                                  "--no-calibrate"])
+    assert res.exit_code == 2, res.output
+    assert "Refusing" in res.output
+    assert not launched

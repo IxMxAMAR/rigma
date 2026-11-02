@@ -2200,9 +2200,19 @@ def _spec_verdict(rp, *, engine_exe: str = "") -> tuple[str, str]:
 
     if mode in spec_decode.TARGET_HEAD:
         has = hangar.file_has_mtp(rp.gguf)
+        if has is None and hangar.models_dir().joinpath(rp.gguf.file).is_file():
+            # (REVIEW-2026-11 specdecode-1) On disk but unreadable is not "not
+            # downloaded yet": there is nothing left to wait for, and launching
+            # draft-mtp on a file whose tensors were never read is the Vulkan
+            # driver reset this gate exists to prevent.
+            return (f"{mode} needs {rp.gguf.file} to carry the MTP tensors, "
+                    "and Rigma could not read them from the file — draft-mtp "
+                    "would reset the GPU driver rather than fail cleanly"), warn
         if has is None:
-            warn = warn or (f"{mode} is unverified: {rp.gguf.file} is not on "
-                            "disk yet, so its draft tensors cannot be read")
+            # The launch loop asks again once `ensure_model` has the file.
+            warn = (f"{warn}; " if warn else "") + (
+                f"{mode} is unverified: {rp.gguf.file} is not on disk yet, so "
+                "its draft tensors cannot be read")
         elif has is False:
             return spec_decode.head_mismatch(mode, None, target=True), warn
     elif mode in spec_decode.NEEDS_DRAFT_FILE:
@@ -2885,6 +2895,17 @@ def up(use_case: str = typer.Option("general", "--use-case"),
             from .server_ops import engine_binary_for_plan as _engine_binary_for_plan
             exe, _eb = _engine_binary_for_plan(cand, os_name)
             model_path = runtime.ensure_model(cand.gguf)
+            # (REVIEW-2026-11 specdecode-1) The gate above could not read a gguf
+            # that was not on disk yet; now it is, so the head check it deferred
+            # happens here, before calibration or the launch can ask for it.
+            from . import spec_decode as _sd_head
+            from .hangar import file_has_mtp as _has_mtp
+            if (cand.flags.spec_type in _sd_head.TARGET_HEAD
+                    and _has_mtp(cand.gguf) is not True):
+                typer.echo(f"{cand.gguf.file} carries no readable MTP tensors "
+                           f"— {cand.flags.spec_type} would reset the GPU "
+                           "driver rather than fail cleanly. Refusing.")
+                raise typer.Exit(2)
             extra = []
             spec_c = reg.models.get(cand.model_slug)
             # AUDIT F18: docs/audit-2026-09-04-full.md — the plan frees the
@@ -2955,6 +2976,11 @@ def up(use_case: str = typer.Option("general", "--use-case"),
                 # it was removed rather than left looking like a report.
                 typer.echo(_kvcache.restore_failure_note(kv_err))
             break
+        except typer.Exit:
+            # A refusal above (specdecode-1) is a decision, not a failed launch
+            # to fall back from; `typer.Exit` is a `RuntimeError` (see the
+            # `_VerifyRefused` note), so it has to be let through first.
+            raise
         except _VerifyRefused:
             # A5c: `--verify --refuse` said no. `typer.Exit` is a RuntimeError,
             # so without this clause the ladder below would read the refusal as
