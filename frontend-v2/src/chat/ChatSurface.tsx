@@ -130,7 +130,13 @@ export function SessionRail() {
                       title="duplicate" aria-label={`duplicate ${s.title}`}
                       className="p-0.5 text-muted hover:text-primary"><Duplicate /></button>
               <button onClick={() => {
-                        if (window.confirm(`Delete "${s.title || "untitled"}"?`))
+                        // permanent since 2026-11-02 (owner request): say so,
+                        // and say what goes, before it happens
+                        if (window.confirm(
+                              `delete "${s.title || "untitled"}" permanently? ` +
+                              "the conversation, its search history, cached " +
+                              "engine state and undo snapshots are erased. " +
+                              "this can't be undone."))
                           void deleteChat(s.id);
                       }}
                       title="delete" aria-label={`delete ${s.title}`}

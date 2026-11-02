@@ -1092,7 +1092,12 @@ export const useChat = create<ChatState>((set, get) => ({
     // the turn belongs to a chat that is about to stop existing: cancel it
     // rather than leaving it streaming into a deleted session
     get().aborts[id]?.abort();
-    await api.deleteSession(id).catch(() => {});
+    const receipt = await api.deleteSession(id).catch(() => null);
+    // The delete is permanent (owner request 2026-11-02). Its receipt is
+    // shown only when something survived it — a copy outside Rigma's reach is
+    // worth knowing about; a list of what went is not.
+    const left = (receipt?.left ?? []).filter(
+      (n): n is string => typeof n === "string" && n.trim() !== "");
     set((st) => ({
       streams: without(st.streams, id),
       aborts: without(st.aborts, id),
@@ -1111,6 +1116,9 @@ export const useChat = create<ChatState>((set, get) => ({
       // would appear in the fresh chat's panel with nothing to explain it.
       savedAgent: without(st.savedAgent, id),
       ...(st.currentId === id ? { currentId: null, messages: [] } : {}),
+      ...(left.length
+        ? { notice: "deleted. still on disk: " + left.join(" · ") }
+        : {}),
     }));
     saveDrafts(get().drafts);
     await get().loadSessions();

@@ -274,7 +274,12 @@ export const api = {
   control: (id: string, op: string, params: Record<string, unknown> = {}) =>
     j<{ ok: boolean; op: string; result: unknown }>(
       "POST", `/api/sessions/${id}/control`, { op, params }),
-  deleteSession: (id: string) => j<unknown>("DELETE", `/api/sessions/${id}`),
+  /** Permanent (owner request 2026-11-02). `left` names what the server could
+   *  not remove — a copy an external agent keeps, older files it cannot
+   *  attribute — and is empty when everything went. */
+  deleteSession: (id: string) =>
+    j<{ ok: boolean; removed?: Record<string, unknown>; left?: string[] }>(
+      "DELETE", `/api/sessions/${id}`),
   /** Stop the turn running in this chat. Distinct from aborting the fetch that
    *  is reading it: that only drops this browser's end, and the backend keeps
    *  working — for an external agent, keeps running and keeps spawning
