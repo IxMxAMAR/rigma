@@ -246,13 +246,56 @@ def get_session_body(session_id: str) -> str | None:
 
 
 def delete_session(session_id: str) -> bool:
+    """Delete the row and its search entry so the bytes are gone, not just
+    unlinked from the b-tree (owner request 2026-11-02, permanent delete).
+
+    A plain DELETE only marks the cells free: the chat's text stays readable in
+    the page until something happens to overwrite it, and the FTS5 index keeps
+    every term of it in its old segments until a merge — a deleted chat was
+    still findable with a hex editor, and partly with `strings`. So:
+    `secure_delete` zeroes the cells this delete frees (the FTS5 shadow tables
+    included), and the 'optimize' merge rewrites the index without the deleted
+    rows, freeing — and so zeroing — the segments that still held them.
+    `erase_free_space` then deals with what this connection cannot reach.
+    """
     with connect() as c:
+        c.execute("PRAGMA secure_delete=ON")
         cur = c.execute("DELETE FROM sessions WHERE id=?", (session_id,))
         if has_fts():
             # same missing-table degradation as upsert_session (AUDIT R3-10-14):
             # a failed index delete must not stop the row delete
             _fts_write(c, session_id)
+            if has_fts():
+                c.execute(
+                    "INSERT INTO session_fts(session_fts) VALUES('optimize')")
     return cur.rowcount > 0
+
+
+def erase_free_space() -> bool:
+    """Make the database files hold only live rows; True when the WAL was
+    emptied too (owner request 2026-11-02, permanent delete).
+
+    `secure_delete` on the deleting connection is not enough on its own: every
+    earlier save of the chat was an upsert that freed the PREVIOUS version of
+    its body without zeroing it, so old copies sit in free pages, and the WAL
+    keeps whole page images of every recent write. VACUUM rebuilds the file
+    from live rows only, and the TRUNCATE checkpoint copies the WAL back and
+    cuts it to zero bytes. A reader holding the WAL open makes the checkpoint
+    report busy; that is returned, not raised, so the delete itself stands.
+
+    The limit, stated rather than hidden: this works on the file's bytes. What
+    the filesystem or an SSD's wear levelling kept of blocks SQLite gave back
+    is out of reach of any user-space delete, and nothing here pretends
+    otherwise.
+    """
+    c = connect()
+    try:
+        c.execute("VACUUM")
+        busy, _log_frames, _done = c.execute(
+            "PRAGMA wal_checkpoint(TRUNCATE)").fetchone()
+        return busy == 0
+    finally:
+        c.close()
 
 
 def list_summaries() -> list[dict]:

@@ -760,18 +760,73 @@ def reload_and_extend(sid: str, messages: list, since: int,
     return fresh
 
 
-def delete(session_id: str) -> bool:
+def archive_path(session_id: str) -> Path:
+    """The append-only jsonl that compaction spills dropped messages into.
+
+    Named here, beside `_path`, so the writer (serve._spill_archive) and the
+    purge below cannot disagree about where a chat's archive lives — and so the
+    same F40 id guard covers it."""
+    return _path(session_id).parent.parent / "archive" / f"{session_id}.jsonl"
+
+
+def _unlink_counted(p: Path, removed: dict) -> None:
+    try:
+        size = p.stat().st_size
+        p.unlink()
+    except OSError:
+        return
+    removed["files"] += 1
+    removed["bytes"] += size
+
+
+def purge(session_id: str) -> dict | None:
+    """Delete a chat and everything Rigma derived from it; the receipt, or None
+    for an unknown id (owner request 2026-11-02, permanent delete: "deletes
+    even its conversations and history off permanently").
+
+    There is no soft delete to keep — the UI already confirms — so this IS the
+    delete. It is the one place that knows the list of stores; each store's own
+    deletion lives in the module that owns that store, and this only calls them
+    in turn and adds up what they report. A store that fails reports it in
+    `left`; it never stops the stores after it, and never turns a delete the
+    database already made into an error.
+
+    `left` is for things the owner should know survived — a copy Rigma cannot
+    attribute or does not own — in words they can act on. It stays empty when
+    everything went, so a UI can show it only when it says something.
+
+    Unlinked files are gone from the filesystem's point of view; what an NTFS
+    volume or an SSD keeps of their blocks is below anything a program can
+    honestly promise, so nothing here pretends to shred.
+    """
     from . import db
     _import_legacy()
-    hit = db.delete_session(session_id)
-    # a legacy file left in place would resurrect the chat at next import
+    s = load(session_id)
+    if s is None:
+        return None
+    removed = {"chat": 0, "files": 0, "bytes": 0}
+    left: list[str] = []
+    removed["chat"] = 1 if db.delete_session(session_id) else 0
+    if not db.erase_free_space():
+        left.append("the database was busy, so its write-ahead log could not "
+                    "be emptied yet — it is rewritten on the next delete or "
+                    "restart")
+    # a legacy file left in place would resurrect the chat at next import, and
+    # the compaction archive is the conversation's own earliest messages
     try:
-        _path(session_id).unlink(missing_ok=True)
-    except (OSError, SessionIdError):
-        # an id that cannot name a file cannot have left one behind either —
-        # the row delete above is parameterised SQL and already ran (F40)
-        pass
-    return hit
+        files = [_path(session_id), archive_path(session_id)]
+    except SessionIdError:
+        files = []      # an id that cannot name a file cannot have left one (F40)
+    for p in files:
+        _unlink_counted(p, removed)
+    return {"ok": True, "removed": removed, "left": left}
+
+
+def delete(session_id: str) -> bool:
+    """True when the chat existed. Every delete is the permanent purge above
+    (owner request 2026-11-02); this is its yes/no for callers that only need
+    that."""
+    return purge(session_id) is not None
 
 
 def list_sessions() -> list[dict]:

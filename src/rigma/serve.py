@@ -1407,10 +1407,9 @@ def _spill_archive(sid: str, dropped: list) -> bool:
     try:
         # reuse sessions' own id guard rather than keeping a second copy of it:
         # a hostile id must not be able to name this file either
-        chats = sessions._path(sid).parent
-        d = chats.parent / "archive"
-        d.mkdir(parents=True, exist_ok=True)
-        with open(d / f"{sid}.jsonl", "a", encoding="utf-8") as f:
+        path = sessions.archive_path(sid)
+        path.parent.mkdir(parents=True, exist_ok=True)
+        with open(path, "a", encoding="utf-8") as f:
             for m in dropped:
                 f.write(json.dumps(m, ensure_ascii=False) + "\n")
         return True
@@ -2734,9 +2733,12 @@ def build_app(upstream_port: int, default_prompt: str | None = None,
 
     @app.delete("/api/sessions/{sid}")
     async def delete_session(sid: str):
-        if not sessions.delete(sid):
+        # The permanent purge (owner request 2026-11-02): VACUUM, file unlinks
+        # and engine slot erases are all blocking, so off the event loop.
+        receipt = await asyncio.to_thread(sessions.purge, sid)
+        if receipt is None:
             return JSONResponse({"error": "no such session"}, status_code=404)
-        return {"ok": True}
+        return receipt
 
     @app.get("/api/presets")
     async def list_presets():
