@@ -591,3 +591,30 @@ def test_a_chat_that_drove_a_run_is_told_where_the_run_is_kept(tmp_path, monkeyp
     sessions.save(s)
     got = sessions.purge(s["id"])
     assert any(str(runs.run_dir("r20261102a")) in n for n in got["left"])
+
+
+def test_the_route_forgets_what_serve_believed_about_slot0(tmp_path, monkeypatch):
+    """`warm_key` asserts what slot 0 holds; after the purge erased it, a stale
+    assertion would skip the next restore. The growth bookkeeping for the
+    deleted chat goes too."""
+    from fastapi.testclient import TestClient
+
+    from rigma import kvcache, serve
+    from rigma.serve import build_app
+    monkeypatch.setenv("RIGMA_HOME", str(tmp_path))
+    eng = _Slots()
+    try:
+        fp = _engine_state(tmp_path, port=eng.port)
+        s = _chat_with(TOKEN, saves=1)
+        kvcache.note_resident(tmp_path / "sessions", _gen(), s["id"])
+        monkeypatch.setattr(serve, "_PREFIX_STATE", {
+            "warm_key": f"{_gen()}:abc",
+            "last_points": {(fp, s["id"]): 1, (fp, "otherchat001"): 2}})
+        c = TestClient(build_app(upstream_port=eng.port),
+                       base_url="http://127.0.0.1:11500")
+        assert c.delete(f"/api/sessions/{s['id']}").json()["removed"][
+            "engine_slots"] == [0, 1]
+    finally:
+        eng.close()
+    assert serve._PREFIX_STATE["warm_key"] == ""
+    assert serve._PREFIX_STATE["last_points"] == {(fp, "otherchat001"): 2}

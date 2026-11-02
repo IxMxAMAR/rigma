@@ -2766,6 +2766,13 @@ def build_app(upstream_port: int, default_prompt: str | None = None,
         receipt = await asyncio.to_thread(sessions.purge, sid)
         if receipt is None:
             return JSONResponse({"error": "no such session"}, status_code=404)
+        # this process's beliefs about the deleted chat: its growth chain, and
+        # — once slot 0 is erased — the claim that slot 0 is warm for anything
+        points = _PREFIX_STATE["last_points"]
+        for key in [k for k in points if k[1] == sid]:
+            del points[key]
+        if MAIN_SLOT in receipt["removed"].get("engine_slots", []):
+            _PREFIX_STATE["warm_key"] = ""
         return receipt
 
     @app.get("/api/presets")
