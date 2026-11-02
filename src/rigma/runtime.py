@@ -316,6 +316,7 @@ def ensure_engine(backend: str, os_name: str) -> Path:
         raise RuntimeError(f"no pinned engine build for {key}")
     root = rigma_home() / "engines" / man["version"] / backend
     exe = root / ("llama-server.exe" if os_name == "windows" else "llama-server")
+    ready = root / ".ready"
     found = installed_engine(backend, os_name)
     if found:
         return found
