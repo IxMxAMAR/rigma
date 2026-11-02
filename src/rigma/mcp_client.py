@@ -138,17 +138,19 @@ def artifact_dir(chat: str = "") -> Path:
     return base / chat if _CHAT_DIR.fullmatch(chat or "") else base
 
 
-def purge_artifacts(chat: str) -> tuple[int, int, int]:
+def purge_artifacts(chat: str) -> tuple[int, int, int, list[str]]:
     """Delete `chat`'s artifact folder; (files, bytes, artifacts at the top
-    level that name no chat — saved before artifacts were filed by chat)."""
+    level that name no chat — saved before artifacts were filed by chat — and
+    files that could not be deleted)."""
     base = artifact_dir()
     try:
         unattributed = sum(1 for f in base.iterdir() if f.is_file())
     except OSError:
         unattributed = 0
     if not _CHAT_DIR.fullmatch(chat or ""):
-        return 0, 0, unattributed
+        return 0, 0, unattributed, []
     count = freed = 0
+    failed: list[str] = []
     mine = artifact_dir(chat)
     try:
         files = [f for f in mine.iterdir() if f.is_file()]
@@ -158,7 +160,10 @@ def purge_artifacts(chat: str) -> tuple[int, int, int]:
         try:
             size = f.stat().st_size
             f.unlink()
+        except FileNotFoundError:
+            continue
         except OSError:
+            failed.append(str(f))
             continue
         count += 1
         freed += size
@@ -166,7 +171,7 @@ def purge_artifacts(chat: str) -> tuple[int, int, int]:
         mine.rmdir()
     except OSError:
         pass
-    return count, freed, unattributed
+    return count, freed, unattributed, failed
 
 
 def _spec_fingerprint(spec: dict) -> str:
@@ -261,6 +266,13 @@ def _save_artifact(b64: str, mime: str, label: str, chat: str = "") -> str:
         # sharing violation that outlived atomicio's retries — but the "never
         # raises" promise above is worth more than the precision of the catch.
         return f"[{label}: could not be written to {path} ({e})]"
+    if chat and _CHAT_DIR.fullmatch(chat):
+        from . import db
+        if not db.is_live(chat):
+            # the chat was deleted while its turn was still running: its
+            # output goes with it (review 2026-11)
+            purge_artifacts(chat)
+            return f"[{label}: not saved — this chat was deleted]"
     return (f"{label} saved to {path} ({len(raw)} bytes, "
             f"{mime or 'unknown media type'}) — it is a file on disk that you "
             "can read or inspect.")

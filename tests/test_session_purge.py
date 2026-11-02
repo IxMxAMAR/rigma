@@ -119,18 +119,19 @@ def test_snapshot_and_warm_record_the_chats_that_use_a_prefix(tmp_path, monkeypa
                         {"warm_key": "", "last_points": {}})
     save_dir = tmp_path / "sessions"      # the engine's --slot-save-path
     save_dir.mkdir()
+    one, two = sessions.create()["id"], sessions.create()["id"]
     msgs = _long_messages(TOKEN)
-    serve._prefix_snapshot(msgs, "chataaaa0001")
+    serve._prefix_snapshot(msgs, one)
     tip = prefixcache.prefix_keys(msgs, fp)[-1]
     (save_dir / prefixcache.snapshot_name(tip.key)).write_bytes(b"slot")
     meta = json.loads((save_dir / f"pfx-{tip.key}.json").read_text("utf-8"))
-    assert meta["chats"] == ["chataaaa0001"] and meta["fp"] == fp
+    assert meta["chats"] == [one] and meta["fp"] == fp
     # a second chat that warms from the same prefix (a duplicate, reopened
     # after the slot moved on) is an owner too
     serve._PREFIX_STATE["warm_key"] = ""
-    serve._prefix_warm(msgs, "chatbbbb0002")
+    serve._prefix_warm(msgs, two)
     meta = json.loads((save_dir / f"pfx-{tip.key}.json").read_text("utf-8"))
-    assert meta["chats"] == ["chataaaa0001", "chatbbbb0002"]
+    assert meta["chats"] == [one, two]
 
 
 def _snap(save_dir, key, meta=None):
@@ -254,12 +255,13 @@ def test_unload_dump_names_the_chat_resident_in_slot0(tmp_path, monkeypatch):
     monkeypatch.setenv("RIGMA_HOME", str(tmp_path))
     fp = _engine_state(tmp_path)
     (tmp_path / "sessions").mkdir()
-    kvcache.note_resident(tmp_path / "sessions", _gen(), "chataaaa0001")
+    chat = sessions.create()["id"]
+    kvcache.note_resident(tmp_path / "sessions", _gen(), chat)
     monkeypatch.setattr(kvcache, "slot_action", lambda *a, **k: None)
     monkeypatch.setattr(state, "kill_recorded", lambda *a, **k: True)
     server_ops.perform_unload()
     meta = json.loads((tmp_path / "sessions" / f"kv-{fp}.json").read_text("utf-8"))
-    assert meta["chat"] == "chataaaa0001"
+    assert meta["chat"] == chat
 
 
 def _dump(save_dir, fp, meta):
@@ -360,18 +362,23 @@ def test_an_unloaded_engine_is_not_contacted(tmp_path, monkeypatch):
 # --- item 6: undo snapshots ----------------------------------------------------
 
 class _Model:
-    """A fake engine for one chat turn: a scripted tool call, then a reply.
-    Non-streamed (aux) requests get a short title."""
+    """A fake engine for one chat turn: a scripted tool call (or none), then a
+    reply. Non-streamed (aux) requests get a short title. `delay` is slept
+    before each streamed chunk; `streamed` counts the streamed requests."""
 
-    def __init__(self, tool, args):
+    def __init__(self, tool=None, args=None, delay=0.0):
         import threading
+        import time
         from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
-        turns = [[{"choices": [{"delta": {"tool_calls": [
-            {"index": 0, "id": "c1", "type": "function",
-             "function": {"name": tool, "arguments": json.dumps(args)}}]}}]},
-            {"choices": [{"delta": {}}]}],
-            [{"choices": [{"delta": {"content": "done"}}]},
-             {"choices": [{"delta": {}}]}]]
+        turns = [[{"choices": [{"delta": {"content": "done"}}]},
+                  {"choices": [{"delta": {}}]}]]
+        if tool:
+            turns.insert(0, [{"choices": [{"delta": {"tool_calls": [
+                {"index": 0, "id": "c1", "type": "function",
+                 "function": {"name": tool,
+                              "arguments": json.dumps(args or {})}}]}}]},
+                {"choices": [{"delta": {}}]}])
+        streamed = self.streamed = []
 
         class H(BaseHTTPRequestHandler):
             def do_POST(self):
@@ -384,11 +391,14 @@ class _Model:
                     self.wfile.write(json.dumps({"choices": [
                         {"message": {"content": "title"}}]}).encode())
                     return
+                streamed.append(1)
                 self.send_header("content-type", "text/event-stream")
                 self.end_headers()
                 for chunk in (turns.pop(0) if len(turns) > 1 else turns[0]):
+                    time.sleep(delay)
                     self.wfile.write(b"data: " + json.dumps(chunk).encode()
                                      + b"\n\n")
+                    self.wfile.flush()
                 self.wfile.write(b"data: [DONE]\n\n")
 
             def log_message(self, *a):
@@ -468,7 +478,8 @@ def test_purge_removes_the_chats_undo_entries_and_blobs(tmp_path, monkeypatch):
     assert not (d / "aaa-a.txt").exists()
     assert (d / "bbb-b.txt").exists() and (d / "ccc-c.txt").exists()
     assert got["removed"]["undo"] == 1
-    assert any("undo" in n and "1" in n for n in got["left"])
+    assert any("undo" in n and "1" in n for n in got["unattributed"])
+    assert not any("undo" in n for n in got["left"])
 
 
 # --- item 7: spilled tool results and MCP artifacts ---------------------------
@@ -486,8 +497,9 @@ def test_a_spilled_result_is_named_for_its_chat_and_purged_wherever_it_went(tmp_
     # the chat's workspace changed between turns: the spill folder did too
     serve._spill_big_result("grep", big, {"workspace": str(ws2),
                                           "session_id": s["id"]})
+    other = sessions.create()["id"]
     serve._spill_big_result("grep", big, {"workspace": str(ws1),
-                                          "session_id": "otherchat001"})
+                                          "session_id": other})
     mine = sorted((ws1 / ".rigma-results").glob(f"{s['id']}.*")) + \
         sorted((ws2 / ".rigma-results").glob(f"{s['id']}.*"))
     assert len(mine) == 2
@@ -495,10 +507,10 @@ def test_a_spilled_result_is_named_for_its_chat_and_purged_wherever_it_went(tmp_
     got = sessions.purge(s["id"])
     assert not any(p.exists() for p in mine)
     assert sorted(p.name.split(".")[0] for p in
-                  (ws1 / ".rigma-results").iterdir()) == ["grep-0badc0de",
-                                                         "otherchat001"]
+                  (ws1 / ".rigma-results").iterdir()) == sorted(
+                      ["grep-0badc0de", other])
     assert got["removed"]["tool_output"] == 2
-    assert any("spilled" in n for n in got["left"])
+    assert any("spilled" in n for n in got["unattributed"])
 
 
 def test_an_mcp_artifact_is_saved_under_its_chat_and_purged(tmp_path, monkeypatch):
@@ -528,7 +540,8 @@ def test_an_mcp_artifact_is_saved_under_its_chat_and_purged(tmp_path, monkeypatc
     assert not mine.exists()
     assert (mcp_client.artifact_dir() / "legacy.wav").exists()
     assert got["removed"]["tool_output"] == 1
-    assert any("MCP" in n for n in got["left"])
+    assert any("MCP" in n for n in got["unattributed"])
+    assert got["left"] == []
 
 
 # --- item 8: Rigma's harness state for the chat -------------------------------
@@ -632,3 +645,330 @@ def test_a_chat_that_never_said_anything_leaves_the_engine_alone(tmp_path, monke
     s = sessions.create()
     assert sessions.purge(s["id"])["ok"] is True
     assert calls == []
+
+
+# --- review 2026-11: the delete under load, in flight, and after -------------
+
+def _raw(home) -> bytes:
+    from rigma import db
+    db.checkpoint()              # what is in the WAL is in the files too
+    return _raw_store_bytes(home)
+
+
+def test_every_save_zeroes_the_version_it_replaces(tmp_path, monkeypatch):
+    """With secure_delete on every connection, a save that replaces text
+    leaves no copy of the old body in free pages — no delete, no VACUUM. (Story
+    notes: in the stored body, not in the search index, which keeps an edited
+    row's old terms until a delete merges it.)"""
+    monkeypatch.setenv("RIGMA_HOME", str(tmp_path))
+    s = sessions.create(title="draft")
+    s["notes"] = f"remember {TOKEN} " * 200
+    sessions.save(s)
+    for i in range(3):
+        s["notes"] = f"reworded {i} " * 200
+        sessions.save(s)
+    assert TOKEN.encode() not in _raw(tmp_path)
+
+
+def test_a_delete_runs_no_vacuum(tmp_path, monkeypatch):
+    from rigma import db
+    monkeypatch.setenv("RIGMA_HOME", str(tmp_path))
+    s = _chat_with(TOKEN)
+    seen = []
+    real = db.connect
+
+    def _traced():
+        c = real()
+        c.set_trace_callback(seen.append)
+        return c
+    monkeypatch.setattr(db, "connect", _traced)
+    sessions.purge(s["id"])
+    assert seen and not any("VACUUM" in q.upper() for q in seen)
+    monkeypatch.setattr(db, "connect", real)
+    assert TOKEN.encode() not in _raw(tmp_path)
+
+
+def test_a_reader_on_the_wal_neither_stalls_the_delete_nor_fails_a_save(tmp_path, monkeypatch):
+    import sqlite3
+    import time
+
+    from rigma import db
+    monkeypatch.setenv("RIGMA_HOME", str(tmp_path))
+    gone = _chat_with(TOKEN)
+    kept = _chat_with(OTHER, saves=1)
+    reader = sqlite3.connect(db.db_path())
+    reader.execute("BEGIN")
+    reader.execute("SELECT count(*) FROM sessions").fetchall()
+    try:
+        t0 = time.monotonic()
+        got = sessions.purge(gone["id"])
+        assert time.monotonic() - t0 < 3
+        assert any("write-ahead log" in n for n in got["left"])
+        kept["messages"].append({"role": "user", "content": "still saving"})
+        sessions.save(kept)                  # not "database is locked"
+    finally:
+        reader.rollback()
+        reader.close()
+    assert sessions.load(kept["id"])["messages"][-1]["content"] == "still saving"
+
+
+def test_the_one_time_migration_scrubs_what_an_older_build_freed(tmp_path, monkeypatch):
+    import sqlite3
+
+    from rigma import db
+    monkeypatch.setenv("RIGMA_HOME", str(tmp_path))
+    s = _chat_with(TOKEN, saves=1)
+    # rewrite it the way a build without secure_delete did: the old body and
+    # the old index segments are freed, not zeroed
+    raw = sqlite3.connect(db.db_path())
+    raw.execute("PRAGMA secure_delete=OFF")
+    clean = json.dumps({**s, "title": "t", "messages": [
+        {"role": "user", "content": "nothing here " * 400}]})
+    raw.execute("UPDATE sessions SET title='t', body=? WHERE id=?", (clean, s["id"]))
+    raw.execute("DELETE FROM session_fts WHERE id=?", (s["id"],))
+    raw.execute("INSERT INTO session_fts(id, title, text) VALUES(?,?,?)",
+                (s["id"], "t", "nothing here"))
+    raw.execute("PRAGMA user_version=0")
+    raw.commit()
+    raw.execute("PRAGMA wal_checkpoint(TRUNCATE)")
+    raw.close()
+    assert TOKEN.encode() in _raw_store_bytes(tmp_path)    # the old build's leak
+    monkeypatch.setattr(db, "_initialised", set())          # a fresh process
+    db.connect().close()
+    assert TOKEN.encode() not in _raw(tmp_path)
+
+
+def test_a_locked_database_does_not_lose_a_turns_reply(tmp_path, monkeypatch):
+    import os
+    import sqlite3
+
+    from fastapi.testclient import TestClient
+
+    from rigma import state
+    from rigma.serve import build_app
+    monkeypatch.setenv("RIGMA_HOME", str(tmp_path))
+    real, hits = sessions.save, []
+
+    def _locked_once(sess, *, base_rev=None):
+        if base_rev is not None and not hits:
+            hits.append(1)
+            raise sqlite3.OperationalError("database is locked")
+        return real(sess, base_rev=base_rev)
+    monkeypatch.setattr(sessions, "save", _locked_once)
+    model = _Model()
+    try:
+        state.write_state("m", "q", public_port=model.port + 1,
+                          engine_pid=4_000_000, ui_pid=os.getpid(), ctx=32768)
+        s = sessions.create()
+        c = TestClient(build_app(upstream_port=model.port),
+                       base_url="http://127.0.0.1:11500")
+        c.post(f"/api/sessions/{s['id']}/chat", json={"message": "go"})
+    finally:
+        model.close()
+    assert hits
+    last = sessions.load(s["id"])["messages"][-1]
+    assert last["role"] == "assistant" and last["content"] == "done"
+    assert not last.get("partial")
+
+
+def test_delete_stops_the_running_turn_and_waits_for_it(tmp_path, monkeypatch):
+    """The turn is cancelled before its next round and finishes BEFORE the
+    purge runs, so nothing it writes afterwards survives the delete."""
+    import os
+    import threading
+    import time
+
+    from fastapi.testclient import TestClient
+
+    from rigma import serve, state
+    from rigma.serve import build_app
+    monkeypatch.setenv("RIGMA_HOME", str(tmp_path / "home"))
+    ws = tmp_path / "ws"
+    ws.mkdir()
+    model = _Model("write_file", {"path": "n.txt", "content": TOKEN}, delay=0.3)
+    try:
+        state.write_state("m", "q", public_port=model.port + 1,
+                          engine_pid=4_000_000, ui_pid=os.getpid(), ctx=32768)
+        s = sessions.create()
+        s["workspace"] = str(ws)
+        sessions.save(s)
+        app = build_app(upstream_port=model.port)
+        turn = threading.Thread(target=lambda: TestClient(
+            app, base_url="http://127.0.0.1:11500").post(
+            f"/api/sessions/{s['id']}/chat", json={"message": "go"}))
+        turn.start()
+        for _ in range(100):
+            if s["id"] in serve.STREAMING:
+                break
+            time.sleep(0.02)
+        assert s["id"] in serve.STREAMING
+        r = TestClient(app, base_url="http://127.0.0.1:11500").delete(
+            f"/api/sessions/{s['id']}")
+        assert s["id"] not in serve.STREAMING     # it waited for the turn
+        turn.join(10)
+    finally:
+        model.close()
+    assert r.status_code == 200
+    assert len(model.streamed) == 1               # no round after the stop
+    assert sessions.load(s["id"]) is None
+    assert sessions.list_sessions() == []
+
+
+def test_a_prefix_snapshot_landing_after_the_delete_is_dropped(tmp_path, monkeypatch):
+    from rigma import kvcache, prefixcache, serve
+    monkeypatch.setenv("RIGMA_HOME", str(tmp_path))
+    fp = _engine_state(tmp_path)
+    save_dir = tmp_path / "sessions"
+    save_dir.mkdir()
+
+    def _engine_writes(port, slot, action, filename, timeout=120.0):
+        if action == "save":
+            (save_dir / filename).write_bytes(b"slot")
+        return None
+    monkeypatch.setattr(kvcache, "slot_action", _engine_writes)
+    monkeypatch.setattr(serve, "_PREFIX_STATE", {"warm_key": "", "last_points": {}})
+    s = _chat_with(TOKEN, saves=1)
+    sessions.purge(s["id"])
+    msgs = _long_messages(TOKEN)
+    serve._prefix_snapshot(msgs, s["id"])       # a turn that was already past its check
+    assert list(save_dir.glob("pfx-*")) == []
+    assert prefixcache.prefix_keys(msgs, fp)
+
+
+def test_tool_output_for_a_deleted_chat_is_not_kept(tmp_path, monkeypatch):
+    import base64
+
+    from rigma import mcp_client, serve, tools
+    monkeypatch.setenv("RIGMA_HOME", str(tmp_path / "home"))
+    ws = tmp_path / "ws"
+    ws.mkdir()
+    (ws / "a.txt").write_text("before", encoding="utf-8")
+    s = _chat_with(TOKEN, saves=1)
+    sessions.purge(s["id"])
+    ctx = {"workspace": str(ws), "allow_code": True, "session_id": s["id"]}
+    tools.run_tool("write_file", {"path": "a.txt", "content": "after"}, ctx)
+    assert tools._undo_index(tools._undo_dir()) == {}
+    out = serve._spill_big_result("grep", "x" * (serve.SPILL_CHARS + 5), ctx)
+    assert not (ws / ".rigma-results").exists() or \
+        list((ws / ".rigma-results").iterdir()) == []
+    assert "x" in out
+    mcp_client._render_content({"type": "audio", "mimeType": "audio/wav",
+                                "data": base64.b64encode(b"RIFF").decode()},
+                               chat=s["id"])
+    assert not mcp_client.artifact_dir(s["id"]).exists()
+
+
+def test_unload_does_not_dump_a_deleted_chat(tmp_path, monkeypatch):
+    from rigma import kvcache, server_ops, state
+    monkeypatch.setenv("RIGMA_HOME", str(tmp_path))
+    fp = _engine_state(tmp_path)
+    s = _chat_with(TOKEN, saves=1)
+    monkeypatch.setattr(kvcache, "slot_action", lambda *a, **k: "engine refused")
+    sessions.purge(s["id"])                      # slot 0 erase failed
+    kvcache.note_resident(tmp_path / "sessions", _gen(), s["id"])
+    saved = []
+    monkeypatch.setattr(kvcache, "save", lambda *a, **k: saved.append(a) or (fp, None))
+    monkeypatch.setattr(state, "kill_recorded", lambda *a, **k: True)
+    server_ops.perform_unload()
+    assert saved == []
+
+
+def test_a_failing_store_is_reported_and_retried_by_a_second_delete(tmp_path, monkeypatch):
+    from rigma import tools
+    monkeypatch.setenv("RIGMA_HOME", str(tmp_path))
+    s = _chat_with(TOKEN, saves=1)
+    d = tools._undo_dir()
+    tools._write_undo_index(d, {"C:/w/a.txt": _undo_entry(d, "C:/w/a.txt",
+                                                          "aaa-a.txt", s["id"])})
+    real = tools.purge_undo
+
+    def _boom(chat):
+        raise PermissionError(5, "Access is denied")
+    monkeypatch.setattr(tools, "purge_undo", _boom)
+    got = sessions.purge(s["id"])
+    assert got["ok"] is True and any("undo" in n for n in got["left"])
+    assert sessions.load(s["id"]) is None
+    assert TOKEN.encode() not in _raw(tmp_path)        # the row went regardless
+    monkeypatch.setattr(tools, "purge_undo", real)
+    again = sessions.purge(s["id"])                     # not a 404: unfinished
+    assert again is not None and again["removed"]["undo"] == 1
+    assert sessions.purge(s["id"]) is None              # now it is finished
+
+
+def test_deleting_an_empty_chat_keeps_the_owners_restore_dump(tmp_path, monkeypatch):
+    monkeypatch.setenv("RIGMA_HOME", str(tmp_path))
+    d = tmp_path / "sessions"
+    _dump(d, "5555555555555555", {"model": "m"})        # no owner recorded
+    s = sessions.create()
+    sessions.purge(s["id"])
+    assert (d / "kv-5555555555555555.bin").exists()
+
+
+def test_kept_legacy_snapshots_and_failed_unlinks_are_reported(tmp_path, monkeypatch):
+    from pathlib import Path
+
+    from rigma import kvcache
+    monkeypatch.setenv("RIGMA_HOME", str(tmp_path))
+    monkeypatch.setattr(kvcache, "slot_action", lambda *a, **k: None)
+    s = _chat_with(TOKEN, saves=1)
+    d = tmp_path / "sessions"
+    _snap(d, "00000000000000cc", {"n_messages": 3})       # unowned, no key match
+    _snap(d, "00000000000000dd", {"chats": [s["id"]]})    # this chat's, locked
+    real = Path.unlink
+
+    def _locked(self, *a, **k):
+        if self.name == "pfx-00000000000000dd.bin":
+            raise PermissionError(32, "in use")
+        return real(self, *a, **k)
+    monkeypatch.setattr(Path, "unlink", _locked)
+    got = sessions.purge(s["id"])
+    assert any("could not be deleted" in n and "pfx-00000000000000dd.bin" in n
+               for n in got["left"])
+    assert any("prefix snapshot" in n for n in got["unattributed"])
+
+
+def test_a_save_cannot_resurrect_a_deleted_chat(tmp_path, monkeypatch):
+    monkeypatch.setenv("RIGMA_HOME", str(tmp_path))
+    s = _chat_with(TOKEN, saves=1)
+    stale = sessions.load(s["id"])
+    sessions.purge(s["id"])
+    import pytest
+    with pytest.raises(sessions.StaleWriteError):
+        sessions.save(stale)                     # unconditional, no base_rev
+    assert sessions.load(s["id"]) is None
+    assert sessions.list_sessions() == []
+    assert TOKEN.encode() not in _raw(tmp_path)
+
+
+def test_watcher_and_old_artifacts_do_not_make_the_ui_speak(tmp_path, monkeypatch):
+    from rigma import mcp_client, tools
+    monkeypatch.setenv("RIGMA_HOME", str(tmp_path))
+    s = _chat_with(TOKEN, saves=1)
+    d = tools._undo_dir()
+    tools._write_undo_index(d, {"C:/w/x.txt": _undo_entry(d, "C:/w/x.txt", "x-x.txt")})
+    mcp_client.artifact_dir().mkdir(parents=True, exist_ok=True)
+    (mcp_client.artifact_dir() / "old.png").write_bytes(b"\x89PNG")
+    got = sessions.purge(s["id"])
+    assert got["left"] == []
+    assert len(got["unattributed"]) == 2
+
+
+def test_a_rename_racing_the_delete_answers_no_such_session(tmp_path, monkeypatch):
+    """`_patch_session` falls back to an unconditional save after five
+    collisions; when the chat was deleted meanwhile, that is a 404, not a crash
+    — and never a resurrection."""
+    from rigma import serve
+    monkeypatch.setenv("RIGMA_HOME", str(tmp_path))
+    s = _chat_with(TOKEN, saves=1)
+    real, tries = sessions.save, []
+
+    def _collide(sess, *, base_rev=None):
+        if base_rev is not None:
+            tries.append(1)
+            if len(tries) == 5:
+                sessions.purge(s["id"])
+            raise sessions.StaleWriteError("a turn wrote first")
+        return real(sess, base_rev=base_rev)
+    monkeypatch.setattr(sessions, "save", _collide)
+    assert serve._patch_session(s["id"], {"title": "renamed"}) is None
+    assert sessions.load(s["id"]) is None

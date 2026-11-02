@@ -1020,6 +1020,7 @@ def test_a_long_chat_does_not_suppress_a_new_chats_snapshot(monkeypatch,
         return prefixcache.PrefixPoint(n_messages=n, key=key,
                                        approx_tokens=tokens)
 
+    from rigma import db
     taken: list = []
     monkeypatch.setattr(serve, "_prefix_ctx",
                         lambda: (1, tmp_path, "FP", "gen"))
@@ -1027,6 +1028,9 @@ def test_a_long_chat_does_not_suppress_a_new_chats_snapshot(monkeypatch,
                         lambda port, d, key, slot=0, meta=None, chat="":
                         taken.append(key) or None)
     monkeypatch.setitem(serve._PREFIX_STATE, "last_points", {})
+    # the chains are stored chats, as every real one is (a snapshot for a
+    # deleted chat is dropped by `_prefix_snapshot`)
+    monkeypatch.setattr(db, "is_live", lambda sid: True)
 
     # chat A: a long conversation, snapshotted at 60K
     monkeypatch.setattr(prefixcache, "prefix_keys",

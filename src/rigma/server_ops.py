@@ -1470,18 +1470,23 @@ def perform_unload() -> dict:
     # llama-server caches lives in that process; unloading to free the card is
     # otherwise paid for with a full re-prefill on the way back.
     if s.get("kv_fp"):
-        from . import kvcache, runtime
+        from . import db, kvcache, runtime
         sessions = runtime.rigma_home() / "sessions"
+        who = kvcache.resident(sessions, kvcache.generation(s))
         try:
-            kvcache.save(int(s["public_port"]) - 1, sessions, s["kv_fp"],
-                         meta={**{k: s.get(k) for k in ("model", "quant", "gguf",
-                                                        "backend", "ctx")},
-                               # whose conversation slot 0 holds, so deleting
-                               # that chat finds this dump (owner request
-                               # 2026-11-02, permanent delete)
-                               "chat": kvcache.resident(
-                                   sessions, kvcache.generation(s))})
-            kvcache.prune(sessions)
+            # slot 0 may hold a chat the owner deleted (its erase failed, or a
+            # reply was still running): a dump of it would outlive the delete
+            # (review 2026-11), and it is nothing worth restoring anyway
+            if not who or db.is_live(who):
+                kvcache.save(int(s["public_port"]) - 1, sessions, s["kv_fp"],
+                             meta={**{k: s.get(k) for k in ("model", "quant",
+                                                            "gguf", "backend",
+                                                            "ctx")},
+                                   # whose conversation slot 0 holds, so
+                                   # deleting that chat finds this dump (owner
+                                   # request 2026-11-02, permanent delete)
+                                   "chat": who})
+                kvcache.prune(sessions)
         except Exception:
             pass      # never let a cache write block freeing the GPU
     st.kill_recorded(s, "engine_pid")   # AUDIT F08-1: identity-checked

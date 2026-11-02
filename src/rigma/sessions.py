@@ -769,14 +769,21 @@ def archive_path(session_id: str) -> Path:
     return _path(session_id).parent.parent / "archive" / f"{session_id}.jsonl"
 
 
-def _unlink_counted(p: Path, removed: dict) -> None:
+def _unlink_counted(p: Path, removed: dict, failed: list) -> None:
     try:
         size = p.stat().st_size
         p.unlink()
+    except FileNotFoundError:
+        return
     except OSError:
+        failed.append(str(p))
         return
     removed["files"] += 1
     removed["bytes"] += size
+
+
+# How many earlier purges that stopped part way each delete finishes too.
+_RESUME_MAX = 5
 
 
 def purge(session_id: str) -> dict | None:
@@ -787,48 +794,113 @@ def purge(session_id: str) -> dict | None:
     There is no soft delete to keep — the UI already confirms — so this IS the
     delete. It is the one place that knows the list of stores; each store's own
     deletion lives in the module that owns that store, and this only calls them
-    in turn and adds up what they report. A store that fails reports it in
-    `left`; it never stops the stores after it, and never turns a delete the
-    database already made into an error.
+    in turn and adds up what they report.
 
-    `left` is for things the owner should know survived — a copy Rigma cannot
-    attribute or does not own — in words they can act on. It stays empty when
-    everything went, so a UI can show it only when it says something.
+    Order, and why (review 2026-11). The chat is TOMBSTONED first: from that
+    moment every read skips it, no save can write it again, and a turn still
+    writing for it drops what it writes. The stores go next, each on its own —
+    one that raises becomes a line in `left` and never stops the ones after
+    it. The row goes LAST, so the conversation is never gone while a copy of it
+    is still being looked for. A purge that hit any failure stays unfinished:
+    deleting the chat again — or deleting any other chat — finishes it, so a
+    leftover can never be stranded behind a row that is already gone.
+
+    The receipt: `left` is what the owner should know about THIS chat — a copy
+    Rigma does not own, a store that failed — and is empty when everything
+    went, so a UI shows it only when it says something. `unattributed` is
+    older data no chat is recorded on (it may or may not be this one's): kept,
+    and named, but not news on every delete.
 
     Unlinked files are gone from the filesystem's point of view; what an NTFS
     volume or an SSD keeps of their blocks is below anything a program can
     honestly promise, so nothing here pretends to shred.
     """
+    receipt = _purge(session_id)
+    if receipt is not None:
+        from . import db
+        for other in db.unfinished_tombstones(_RESUME_MAX + 1):
+            if other != session_id:
+                _purge(other)
+    return receipt
+
+
+def _purge(session_id: str) -> dict | None:
     from . import db
     _import_legacy()
     s = load(session_id)
+    resuming = False
     if s is None:
-        return None
+        if db.tombstoned(session_id) is not False:
+            return None             # unknown, or purged completely already
+        # a purge that stopped part way: finish it, from the row if it is
+        # still there, by id alone if not
+        resuming = True
+        row = db.get_session_row(session_id, purging=True)
+        try:
+            s = json.loads(row[0]) if row else {}
+        except ValueError:
+            s = {}
+        s["id"] = session_id
+    db.tombstone(session_id)
     removed = {"chat": 0, "files": 0, "bytes": 0}
     left: list[str] = []
-    removed["chat"] = 1 if db.delete_session(session_id) else 0
-    if not db.erase_free_space():
-        left.append("the database was busy, so its write-ahead log could not "
-                    "be emptied yet — it is rewritten on the next delete or "
-                    "restart")
-    # a legacy file left in place would resurrect the chat at next import, and
-    # the compaction archive is the conversation's own earliest messages
+    unattributed: list[str] = []
+    failed: list[str] = []
+    # a chat with nothing in it never reached the engine: erasing a slot of
+    # unknown occupant for it (`rigma chat` then exit, an unused "New chat")
+    # would cost the owner a re-prefill, and deleting the unattributed dumps
+    # would throw away their restore — both for nothing
+    said = resuming or bool(s.get("messages") or s.get("archive")
+                            or s.get("digest"))
+
+    def _files():
+        # a legacy file left in place would resurrect the chat at next
+        # import; the compaction archive is its own earliest messages
+        try:
+            paths = [_path(session_id), archive_path(session_id)]
+        except SessionIdError:
+            paths = []    # an id that cannot name a file cannot have left one
+        for p in paths:
+            _unlink_counted(p, removed, failed)
+
+    steps = [("its chat files", _files)]
+    if said:
+        steps += [
+            ("its cached engine state",
+             lambda: _purge_engine_cache(s, removed, unattributed, failed)),
+            ("its place in the running engine",
+             lambda: _purge_engine_slots(session_id, removed, left))]
+    steps += [
+        ("its tool output and undo snapshots",
+         lambda: _purge_tool_output(session_id, removed, unattributed, failed)),
+        ("its agent backend state",
+         lambda: _purge_harness_state(s, removed, left)),
+        ("its run", lambda: _note_run(s, left))]
+    finished = True
+    for label, step in steps:
+        try:
+            step()
+        except Exception as e:
+            finished = False
+            left.append(f"{label} could not be cleared ({e}) — Rigma tries "
+                        "again on the next delete")
+    if failed:
+        finished = False
+        left.append("these could not be deleted (in use?) and are tried again "
+                    "on the next delete: " + ", ".join(failed))
     try:
-        files = [_path(session_id), archive_path(session_id)]
-    except SessionIdError:
-        files = []      # an id that cannot name a file cannot have left one (F40)
-    for p in files:
-        _unlink_counted(p, removed)
-    _purge_engine_cache(s, removed)
-    if s.get("messages") or s.get("archive") or s.get("digest"):
-        # a chat with nothing in it never reached the engine, and erasing a
-        # slot of unknown occupant for it — `rigma chat` then exit, an unused
-        # "New chat" — would cost the owner a re-prefill for nothing
-        _purge_engine_slots(session_id, removed, left)
-    _purge_tool_output(session_id, removed, left)
-    _purge_harness_state(s, removed, left)
-    _note_run(s, left)
-    return {"ok": True, "removed": removed, "left": left}
+        removed["chat"] = 1 if db.delete_session(session_id) else 0
+    except Exception as e:
+        finished = False
+        left.append(f"its stored conversation could not be removed yet ({e}) "
+                    "— Rigma tries again on the next delete")
+    if not db.checkpoint():
+        left.append("the database was in use, so its write-ahead log could "
+                    "not be emptied yet — SQLite empties it on a later write")
+    if finished:
+        db.finish_tombstone(session_id)
+    return {"ok": True, "removed": removed, "left": left,
+            "unattributed": unattributed}
 
 
 def _prefix_keys_for(session: dict, fps: set[str]) -> set[str]:
@@ -848,7 +920,8 @@ def _prefix_keys_for(session: dict, fps: set[str]) -> set[str]:
     return {p.key for fp in fps for p in prefixcache.prefix_keys(built, fp)}
 
 
-def _purge_engine_cache(session: dict, removed: dict) -> None:
+def _purge_engine_cache(session: dict, removed: dict, unattributed: list,
+                        failed: list) -> None:
     """The engine-state dumps on disk that hold this conversation (owner
     request 2026-11-02, permanent delete): prefix snapshots are gigabytes of
     the model's computed state for the chat, readable back into an engine."""
@@ -858,38 +931,48 @@ def _purge_engine_cache(session: dict, removed: dict) -> None:
     fps = prefixcache.recorded_fps(save_dir) | kvcache.saved_fps(save_dir)
     fps.add(str((st.read_state() or {}).get("kv_fp") or ""))
     fps.discard("")
-    n, freed = prefixcache.purge(save_dir, session["id"],
-                                 _prefix_keys_for(session, fps))
+    n, freed, unowned, stuck = prefixcache.purge(
+        save_dir, session["id"], _prefix_keys_for(session, fps))
     # the whole-slot dump `rigma unload` writes is the same kind of state
-    m, freed_kv = kvcache.purge(save_dir, session["id"])
+    m, freed_kv, stuck_kv = kvcache.purge(save_dir, session["id"])
     removed["engine_cache"] = removed.get("engine_cache", 0) + n + m
     removed["bytes"] += freed + freed_kv
+    failed += stuck + stuck_kv
+    if unowned:
+        unattributed.append(
+            f"{unowned} older prefix snapshot(s) in {save_dir} record no chat "
+            "and do not match this chat's text as it hashes today, so they "
+            "were kept")
 
 
-def _purge_tool_output(session_id: str, removed: dict, left: list) -> None:
+def _purge_tool_output(session_id: str, removed: dict, unattributed: list,
+                       failed: list) -> None:
     """What the chat's tools left on disk (owner request 2026-11-02, permanent
     delete): undo snapshots hold the text its writes replaced, spilled results
     and MCP artifacts are its tools' output. Whatever predates attribution is
     kept and named, never guessed at."""
     from . import mcp_client, tools
-    n, freed, unknown = tools.purge_undo(session_id)
+    n, freed, unknown, stuck = tools.purge_undo(session_id)
     removed["undo"] = n
     removed["bytes"] += freed
+    failed += stuck
     if unknown:
-        left.append(f"{unknown} older undo snapshot(s) in {rigma_home() / 'undo'}"
-                    " record no chat, so they were kept — any of them may be "
-                    "this chat's")
-    spilled, freed, folders = tools.purge_spills(session_id)
-    made, freed_mcp, loose = mcp_client.purge_artifacts(session_id)
+        unattributed.append(
+            f"{unknown} undo snapshot(s) in {rigma_home() / 'undo'} record no "
+            "chat (older ones, and the workspace watcher's), so they were kept")
+    spilled, freed, folders, stuck = tools.purge_spills(session_id)
+    failed += stuck
+    made, freed_mcp, loose, stuck = mcp_client.purge_artifacts(session_id)
+    failed += stuck
     removed["tool_output"] = spilled + made
     removed["bytes"] += freed + freed_mcp
     for folder in folders:
-        left.append(f"older spilled tool results in {folder} name no chat, so "
-                    "they were kept")
+        unattributed.append(f"older spilled tool results in {folder} name no "
+                            "chat, so they were kept")
     if loose:
-        left.append(f"{loose} older MCP artifact(s) in "
-                    f"{mcp_client.artifact_dir()} name no chat, so they were "
-                    "kept")
+        unattributed.append(f"{loose} older MCP artifact(s) in "
+                            f"{mcp_client.artifact_dir()} name no chat, so "
+                            "they were kept")
 
 
 def _purge_harness_state(session: dict, removed: dict, left: list) -> None:

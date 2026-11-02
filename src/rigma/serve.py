@@ -10,6 +10,7 @@ import os
 import platform
 import re
 import shutil
+import sqlite3
 import time
 import subprocess
 import threading
@@ -674,6 +675,13 @@ def _prefix_snapshot(msgs: list[dict], chain: str = "") -> None:
                                       "approx_tokens": tip.approx_tokens,
                                       "fp": fp},
                                 chat=chain) is None:
+            from . import db
+            if chain and not db.is_live(chain):
+                # the chat was deleted while this turn ran: gigabytes of its
+                # engine state must not be the one thing that survives the
+                # delete (review 2026-11)
+                prefixcache.purge(save_dir, chain, {tip.key})
+                return
             _PREFIX_STATE["warm_key"] = f"{gen}:{tip.key}"
             _PREFIX_STATE["last_points"][(fp, chain)] = tip
             prefixcache.evict(save_dir)
@@ -698,6 +706,7 @@ KEEPALIVE_POLL_SECS = 30.0   # how often idle auto-unload looks at the clock
 # `_APPROVAL_WAIT_SECS` when the UI ships the question card. See OD-8.
 QUESTION_WAIT_SECS = 5.0
 LIVE_MAX = 80           # rolling live-activity entries kept on a run for the UI
+DELETE_WAIT_SECS = 15.0  # how long a delete waits for the chat's turn to stop
 LIVE_TEXT_MAX = 1200    # per streamed-text entry; the tail is kept and marked
 LIVE_RESULT_MAX = 900   # per tool-result entry in the feed (display only)
 # bookkeeping ≠ work: these move no real work forward on their own
@@ -1158,7 +1167,12 @@ def _patch_session(sid: str, body: dict) -> dict | None:
             continue        # a turn wrote first: re-read and re-apply
     # Five collisions in a row means a turn is saving continuously; the grants
     # still have to land, so take the unconditional write rather than fail.
-    _sess.save(s)
+    # A chat deleted meanwhile refuses even that (review 2026-11: a save may
+    # never bring a purged id back), which is "no such session" to the caller.
+    try:
+        _sess.save(s)
+    except _sess.StaleWriteError:
+        return None
     return s
 
 
@@ -1248,11 +1262,18 @@ def _spill_big_result(name: str, result: str, tctx: dict) -> str:
         out = _st.rigma_home() / "results"
     try:
         out.mkdir(parents=True, exist_ok=True)
-        path = _toolkit.spill_path(out, name, str(tctx.get("session_id") or ""))
+        chat = str(tctx.get("session_id") or "")
+        path = _toolkit.spill_path(out, name, chat)
         path.write_text(result, encoding="utf-8", errors="replace")
         _prune_spills(out)
     except Exception:
         return _clip(result, SPILL_CHARS)      # spilling failed: fall back
+    from . import db
+    if chat and not db.is_live(chat):
+        # deleted while its turn ran: nothing of it may stay on disk, and the
+        # model is past caring about a path (review 2026-11)
+        _toolkit.purge_spills(chat)
+        return _clip(result, SPILL_CHARS)
     # A path RELATIVE to the workspace when we have one, so the model's read is
     # the workspace-confined kind that always works.
     shown = path
@@ -2761,9 +2782,35 @@ def build_app(upstream_port: int, default_prompt: str | None = None,
 
     @app.delete("/api/sessions/{sid}")
     async def delete_session(sid: str):
-        # The permanent purge (owner request 2026-11-02): VACUUM, file unlinks
-        # and engine slot erases are all blocking, so off the event loop.
+        # Review 2026-11: stop whatever is still working for this chat BEFORE
+        # erasing what it wrote. A turn or a run that outlived the purge kept
+        # writing — prefix snapshots, undo, spills, slot 0 — for a chat that
+        # no longer existed, and nothing would ever delete that again. The
+        # turn's cancel lands between rounds (an external agent's adapter
+        # kills its process); a run is stopped the way its Stop button does.
+        ev = _cancels.get(sid)
+        if ev is not None:
+            ev.set()
+        stored = await asyncio.to_thread(sessions.load, sid)
+        rid = str((stored or {}).get("run_id") or "")
+        task = _run_tasks.get(rid) if rid else None
+        if rid:
+            await stop_run(rid)
+        loop = asyncio.get_running_loop()
+        deadline = loop.time() + DELETE_WAIT_SECS
+        while ((sid in _streaming or (task is not None and not task.done()))
+               and loop.time() < deadline):
+            await asyncio.sleep(0.05)
+        # The permanent purge (owner request 2026-11-02): file unlinks and
+        # engine slot erases are blocking, so off the event loop. Anything a
+        # turn still writes after the wait is dropped by its writer (the chat
+        # is tombstoned first); the receipt says so if one was still running.
         receipt = await asyncio.to_thread(sessions.purge, sid)
+        if receipt is not None and sid in _streaming:
+            receipt["left"].append(
+                "a reply was still being generated when the chat was deleted; "
+                "the engine holds it until another chat uses its main slot or "
+                "the model is unloaded")
         if receipt is None:
             return JSONResponse({"error": "no such session"}, status_code=404)
         # this process's beliefs about the deleted chat: its growth chain, and
@@ -4818,6 +4865,16 @@ def build_app(upstream_port: int, default_prompt: str | None = None,
                         last_err = exc
                         _log.warning("session %s moved under the turn write; "
                                      "merging again", s.get("id"))
+                    except sqlite3.OperationalError as exc:
+                        # review 2026-11: the database stayed locked past the
+                        # connection's wait (a long write elsewhere — the
+                        # one-time scrub VACUUM, another process). The reply is
+                        # still in hand; letting this escape threw it away and
+                        # ran the forced checkpoint on the event loop.
+                        last_err = exc
+                        _log.warning("session %s: database busy (%s); trying "
+                                     "the turn write again", s.get("id"), exc)
+                        await asyncio.sleep(0.5)
                 if not alive:
                     # the session was deleted mid-generation — discard the turn,
                     # never resurrect the chat the user just removed

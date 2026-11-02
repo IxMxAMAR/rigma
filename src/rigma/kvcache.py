@@ -410,8 +410,9 @@ def saved_fps(save_dir: Path) -> set[str]:
         return set()
 
 
-def purge(save_dir: Path, chat: str) -> tuple[int, int]:
-    """Delete the dumps that may hold `chat`; (dumps removed, bytes freed).
+def purge(save_dir: Path, chat: str) -> tuple[int, int, list[str]]:
+    """Delete the dumps that may hold `chat`; (dumps removed, bytes freed,
+    files that could not be deleted).
 
     Owner request 2026-11-02, permanent delete. A dump whose meta names this
     chat goes, and so does one that names NO chat — written before owners were
@@ -421,8 +422,9 @@ def purge(save_dir: Path, chat: str) -> tuple[int, int]:
     try:
         blobs = list(save_dir.glob("kv-*.bin"))
     except OSError:
-        return 0, 0
+        return 0, 0, []
     count = freed = 0
+    failed: list[str] = []
     for blob in blobs:
         meta_path = blob.with_suffix(".json")
         try:
@@ -435,8 +437,12 @@ def purge(save_dir: Path, chat: str) -> tuple[int, int]:
             try:
                 size = p.stat().st_size
                 p.unlink()
+            except FileNotFoundError:
+                continue
             except OSError:
+                failed.append(str(p))
                 continue
             freed += size
             count += p is blob
-    return count, freed
+    return count, freed, failed
+

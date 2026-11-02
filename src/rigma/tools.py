@@ -3069,9 +3069,23 @@ def _snapshot_before_write(p: Path, ctx: dict | None = None) -> bool:
                        # 2026-11-02, permanent delete); "" when unknown
                        "chat": str((ctx or {}).get("session_id") or "")}
         _write_undo_index(d, idx)
+        chat = idx[str(p)]["chat"]
+        if chat and not _chat_live(chat):
+            # the chat was deleted while this turn was still running: what it
+            # overwrote must not outlive it (review 2026-11), and an undo that
+            # is about to be erased cannot be promised
+            purge_undo(chat)
+            return False
         return True
     except Exception:
         return False
+
+
+def _chat_live(chat: str) -> bool:
+    """Does the chat a tool is working for still exist? A purge tombstones it
+    first, so output written after that point is dropped by its writer."""
+    from . import db
+    return db.is_live(chat)
 
 
 # Spilled tool results (serve._spill_big_result) land in the chat's WORKSPACE,
@@ -3107,12 +3121,13 @@ def spill_path(out: Path, name: str, chat: str) -> Path:
     return out / f"{chat}.{name}-{secrets.token_hex(4)}.txt"
 
 
-def purge_spills(chat: str) -> tuple[int, int, list[str]]:
+def purge_spills(chat: str) -> tuple[int, int, list[str], list[str]]:
     """Delete the results `chat` spilled; (files, bytes, folders still holding
-    spills that name no chat — written before spills were named)."""
+    spills that name no chat — written before spills were named — and files
+    that could not be deleted)."""
     from .runtime import rigma_home
     if not _SPILL_CHAT.fullmatch(chat or ""):
-        return 0, 0, []
+        return 0, 0, [], []
     index = _spill_index(chat)
     try:
         folders = index.read_text(encoding="utf-8").splitlines()
@@ -3120,6 +3135,7 @@ def purge_spills(chat: str) -> tuple[int, int, list[str]]:
         folders = []
     count = freed = 0
     unattributed: list[str] = []
+    failed: list[str] = []
     for folder in dict.fromkeys(folders + [str(rigma_home() / "results")]):
         try:
             files = [f for f in Path(folder).iterdir() if f.is_file()]
@@ -3130,22 +3146,28 @@ def purge_spills(chat: str) -> tuple[int, int, list[str]]:
                 try:
                     size = f.stat().st_size
                     f.unlink()
+                except FileNotFoundError:
+                    continue
                 except OSError:
+                    failed.append(str(f))
                     continue
                 count += 1
                 freed += size
             elif f.name.count(".") == 1 and folder not in unattributed:
                 unattributed.append(folder)
-    try:
-        index.unlink(missing_ok=True)
-    except OSError:
-        pass
-    return count, freed, unattributed
+    if not failed:
+        # kept while a spill is stuck, so the retry still knows where to look
+        try:
+            index.unlink(missing_ok=True)
+        except OSError:
+            pass
+    return count, freed, unattributed, failed
 
 
-def purge_undo(chat: str) -> tuple[int, int, int]:
+def purge_undo(chat: str) -> tuple[int, int, int, list[str]]:
     """Drop `chat`'s undo entries and their saved versions; (entries removed,
-    bytes freed, entries kept because they name no chat).
+    bytes freed, entries kept because they name no chat, saved versions that
+    could not be deleted).
 
     Owner request 2026-11-02, permanent delete: a snapshot is a copy of what
     the chat's tools overwrote, often the chat's own prose. An entry that names
@@ -3166,6 +3188,7 @@ def purge_undo(chat: str) -> tuple[int, int, int]:
                   if not (isinstance(e, dict) and e.get("chat")))
     still = {e.get("snap") for e in keep.values() if isinstance(e, dict)}
     freed = 0
+    failed: list[str] = []
     for e in mine.values():
         name = str(e.get("snap") or "")
         # a slot name from the index, so only ever a bare name in this folder
@@ -3175,9 +3198,11 @@ def purge_undo(chat: str) -> tuple[int, int, int]:
             size = (d / name).stat().st_size
             (d / name).unlink()
             freed += size
-        except OSError:
+        except FileNotFoundError:
             continue
-    return len(mine), freed, unknown
+        except OSError:
+            failed.append(str(d / name))
+    return len(mine), freed, unknown, failed
 
 
 # AUDIT F8: docs/audit-2026-09-04-full.md
@@ -3224,7 +3249,11 @@ def _newest_undo_key(idx: dict, ctx) -> str | None:
       safe=False, needs="code")
 def _undo_last_change(args, ctx):
     d = _undo_dir()
-    idx = _undo_index(d)
+    # under the lock every index WRITER holds: on Windows a read that is open
+    # while another thread os.replace()s the file fails that replace (WinError
+    # 5) — a permanent delete's index rewrite included (review 2026-11)
+    with _FILE_LOCK:
+        idx = _undo_index(d)
     if not idx:
         return ("error: nothing to undo — no write_file/edit_file change "
                 "has been recorded")

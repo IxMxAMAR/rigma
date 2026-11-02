@@ -268,8 +268,11 @@ def recorded_fps(save_dir: Path) -> set[str]:
     return {str(m["fp"]) for m in map(_read_meta, metas) if m.get("fp")}
 
 
-def purge(save_dir: Path, chat: str, keys: set[str]) -> tuple[int, int]:
-    """Delete every snapshot `chat` used; (snapshots removed, bytes freed).
+def purge(save_dir: Path, chat: str,
+          keys: set[str]) -> tuple[int, int, int, list[str]]:
+    """Delete every snapshot `chat` used; (snapshots removed, bytes freed,
+    snapshots kept because they name no owner and match no key, files that
+    could not be deleted).
 
     Owner request 2026-11-02, permanent delete. A snapshot goes when its meta
     names the chat, or when its key is one of `keys` — the chat's own prefix
@@ -282,22 +285,31 @@ def purge(save_dir: Path, chat: str, keys: set[str]) -> tuple[int, int]:
         found = {p.stem[4:] for p in save_dir.glob("pfx-*.bin")}
         found |= {p.stem[4:] for p in save_dir.glob("pfx-*.json")}
     except OSError:
-        return 0, 0
-    count = freed = 0
+        return 0, 0, 0, []
+    count = freed = unowned = 0
+    failed: list[str] = []
     for key in found:
         meta_path = save_dir / f"pfx-{key}.json"
-        if key not in keys and chat not in _owners(_read_meta(meta_path)):
+        owners = _owners(_read_meta(meta_path))
+        if key not in keys and chat not in owners:
+            # a snapshot from before owners were recorded that this chat's
+            # text, as it hashes TODAY, does not reach: it may still be this
+            # chat's, so it is counted for the receipt rather than ignored
+            unowned += not owners and (save_dir / snapshot_name(key)).is_file()
             continue
         blob = save_dir / snapshot_name(key)
         for p in (blob, meta_path):
             try:
                 size = p.stat().st_size
                 p.unlink()
+            except FileNotFoundError:
+                continue
             except OSError:
+                failed.append(str(p))
                 continue
             freed += size
             count += p is blob
-    return count, freed
+    return count, freed, unowned, failed
 
 
 def evict(save_dir: Path, budget_bytes: int = DEFAULT_BUDGET_BYTES) -> list[str]:

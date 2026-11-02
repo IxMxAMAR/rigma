@@ -24,6 +24,7 @@ from __future__ import annotations
 import hashlib
 import json
 import sqlite3
+import time
 from pathlib import Path
 
 from .runtime import rigma_home
@@ -40,7 +41,22 @@ CREATE TABLE IF NOT EXISTS sessions(
   fts_hash TEXT NOT NULL DEFAULT ''
 );
 CREATE INDEX IF NOT EXISTS sessions_updated ON sessions(updated_at DESC);
+CREATE TABLE IF NOT EXISTS purged(
+  id TEXT PRIMARY KEY,
+  done INTEGER NOT NULL DEFAULT 0
+);
 """
+# `purged` is the permanent delete's tombstone (owner request 2026-11-02). It
+# holds ids only — no title, no text — and exists for three reasons: a chat is
+# gone the moment its purge STARTS (every read below skips a tombstoned id),
+# no save can ever write that id again (the resurrection a stale snapshot's
+# unconditional save used to cause), and `done` = 0 marks a purge that hit an
+# error part way, so a second delete retries it instead of answering 404 while
+# leftovers sit on disk.
+
+# The one-time scrub below is recorded in the database's own user_version, so
+# it runs once per database file however many processes open it.
+_SCRUBBED = 1
 # AUDIT F1: docs/audit-2026-09-04-full.md
 # Columns added after the table shipped. ALTER TABLE ... ADD COLUMN is the
 # entire migration: SQLite records it in the schema without rewriting the
@@ -80,6 +96,13 @@ def connect() -> sqlite3.Connection:
     c = sqlite3.connect(p, timeout=10)
     c.execute("PRAGMA journal_mode=WAL")
     c.execute("PRAGMA synchronous=NORMAL")
+    # Owner request 2026-11-02, permanent delete. Every save is a whole-row
+    # upsert, so each one frees the previous copy of the chat's body; without
+    # this the freed copies stayed readable in the file until something reused
+    # the pages, and a deleted chat could be read back out of its own earlier
+    # saves. ON on EVERY connection means each write zeroes what it frees, so a
+    # delete never needs to rebuild the file.
+    c.execute("PRAGMA secure_delete=ON")
     key = str(p)
     if key not in _initialised:
         c.executescript(_SCHEMA)
@@ -105,8 +128,45 @@ def connect() -> sqlite3.Connection:
             # else changes
             _fts_available[key] = False
         c.commit()
+        _scrub_once(c, key)
         _initialised.add(key)
     return c
+
+
+def _scrub_once(c: sqlite3.Connection, key: str) -> None:
+    """Make an existing database what `secure_delete` would have kept it, once.
+
+    Owner request 2026-11-02, permanent delete. A database written before
+    `secure_delete` was on carries every chat's earlier saves in its free pages,
+    and its FTS5 index keeps deleted terms in old segments. So, once per file:
+    merge the index to drop what earlier deletes left, and VACUUM to rebuild
+    the file from live rows. This is the only VACUUM: after it, the
+    per-connection pragma keeps the file clean and a delete stays cheap.
+
+    Not FTS5's own 'secure-delete' option, which would make the per-delete
+    merge unnecessary: on SQLite 3.49.1 it corrupts the index under exactly
+    this table's write pattern — a row deleted and re-inserted under the same
+    rowid in one transaction, which is every save — and the next search fails
+    with "missing row from content table" (measured 2026-11-02).
+
+    It must never fail a connection: a database another process is writing
+    simply does not get scrubbed this time, and the next process tries again.
+    """
+    try:
+        if c.execute("PRAGMA user_version").fetchone()[0] >= _SCRUBBED:
+            return
+        # never wait on a writer for a once-only chore; the next process retries
+        c.execute("PRAGMA busy_timeout=0")
+        if _fts_available.get(key):
+            c.execute("INSERT INTO session_fts(session_fts) VALUES('optimize')")
+            c.commit()
+        c.execute("VACUUM")
+        c.execute(f"PRAGMA user_version={_SCRUBBED}")
+        c.commit()
+    except sqlite3.OperationalError:
+        pass
+    finally:
+        c.execute("PRAGMA busy_timeout=10000")
 
 
 def has_fts() -> bool:
@@ -203,6 +263,11 @@ def upsert_session(session: dict, base_rev: int | None = None) -> int | None:
         # IMMEDIATE: the rev test, the row write and the index write are one
         # write transaction, so nothing can land between them
         c.execute("BEGIN IMMEDIATE")
+        if c.execute("SELECT 1 FROM purged WHERE id=?", (sid,)).fetchone():
+            # a deleted chat stays deleted: no write, from any caller, with or
+            # without a base revision, may bring its id back
+            c.execute("ROLLBACK")
+            return None
         prev = c.execute("SELECT rev, fts_hash FROM sessions WHERE id=?",
                          (sid,)).fetchone()
         if base_rev is None:
@@ -231,13 +296,54 @@ def upsert_session(session: dict, base_rev: int | None = None) -> int | None:
     return new_rev
 
 
-def get_session_row(session_id: str) -> tuple[str, int] | None:
+# the reads below skip a chat whose purge has started (see `purged`)
+_LIVE = "id NOT IN (SELECT id FROM purged)"
+
+
+def get_session_row(session_id: str, *,
+                    purging: bool = False) -> tuple[str, int] | None:
     """(body, rev) for a session, or None. The rev is what a later
-    `upsert_session(..., base_rev=rev)` tests against."""
+    `upsert_session(..., base_rev=rev)` tests against. `purging` is the purge's
+    own read of a row it has already tombstoned."""
+    live = "" if purging else f" AND {_LIVE}"
     with connect() as c:
-        row = c.execute("SELECT body, rev FROM sessions WHERE id=?",
+        row = c.execute(f"SELECT body, rev FROM sessions WHERE id=?{live}",
                         (session_id,)).fetchone()
     return (row[0], int(row[1])) if row else None
+
+
+def is_live(session_id: str) -> bool:
+    """The chat exists and no purge of it has started. What a writer that runs
+    after a turn checks before keeping anything it wrote for that chat."""
+    with connect() as c:
+        return c.execute(f"SELECT 1 FROM sessions WHERE id=? AND {_LIVE}",
+                         (session_id,)).fetchone() is not None
+
+
+def tombstone(session_id: str) -> None:
+    with connect() as c:
+        c.execute("INSERT INTO purged(id, done) VALUES(?, 0) "
+                  "ON CONFLICT(id) DO UPDATE SET done=0", (session_id,))
+
+
+def finish_tombstone(session_id: str) -> None:
+    with connect() as c:
+        c.execute("UPDATE purged SET done=1 WHERE id=?", (session_id,))
+
+
+def tombstoned(session_id: str) -> bool | None:
+    """None: never purged. False: a purge started and did not finish. True:
+    purged completely."""
+    with connect() as c:
+        row = c.execute("SELECT done FROM purged WHERE id=?",
+                        (session_id,)).fetchone()
+    return None if row is None else bool(row[0])
+
+
+def unfinished_tombstones(limit: int) -> list[str]:
+    with connect() as c:
+        return [r[0] for r in c.execute(
+            "SELECT id FROM purged WHERE done=0 LIMIT ?", (int(limit),))]
 
 
 def get_session_body(session_id: str) -> str | None:
@@ -252,48 +358,51 @@ def delete_session(session_id: str) -> bool:
     A plain DELETE only marks the cells free: the chat's text stays readable in
     the page until something happens to overwrite it, and the FTS5 index keeps
     every term of it in its old segments until a merge — a deleted chat was
-    still findable with a hex editor, and partly with `strings`. So:
-    `secure_delete` zeroes the cells this delete frees (the FTS5 shadow tables
-    included), and the 'optimize' merge rewrites the index without the deleted
-    rows, freeing — and so zeroing — the segments that still held them.
-    `erase_free_space` then deals with what this connection cannot reach.
+    still findable with a hex editor, and partly with `strings`. Now the
+    connection's `secure_delete` zeroes the cells this delete frees (the FTS5
+    shadow tables included), and the 'optimize' merge rewrites the index
+    without the deleted row, freeing — and so zeroing — the segments that held
+    its terms. No VACUUM: earlier saves already
+    zeroed what they freed, and a rebuild per delete held the write lock long
+    enough to fail another chat's save. `checkpoint` then empties the WAL.
     """
     with connect() as c:
-        c.execute("PRAGMA secure_delete=ON")
         cur = c.execute("DELETE FROM sessions WHERE id=?", (session_id,))
         if has_fts():
             # same missing-table degradation as upsert_session (AUDIT R3-10-14):
             # a failed index delete must not stop the row delete
             _fts_write(c, session_id)
             if has_fts():
+                # FTS5 keeps a deleted row's terms in old segments until a
+                # merge; this one rewrites only the text index, not the file
                 c.execute(
                     "INSERT INTO session_fts(session_fts) VALUES('optimize')")
     return cur.rowcount > 0
 
 
-def erase_free_space() -> bool:
-    """Make the database files hold only live rows; True when the WAL was
-    emptied too (owner request 2026-11-02, permanent delete).
+def checkpoint() -> bool:
+    """Copy the WAL into the database and cut it to zero bytes; True when done
+    (owner request 2026-11-02, permanent delete).
 
-    `secure_delete` on the deleting connection is not enough on its own: every
-    earlier save of the chat was an upsert that freed the PREVIOUS version of
-    its body without zeroing it, so old copies sit in free pages, and the WAL
-    keeps whole page images of every recent write. VACUUM rebuilds the file
-    from live rows only, and the TRUNCATE checkpoint copies the WAL back and
-    cuts it to zero bytes. A reader holding the WAL open makes the checkpoint
-    report busy; that is returned, not raised, so the delete itself stands.
-
-    The limit, stated rather than hidden: this works on the file's bytes. What
-    the filesystem or an SSD's wear levelling kept of blocks SQLite gave back
-    is out of reach of any user-space delete, and nothing here pretends
-    otherwise.
+    The WAL keeps whole page images of recent writes — a deleted chat's
+    included — until a checkpoint truncates it. Waiting is never worth it here:
+    with no busy wait, a reader holding the WAL makes this answer False at once
+    instead of stalling the delete and every writer queued behind it, and the
+    next checkpoint (SQLite runs one every ~1000 pages) catches up.
     """
     c = connect()
     try:
-        c.execute("VACUUM")
-        busy, _log_frames, _done = c.execute(
-            "PRAGMA wal_checkpoint(TRUNCATE)").fetchone()
-        return busy == 0
+        c.execute("PRAGMA busy_timeout=0")
+        for _ in range(3):
+            try:
+                busy = c.execute(
+                    "PRAGMA wal_checkpoint(TRUNCATE)").fetchone()[0]
+            except sqlite3.OperationalError:
+                busy = 1
+            if busy == 0:
+                return True
+            time.sleep(0.05)
+        return False
     finally:
         c.close()
 
@@ -302,7 +411,7 @@ def list_summaries() -> list[dict]:
     with connect() as c:
         rows = c.execute(
             "SELECT id, title, updated_at, use_rag, message_count "
-            "FROM sessions ORDER BY updated_at DESC").fetchall()
+            f"FROM sessions WHERE {_LIVE} ORDER BY updated_at DESC").fetchall()
     return [{"id": r[0], "title": r[1], "updated_at": r[2],
              "use_rag": bool(r[3]), "message_count": r[4]} for r in rows]
 
@@ -329,7 +438,7 @@ def search_sessions(query: str) -> list[tuple[str, str]]:
                 rows = c.execute(
                     "SELECT f.id, snippet(session_fts, 2, '', '', '…', 12) "
                     "FROM session_fts f JOIN sessions s ON s.id = f.id "
-                    "WHERE session_fts MATCH ? "
+                    f"WHERE session_fts MATCH ? AND s.{_LIVE} "
                     "ORDER BY s.updated_at DESC LIMIT 50",
                     (fts_q,)).fetchall()
             hits = [(r[0], r[1]) for r in rows]
@@ -340,7 +449,7 @@ def search_sessions(query: str) -> list[tuple[str, str]]:
         with connect() as c:
             rows = c.execute(
                 "SELECT id, body FROM sessions "
-                "WHERE body LIKE ? OR title LIKE ? "
+                f"WHERE (body LIKE ? OR title LIKE ?) AND {_LIVE} "
                 "ORDER BY updated_at DESC LIMIT 50",
                 (like, like)).fetchall()
         ql = q.lower()
