@@ -3621,6 +3621,10 @@ def build_app(upstream_port: int, default_prompt: str | None = None,
                     # destination fail, so it is named here like the grants.
                     "write_allowlist": list(s.get("write_allowlist") or []),
                     "workspace": s.get("workspace") or str(_Path.home()),
+                    # which chat the tools are working for, so what they leave
+                    # on disk (undo snapshots, spilled results, MCP artifacts)
+                    # can be erased with it (owner request 2026-11-02)
+                    "session_id": str(s.get("id") or ""),
                     "has_vision": has_vision,
                     "run_id": run_id, "profile": run_profile,
                     "method_draft_id": s.get("method_draft_id", ""),

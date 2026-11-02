@@ -3035,7 +3035,7 @@ def _unlong(p: Path) -> Path:
     return p
 
 
-def _snapshot_before_write(p: Path) -> bool:
+def _snapshot_before_write(p: Path, ctx: dict | None = None) -> bool:
     """Save p's current bytes so undo_last_change can restore them. True only
     when both the snapshot and its index entry are on disk.
 
@@ -3059,11 +3059,52 @@ def _snapshot_before_write(p: Path) -> bool:
         # underneath the index rather than write a truncated one over a file
         # that is currently whole
         idx[str(p)] = {"snap": snap.name, "ts": time.time(),
-                       "size": len(data)}
+                       "size": len(data),
+                       # whose turn made the change, so deleting that chat
+                       # takes its snapshots with it (owner request
+                       # 2026-11-02, permanent delete); "" when unknown
+                       "chat": str((ctx or {}).get("session_id") or "")}
         _write_undo_index(d, idx)
         return True
     except Exception:
         return False
+
+
+def purge_undo(chat: str) -> tuple[int, int, int]:
+    """Drop `chat`'s undo entries and their saved versions; (entries removed,
+    bytes freed, entries kept because they name no chat).
+
+    Owner request 2026-11-02, permanent delete: a snapshot is a copy of what
+    the chat's tools overwrote, often the chat's own prose. An entry that names
+    no chat — recorded before entries carried one, or by the workspace watcher,
+    which serves every chat in a folder — cannot be attributed, so it is kept
+    and counted for the receipt rather than guessed at. The index rewrite is
+    the same atomic replace, under the same lock, as `undo_last_change`'s.
+    """
+    d = _undo_dir()
+    with _FILE_LOCK:
+        idx = _undo_index(d)
+        mine = {k: e for k, e in idx.items()
+                if isinstance(e, dict) and e.get("chat") == chat}
+        keep = {k: e for k, e in idx.items() if k not in mine}
+        if mine:
+            _write_undo_index(d, keep)
+    unknown = sum(1 for e in keep.values()
+                  if not (isinstance(e, dict) and e.get("chat")))
+    still = {e.get("snap") for e in keep.values() if isinstance(e, dict)}
+    freed = 0
+    for e in mine.values():
+        name = str(e.get("snap") or "")
+        # a slot name from the index, so only ever a bare name in this folder
+        if not name or Path(name).name != name or name in still:
+            continue
+        try:
+            size = (d / name).stat().st_size
+            (d / name).unlink()
+            freed += size
+        except OSError:
+            continue
+    return len(mine), freed, unknown
 
 
 # AUDIT F8: docs/audit-2026-09-04-full.md
@@ -3519,7 +3560,7 @@ def _edit_file_locked(args, ctx):
                     f"{args.get('path')} has {count} lines. Call read_file "
                     "with numbered=true to see the real numbers.")
         # AUDIT F9: only promise the undo the snapshot actually wrote
-        saved = _snapshot_before_write(p)
+        saved = _snapshot_before_write(p, ctx)
         lines[s - 1:e] = new.split("\n")
         _put("\n".join(lines))
         return (f"edited {args.get('path')} — replaced lines {s}-{e}. "
@@ -3537,7 +3578,7 @@ def _edit_file_locked(args, ctx):
 
     n = text.count(old) if old else 0
     if n == 1:
-        _snapshot_before_write(p)
+        _snapshot_before_write(p, ctx)
         _put(text.replace(old, new, 1))
         return f"edited {args.get('path')}"
     if n > 1:
@@ -3558,7 +3599,7 @@ def _edit_file_locked(args, ctx):
     # _fuzzy_file for filenames)
     m = _flexible_find(text, old)
     if isinstance(m, tuple):
-        _snapshot_before_write(p)
+        _snapshot_before_write(p, ctx)
         _put(text[:m[0]] + new + text[m[1]:])
         return (f"edited {args.get('path')} (note: your 'old' text differed "
                 "from the file only in whitespace or punctuation style "
@@ -3576,7 +3617,7 @@ def _edit_file_locked(args, ctx):
     # decisively similar AND unique — never a guess between candidates.
     span, ratio, region = _fuzzy_region(text, old)
     if span is not None:
-        saved = _snapshot_before_write(p)      # AUDIT F9
+        saved = _snapshot_before_write(p, ctx)      # AUDIT F9
         _put(text[:span[0]] + new + text[span[1]:])
         return (f"edited {args.get('path')} (note: your 'old' wording "
                 f"differed slightly from the file — matched the closest "
@@ -4030,7 +4071,7 @@ def _write_file_locked(args, ctx):
                 f"(file is now {old_len + len(content)} chars)")
     saved = False
     if existed:
-        saved = _snapshot_before_write(p)   # replaced content recoverable?
+        saved = _snapshot_before_write(p, ctx)   # replaced content recoverable?
     p.write_text(content, encoding="utf-8")
     if existed:
         # Loud on purpose. Live 2026-07-21: the model wrote a 15,389-char

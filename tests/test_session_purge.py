@@ -355,3 +355,117 @@ def test_an_unloaded_engine_is_not_contacted(tmp_path, monkeypatch):
     s = _chat_with(TOKEN, saves=1)
     got = sessions.purge(s["id"])
     assert calls == [] and got["left"] == []
+
+
+# --- item 6: undo snapshots ----------------------------------------------------
+
+class _Model:
+    """A fake engine for one chat turn: a scripted tool call, then a reply.
+    Non-streamed (aux) requests get a short title."""
+
+    def __init__(self, tool, args):
+        import threading
+        from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+        turns = [[{"choices": [{"delta": {"tool_calls": [
+            {"index": 0, "id": "c1", "type": "function",
+             "function": {"name": tool, "arguments": json.dumps(args)}}]}}]},
+            {"choices": [{"delta": {}}]}],
+            [{"choices": [{"delta": {"content": "done"}}]},
+             {"choices": [{"delta": {}}]}]]
+
+        class H(BaseHTTPRequestHandler):
+            def do_POST(self):
+                n = int(self.headers.get("content-length", 0))
+                body = json.loads(self.rfile.read(n))
+                self.send_response(200)
+                if not body.get("stream"):
+                    self.send_header("content-type", "application/json")
+                    self.end_headers()
+                    self.wfile.write(json.dumps({"choices": [
+                        {"message": {"content": "title"}}]}).encode())
+                    return
+                self.send_header("content-type", "text/event-stream")
+                self.end_headers()
+                for chunk in (turns.pop(0) if len(turns) > 1 else turns[0]):
+                    self.wfile.write(b"data: " + json.dumps(chunk).encode()
+                                     + b"\n\n")
+                self.wfile.write(b"data: [DONE]\n\n")
+
+            def log_message(self, *a):
+                pass
+
+        self.srv = ThreadingHTTPServer(("127.0.0.1", 0), H)
+        self.port = self.srv.server_address[1]
+        threading.Thread(target=self.srv.serve_forever, daemon=True).start()
+
+    def close(self):
+        self.srv.shutdown()
+        self.srv.server_close()
+
+
+def _turn_with_tool(tmp_path, monkeypatch, tool, args,
+                    seed=None) -> tuple[dict, object]:
+    """Run one real chat turn whose model calls `tool`; (session, workspace).
+    `seed` is {name: text} written into the workspace first."""
+    import os
+
+    from fastapi.testclient import TestClient
+
+    from rigma import state
+    from rigma.serve import build_app
+    monkeypatch.setenv("RIGMA_HOME", str(tmp_path / "home"))
+    ws = tmp_path / "ws"
+    ws.mkdir()
+    for name, text in (seed or {}).items():
+        (ws / name).write_text(text, encoding="utf-8")
+    model = _Model(tool, args)
+    try:
+        state.write_state("m", "q", public_port=model.port + 1,
+                          engine_pid=4_000_000, ui_pid=os.getpid(), ctx=32768)
+        s = sessions.create()
+        s["workspace"] = str(ws)
+        sessions.save(s)
+        c = TestClient(build_app(upstream_port=model.port),
+                       base_url="http://127.0.0.1:11500")
+        r = c.post(f"/api/sessions/{s['id']}/chat", json={"message": "go"})
+        assert r.status_code == 200
+    finally:
+        model.close()
+    return s, ws
+
+
+def test_a_tool_write_records_the_chat_on_its_undo_entry(tmp_path, monkeypatch):
+    from rigma import tools
+    s, ws = _turn_with_tool(tmp_path, monkeypatch, "write_file",
+                            {"path": "draft.txt", "content": "after"},
+                            seed={"draft.txt": "before"})
+    assert (ws / "draft.txt").read_text(encoding="utf-8") == "after"
+    idx = tools._undo_index(tools._undo_dir())
+    entry = idx[str((ws / "draft.txt").resolve())]
+    assert entry["chat"] == s["id"]
+
+
+def _undo_entry(d, key, snap, chat=None):
+    (d / snap).write_bytes(b"old bytes of " + key.encode())
+    e = {"snap": snap, "ts": 1.0, "size": 13 + len(key)}
+    if chat is not None:
+        e["chat"] = chat
+    return e
+
+
+def test_purge_removes_the_chats_undo_entries_and_blobs(tmp_path, monkeypatch):
+    from rigma import tools
+    monkeypatch.setenv("RIGMA_HOME", str(tmp_path))
+    s = _chat_with(TOKEN, saves=1)
+    d = tools._undo_dir()
+    idx = {"C:/w/a.txt": _undo_entry(d, "C:/w/a.txt", "aaa-a.txt", s["id"]),
+           "C:/w/b.txt": _undo_entry(d, "C:/w/b.txt", "bbb-b.txt", "otherchat001"),
+           "C:/w/c.txt": _undo_entry(d, "C:/w/c.txt", "ccc-c.txt")}
+    tools._write_undo_index(d, idx)
+    got = sessions.purge(s["id"])
+    after = tools._undo_index(d)
+    assert sorted(after) == ["C:/w/b.txt", "C:/w/c.txt"]
+    assert not (d / "aaa-a.txt").exists()
+    assert (d / "bbb-b.txt").exists() and (d / "ccc-c.txt").exists()
+    assert got["removed"]["undo"] == 1
+    assert any("undo" in n and "1" in n for n in got["left"])

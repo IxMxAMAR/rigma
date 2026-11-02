@@ -821,6 +821,7 @@ def purge(session_id: str) -> dict | None:
         _unlink_counted(p, removed)
     _purge_engine_cache(s, removed)
     _purge_engine_slots(session_id, removed, left)
+    _purge_tool_output(session_id, removed, left)
     return {"ok": True, "removed": removed, "left": left}
 
 
@@ -857,6 +858,19 @@ def _purge_engine_cache(session: dict, removed: dict) -> None:
     m, freed_kv = kvcache.purge(save_dir, session["id"])
     removed["engine_cache"] = removed.get("engine_cache", 0) + n + m
     removed["bytes"] += freed + freed_kv
+
+
+def _purge_tool_output(session_id: str, removed: dict, left: list) -> None:
+    """What the chat's tools left on disk (owner request 2026-11-02, permanent
+    delete): undo snapshots hold the text its writes replaced."""
+    from . import tools
+    n, freed, unknown = tools.purge_undo(session_id)
+    removed["undo"] = n
+    removed["bytes"] += freed
+    if unknown:
+        left.append(f"{unknown} older undo snapshot(s) in {rigma_home() / 'undo'}"
+                    " record no chat, so they were kept — any of them may be "
+                    "this chat's")
 
 
 def _purge_engine_slots(session_id: str, removed: dict, left: list) -> None:
