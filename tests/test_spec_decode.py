@@ -116,6 +116,8 @@ def test_an_unknown_mode_refuses_too():
     ("./d.gguf", "path"),
     ("models\\d.gguf", "path"),
     ("z-lab/Qwen3.8-27B-DFlash2", "hf"),
+    ("z-lab/Qwen3-DFlash2:Q8_0", "hf"),
+    ("c:models/d.gguf", "path"),
     ("", ""),
 ])
 def test_draft_shape_decides_which_flag_is_used(value, kind):
@@ -435,6 +437,20 @@ def test_vllm_argv_carries_the_speculative_config():
                     "model": "z-lab/dspark-draft"}
     # No llama.cpp flag may leak into a vLLM command line.
     assert "--spec-type" not in argv and "-md" not in argv
+
+
+def test_vllm_argv_leaves_an_unset_count_unset_where_the_caveat_says_so():
+    """REVIEW-2026-11 specdecode-6: the user is told vLLM gets no count, so a
+    speculators checkpoint's own K must not be overridden with 3."""
+    argv = engines.vllm_argv("meta-llama/Llama-3-8B", port=8000,
+                             spec_mode="draft-dspark",
+                             spec_draft="z-lab/dspark-draft")
+    body = json.loads(argv[argv.index("--speculative-config") + 1])
+    assert "num_speculative_tokens" not in body
+    ngram = engines.vllm_argv("meta-llama/Llama-3-8B", port=8000,
+                              spec_mode="ngram-simple")
+    assert json.loads(ngram[ngram.index("--speculative-config") + 1])[
+        "num_speculative_tokens"] == 3
 
 
 def test_vllm_argv_refuses_a_model_based_method_with_no_draft():
