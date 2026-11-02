@@ -1521,12 +1521,21 @@ def _tier_plan(spec: ModelSpec, gguf: GgufFile, profile: HardwareProfile,
     """
     if spec.n_layers <= 0:
         return None
-    usable_vram, usable_ram = _budgets(profile, ubatch=launch_ubatch(spec))
+    # (REVIEW-2026-11 placement-3) Price the launch that RUNS, the way
+    # `fit_for_launch` does: no projector for a model pinned text-only, the
+    # draft cache of the speculation the plan carries, and the compute buffer of
+    # the plan's own ubatch (calibration can crown one the spec never stored).
+    usable_vram, usable_ram = _budgets(
+        profile, ubatch=flags.ubatch or launch_ubatch(spec))
     k, v = flags.cache_type_k, flags.cache_type_v
     kv_mb = (flags.ctx * kv_bytes_per_token(spec, k, v) / 2**20
              + swa_kv_bytes(spec, k, v, flags.ctx) / 2**20
              + recurrent_state_mb(spec) * LAUNCH_PARALLEL)
-    mm_mb = spec.mmproj.bytes / 2**20 if spec.mmproj else 0.0
+    overhead = with_launch_overheads(
+        spec, vision=getattr(getattr(spec, "launch", None), "vision", None) is not False,
+        ctx=flags.ctx, spec_type=flags.spec_type, n_max=flags.spec_n_max,
+        draft_bytes=draft_bytes_for(flags)).mmproj
+    mm_mb = overhead.bytes / 2**20 if overhead else 0.0
     if spec.moe is None:
         # A dense model has no expert slab to split, but it still has a budget,
         # and "does this fit on the card at all" is the same arithmetic that
@@ -1575,6 +1584,10 @@ def _note_tier_plan(plan: RunPlan, spec: ModelSpec,
     tier = _tier_plan(spec, plan.gguf, profile, plan.flags)
     if tier is None:
         return None
+    # A launch that re-fits after resolve draws the note again; the earlier one
+    # describes flags that no longer run.
+    plan.explain[:] = [ln for ln in plan.explain
+                       if not ln.startswith(("placement:", "WARNING: that placement"))]
     plan.explain.append(tier.summary)
     plan.placement = list(tier.receipt())
     if not _fits_with_slack(tier):

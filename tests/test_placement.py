@@ -461,3 +461,50 @@ def test_a_dense_partial_offload_charges_only_the_layers_on_the_card(tmp_path, m
     assert f"{plan.flags.ngl}/64 layers on the card" in plan.placement[0], plan.placement
     assert "all 64 layers" not in " ".join(plan.explain)
     assert any(ln.strip().startswith("host") for ln in plan.placement), plan.placement
+
+
+def _tiered(spec, **flags):
+    from rigma.resolve import _tier_plan
+    from rigma.models import ComboFlags
+    return _tier_plan(spec, spec.ggufs[0], _card(),
+                      ComboFlags(ctx=8192, n_cpu_moe=20, **flags))
+
+
+def test_the_tier_plan_prices_the_launch_that_runs(tmp_path, monkeypatch):
+    """(REVIEW-2026-11 placement-3) The receipt re-derived its terms from the raw
+    spec: it charged a projector the model is pinned off, no draft cache for
+    the speculation calibration switched on, and the compute buffer of the
+    spec's ubatch instead of the plan's."""
+    from rigma.models import GgufFile, LaunchDefaults
+    monkeypatch.setenv("RIGMA_HOME", str(tmp_path))
+    spec = _moe_registry().models["moe"]
+    spec = spec.model_copy(update={"mmproj": GgufFile(
+        repo="r", file="mm.gguf", bytes=800 * 2**20, quant="F16")})
+    base = _tiered(spec)
+    assert base.extra_mb == 800
+
+    text_only = spec.model_copy(update={"launch": LaunchDefaults(vision=False)})
+    assert _tiered(text_only).extra_mb == 0
+
+    drafted = _tiered(spec, spec_type="draft-mtp", spec_n_max=4)
+    assert drafted.extra_mb > base.extra_mb + 500
+
+    big_batch = _tiered(spec, ubatch=2048)
+    assert big_batch.reserved_mb > base.reserved_mb + 1000
+    assert big_batch.claimable_mb < base.claimable_mb - 1000
+
+
+def test_a_refit_replaces_the_placement_note(tmp_path, monkeypatch):
+    """(REVIEW-2026-11 placement-3) `rigma up` re-fits after resolve and draws the
+    note again; the earlier summary and WARNING must not stay beside it."""
+    from rigma.resolve import _note_tier_plan
+    monkeypatch.setenv("RIGMA_HOME", str(tmp_path))
+    spec = _moe_registry().models["moe"]
+    plan = _run_plan(spec, spec.ggufs[0], n_cpu_moe=2)
+    _note_tier_plan(plan, spec, _card(vram_mb=8192))
+    assert any(ln.startswith("WARNING:") for ln in plan.explain)
+    plan.flags = plan.flags.model_copy(update={"n_cpu_moe": 30})
+    _note_tier_plan(plan, spec, _card())
+    assert sum(ln.startswith("placement:") for ln in plan.explain) == 1, plan.explain
+    assert "10/40 layers" in plan.placement[0], plan.placement
+    assert not any(ln.startswith("WARNING:") for ln in plan.explain), plan.explain
