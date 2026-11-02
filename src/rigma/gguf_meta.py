@@ -256,6 +256,11 @@ class TensorIndex:
     expert_bytes: int = 0
     mtp_bytes: int = 0
     other_bytes: int = 0
+    # (REVIEW-2026-11 placement-2) Expert bytes per block index. `--n-cpu-moe N`
+    # moves the experts of blocks 0..N-1, so a family with leading dense blocks
+    # (DeepSeek, Kimi-K2, GLM-4.5) frees nothing for those; the total alone
+    # cannot say so. Only meaningful when `bytes_complete`.
+    expert_block_bytes: dict = field(default_factory=dict)
     bytes_complete: bool = False
 
     @property
@@ -310,10 +315,11 @@ class TensorIndex:
         return None
 
 
-def _account_bytes(idx: TensorIndex, spans: list[tuple[int, int]], file_size: int) -> None:
+def _account_bytes(idx: TensorIndex, spans: list[tuple[int, int, int]], file_size: int) -> None:
     """Turn the tensor table's byte offsets into per-category BYTE totals.
 
-    `spans` is `(offset, category)` in table order; offsets are relative to the
+    `spans` is `(offset, category, block)` in table order (block -1 when the
+    tensor is not under `blk.N.`); offsets are relative to the
     data section, so sorting them makes each tensor's size the distance to the
     next one. That is exact for every tensor but the last, and the last is
     charged the remainder of the file — which is what makes the three buckets
@@ -326,7 +332,8 @@ def _account_bytes(idx: TensorIndex, spans: list[tuple[int, int]], file_size: in
         return
     spans.sort()
     expert = mtp = other = 0
-    for i, (off, cat) in enumerate(spans):
+    by_block: dict[int, int] = {}
+    for i, (off, cat, block) in enumerate(spans):
         if i + 1 < len(spans):
             size = spans[i + 1][0] - off
             if size < 0:              # corrupt: offsets must ascend
@@ -337,6 +344,8 @@ def _account_bytes(idx: TensorIndex, spans: list[tuple[int, int]], file_size: in
                 return
         if cat == _CAT_EXPERT:
             expert += size
+            if block >= 0:
+                by_block[block] = by_block.get(block, 0) + size
         elif cat == _CAT_MTP:
             mtp += size
         else:
@@ -344,6 +353,7 @@ def _account_bytes(idx: TensorIndex, spans: list[tuple[int, int]], file_size: in
     idx.expert_bytes = expert
     idx.mtp_bytes = mtp
     idx.other_bytes = other
+    idx.expert_block_bytes = by_block
     idx.bytes_complete = True
 
 
@@ -356,7 +366,7 @@ def _read_tensors(f, n_tensors: int, file_size: int | None = None) -> TensorInde
     idx = TensorIndex(n_tensors=n_tensors)
     if n_tensors > 1_000_000:
         raise GgufParseError("implausible tensor count")
-    spans: list[tuple[int, int]] = []   # (offset, category) — see _account_bytes
+    spans: list[tuple[int, int, int]] = []   # (offset, category, block) — see _account_bytes
     for _ in range(n_tensors):
         try:
             name = _read_str(f)
@@ -386,19 +396,21 @@ def _read_tensors(f, n_tensors: int, file_size: int | None = None) -> TensorInde
                 f"which puts the file over {_MAX_PARAMS} parameters")
         idx.params += n
         idx.type_counts[gtype] = idx.type_counts.get(gtype, 0) + 1
+        block = -1
         if name.startswith("blk."):
             head = name.split(".", 2)
             if len(head) > 1 and head[1].isdigit():
-                idx.max_block = max(idx.max_block, int(head[1]))
+                block = int(head[1])
+                idx.max_block = max(idx.max_block, block)
         if any(m in name for m in _MTP_TENSOR):
             idx.mtp_params += n
             idx.mtp_blocks += 1
-            spans.append((offset, _CAT_MTP))
+            spans.append((offset, _CAT_MTP, block))
         elif _EXPERT_TENSOR in name:
             idx.expert_params += n
-            spans.append((offset, _CAT_EXPERT))
+            spans.append((offset, _CAT_EXPERT, block))
         else:
-            spans.append((offset, _CAT_OTHER))
+            spans.append((offset, _CAT_OTHER, block))
         family = _draft_head_family(name)
         if family is not None:
             idx.draft_head_tensors[family] = (

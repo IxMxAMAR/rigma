@@ -879,7 +879,8 @@ def _fit_with_cache(spec: ModelSpec, gguf: GgufFile, profile: HardwareProfile,
     plan = placement.split(
         expert_mb=expert_mb, file_mb=file_mb, kv_mb=kv_mb + rs_mb,
         extra_mb=mm_mb, claimable_mb=usable_vram, usable_ram_mb=usable_ram,
-        n_layers=spec.n_layers, exact=exact, slab_note=slab_note)
+        n_layers=spec.n_layers, exact=exact, slab_note=slab_note,
+        block_mb=placement.expert_blocks_mb(spec, gguf, spec.n_layers))
     if plan is None:
         return None
     # The split is NOT reported here. This runs once per cache type the ladder
@@ -1067,9 +1068,14 @@ def _backend(profile: HardwareProfile, override: str | None = None) -> str:
         # So prefer the first backend the manifest can actually serve. If it can
         # serve NONE of them, answer exactly as before: the failure should name
         # the missing engine rather than the plan quietly changing shape.
-        from . import runtime
+        #
+        # (REVIEW-2026-11 placement-5) A build the owner REGISTERED for that
+        # backend counts too: `engine_registry.select` picks it at launch, but
+        # only if the plan asks for its backend.
+        from . import engine_registry, runtime
+        registered = {e.backend for e in engine_registry.load().values()}
         for cand in gpu.backends:
-            if runtime.has_engine_asset(cand, profile.os):
+            if runtime.has_engine_asset(cand, profile.os) or cand in registered:
                 return cand
         return gpu.backends[0]
     if override not in gpu.backends:
@@ -1521,12 +1527,21 @@ def _tier_plan(spec: ModelSpec, gguf: GgufFile, profile: HardwareProfile,
     """
     if spec.n_layers <= 0:
         return None
-    usable_vram, usable_ram = _budgets(profile, ubatch=launch_ubatch(spec))
+    # (REVIEW-2026-11 placement-3) Price the launch that RUNS, the way
+    # `fit_for_launch` does: no projector for a model pinned text-only, the
+    # draft cache of the speculation the plan carries, and the compute buffer of
+    # the plan's own ubatch (calibration can crown one the spec never stored).
+    usable_vram, usable_ram = _budgets(
+        profile, ubatch=flags.ubatch or launch_ubatch(spec))
     k, v = flags.cache_type_k, flags.cache_type_v
     kv_mb = (flags.ctx * kv_bytes_per_token(spec, k, v) / 2**20
              + swa_kv_bytes(spec, k, v, flags.ctx) / 2**20
              + recurrent_state_mb(spec) * LAUNCH_PARALLEL)
-    mm_mb = spec.mmproj.bytes / 2**20 if spec.mmproj else 0.0
+    overhead = with_launch_overheads(
+        spec, vision=getattr(getattr(spec, "launch", None), "vision", None) is not False,
+        ctx=flags.ctx, spec_type=flags.spec_type, n_max=flags.spec_n_max,
+        draft_bytes=draft_bytes_for(flags)).mmproj
+    mm_mb = overhead.bytes / 2**20 if overhead else 0.0
     if spec.moe is None:
         # A dense model has no expert slab to split, but it still has a budget,
         # and "does this fit on the card at all" is the same arithmetic that
@@ -1534,8 +1549,10 @@ def _tier_plan(spec: ModelSpec, gguf: GgufFile, profile: HardwareProfile,
         # MoE models — the one case where a reader can least check it, because a
         # dense model that overcommits pages instead of refusing.
         expert_mb, exact, note = 0.0, True, "dense model"
+        block_mb = None
     else:
         expert_mb, exact, note = placement.expert_slab_mb(spec, gguf)
+        block_mb = placement.expert_blocks_mb(spec, gguf, spec.n_layers)
     # What the card gives up before the plan starts: the per-OS floor, the
     # desktop's measured hold (whichever is larger, see `_budgets`) and the
     # compute buffer. Stated rather than inferred, because it is the term most
@@ -1544,7 +1561,8 @@ def _tier_plan(spec: ModelSpec, gguf: GgufFile, profile: HardwareProfile,
     reserved_mb = max(total_vram - usable_vram, 0.0)
     return placement.from_offload(
         flags.n_cpu_moe, expert_mb, gguf.bytes / 2**20, kv_mb, mm_mb,
-        usable_vram, usable_ram, spec.n_layers, exact, note, reserved_mb)
+        usable_vram, usable_ram, spec.n_layers, exact, note, reserved_mb,
+        n_gpu_layers=flags.ngl, block_mb=block_mb)
 
 
 def _fits_with_slack(tier: placement.TierPlan) -> bool:
@@ -1556,7 +1574,26 @@ def _fits_with_slack(tier: placement.TierPlan) -> bool:
     finding — and re-deriving a plan on that reading would throw away verified
     tuning for noise.
     """
-    return tier.headroom_mb >= -_COMBO_BUDGET_SLACK * tier.claimable_mb
+    # (REVIEW-2026-11 placement-4) The RAM half counts too: the calculator
+    # refuses a split whose host share exceeds usable RAM, and a combo that
+    # needs more than the machine has free pages its experts from disk on
+    # every token.
+    return (tier.headroom_mb >= -_COMBO_BUDGET_SLACK * tier.claimable_mb
+            and tier.host_weights_mb
+            <= tier.usable_ram_mb * (1 + _COMBO_BUDGET_SLACK))
+
+
+def _over_budget(tier: placement.TierPlan) -> str:
+    """Which half of the budget a placement overruns, in numbers."""
+    parts = []
+    if tier.headroom_mb < 0:
+        parts.append(f"{tier.card_mb:.0f}MB of weights and cache against "
+                     f"{tier.claimable_mb:.0f}MB usable VRAM "
+                     f"(over by {-tier.headroom_mb:.0f}MB)")
+    if tier.host_weights_mb > tier.usable_ram_mb:
+        parts.append(f"{tier.host_weights_mb:.0f}MB to RAM against "
+                     f"{tier.usable_ram_mb:.0f}MB usable RAM")
+    return ", ".join(parts)
 
 
 def _note_tier_plan(plan: RunPlan, spec: ModelSpec,
@@ -1574,15 +1611,18 @@ def _note_tier_plan(plan: RunPlan, spec: ModelSpec,
     tier = _tier_plan(spec, plan.gguf, profile, plan.flags)
     if tier is None:
         return None
+    # A launch that re-fits after resolve draws the note again; the earlier one
+    # describes flags that no longer run.
+    plan.explain[:] = [ln for ln in plan.explain
+                       if not ln.startswith(("placement:", "WARNING: that placement"))]
     plan.explain.append(tier.summary)
     plan.placement = list(tier.receipt())
     if not _fits_with_slack(tier):
         plan.explain.append(
-            f"WARNING: that placement does not fit right now - {tier.card_mb:.0f}MB "
-            f"of weights and cache against {tier.claimable_mb:.0f}MB usable VRAM "
-            f"(over by {-tier.headroom_mb:.0f}MB). The engine will page over PCIe "
-            f"or fail at launch; `rigma recalibrate` re-tunes this model, or pass "
-            f"--model to re-derive the fit instead of using the combo.")
+            f"WARNING: that placement does not fit right now - {_over_budget(tier)}. "
+            f"The engine will page over PCIe or fail at launch; `rigma "
+            f"recalibrate` re-tunes this model, or pass --model to re-derive the "
+            f"fit instead of using the combo.")
     return tier
 
 
@@ -1683,9 +1723,7 @@ def resolve(profile: HardwareProfile, registry: Registry,
                 # fits, so its verified tuning is overridden only when the
                 # alternative is a launch that pages.
                 why = (f"its placement does not fit this machine right now - "
-                       f"{tier.card_mb:.0f}MB of weights and cache against "
-                       f"{tier.claimable_mb:.0f}MB usable VRAM "
-                       f"(over by {-tier.headroom_mb:.0f}MB)")
+                       f"{_over_budget(tier)}")
             rejected = [f"registry {kind} '{rel}' NOT used: {why}",
                         "falling back to the fit calculator"]
     if model_override:

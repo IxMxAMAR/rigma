@@ -304,16 +304,24 @@ def test_the_receipt_matches_the_flags_that_launch(tmp_path, monkeypatch):
     Launch defaults and the calibration entry are applied AFTER the fit, and
     both can move `n_cpu_moe` — so a receipt drawn inside the fit would state a
     split the launch never uses, which is worse than stating none.
+
+    (REVIEW-2026-11 placement-6) This used to run with an empty home, so nothing
+    moved `n_cpu_moe` and the assertion held even with the receipt drawn before
+    calibration. Now a calibration entry moves it, and the receipt must follow.
     """
+    from rigma.bench import save_calibration
     from rigma.resolve import resolve
     monkeypatch.setenv("RIGMA_HOME", str(tmp_path))
+    fitted = resolve(_card(), _moe_registry(), use_case="general")
+    moved = fitted.flags.n_cpu_moe + 3
+    assert 0 < fitted.flags.n_cpu_moe and moved <= 40, fitted.flags
+    save_calibration(f"moe:Q4_K_M:{fitted.backend}", {"tg_tps": 30.0},
+                     flags={"n_cpu_moe": moved})
     plan = resolve(_card(), _moe_registry(), use_case="general")
+    assert plan.flags.n_cpu_moe == moved, (plan.explain, plan.flags)
     assert plan.placement, plan.explain
-    head = plan.placement[0]
-    if plan.flags.n_cpu_moe:
-        assert f", {plan.flags.n_cpu_moe} offloaded" in head, (head, plan.flags)
-    else:
-        assert "offloaded" not in head, (head, plan.flags)
+    assert f", {moved} offloaded" in plan.placement[0], (plan.placement, plan.flags)
+    assert f"{40 - moved}/40 layers" in plan.explain[-1], plan.explain
 
 
 def test_a_dense_model_states_its_budget_too(tmp_path, monkeypatch):
@@ -430,3 +438,125 @@ def test_the_real_registry_combo_reports_its_placement():
     plan = resolve(_card(), Registry.load(), use_case="coding")
     assert plan.origin.startswith(("combo:", "class:")), plan.origin
     assert any(ln.startswith("placement:") for ln in plan.explain), plan.explain
+
+
+def test_a_dense_partial_offload_charges_only_the_layers_on_the_card(tmp_path, monkeypatch):
+    """(REVIEW-2026-11 placement-1) A dense model larger than the card spills to
+    `-ngl N`. The receipt used to charge the whole file to the card, so the
+    plan that actually fits was reported as 5GB over budget, with a WARNING,
+    and described as "all 64 layers on the card"."""
+    from rigma.models import CachePolicy, GgufFile, ModelSpec
+    from rigma.registry import Registry
+    from rigma.resolve import resolve
+    monkeypatch.setenv("RIGMA_HOME", str(tmp_path))
+    spec = ModelSpec(slug="dense", family="qwen3", kind="dense", n_layers=64,
+                     full_attn_layers=64, kv_heads=8, head_dim=128,
+                     native_ctx=8192, use_cases=["general"],
+                     cache_type_policy=CachePolicy(),
+                     ggufs=[GgufFile(repo="r", file="d.gguf",
+                                     bytes=int(19.8 * 2**30), quant="Q4_K_M")])
+    plan = resolve(_card(), Registry([], {"dense": spec}, {}), use_case="general")
+    assert 0 < plan.flags.ngl < 64, plan.flags
+    assert not any("WARNING" in ln for ln in plan.explain), plan.explain
+    assert f"{plan.flags.ngl}/64 layers on the card" in plan.placement[0], plan.placement
+    assert "all 64 layers" not in " ".join(plan.explain)
+    assert any(ln.strip().startswith("host") for ln in plan.placement), plan.placement
+
+
+def _tiered(spec, **flags):
+    from rigma.resolve import _tier_plan
+    from rigma.models import ComboFlags
+    return _tier_plan(spec, spec.ggufs[0], _card(),
+                      ComboFlags(ctx=8192, n_cpu_moe=20, **flags))
+
+
+def test_the_tier_plan_prices_the_launch_that_runs(tmp_path, monkeypatch):
+    """(REVIEW-2026-11 placement-3) The receipt re-derived its terms from the raw
+    spec: it charged a projector the model is pinned off, no draft cache for
+    the speculation calibration switched on, and the compute buffer of the
+    spec's ubatch instead of the plan's."""
+    from rigma.models import GgufFile, LaunchDefaults
+    monkeypatch.setenv("RIGMA_HOME", str(tmp_path))
+    spec = _moe_registry().models["moe"]
+    spec = spec.model_copy(update={"mmproj": GgufFile(
+        repo="r", file="mm.gguf", bytes=800 * 2**20, quant="F16")})
+    base = _tiered(spec)
+    assert base.extra_mb == 800
+
+    text_only = spec.model_copy(update={"launch": LaunchDefaults(vision=False)})
+    assert _tiered(text_only).extra_mb == 0
+
+    drafted = _tiered(spec, spec_type="draft-mtp", spec_n_max=4)
+    assert drafted.extra_mb > base.extra_mb + 500
+
+    big_batch = _tiered(spec, ubatch=2048)
+    assert big_batch.reserved_mb > base.reserved_mb + 1000
+    assert big_batch.claimable_mb < base.claimable_mb - 1000
+
+
+def test_a_refit_replaces_the_placement_note(tmp_path, monkeypatch):
+    """(REVIEW-2026-11 placement-3) `rigma up` re-fits after resolve and draws the
+    note again; the earlier summary and WARNING must not stay beside it."""
+    from rigma.resolve import _note_tier_plan
+    monkeypatch.setenv("RIGMA_HOME", str(tmp_path))
+    spec = _moe_registry().models["moe"]
+    plan = _run_plan(spec, spec.ggufs[0], n_cpu_moe=2)
+    _note_tier_plan(plan, spec, _card(vram_mb=8192))
+    assert any(ln.startswith("WARNING:") for ln in plan.explain)
+    plan.flags = plan.flags.model_copy(update={"n_cpu_moe": 30})
+    _note_tier_plan(plan, spec, _card())
+    assert sum(ln.startswith("placement:") for ln in plan.explain) == 1, plan.explain
+    assert "10/40 layers" in plan.placement[0], plan.placement
+    assert not any(ln.startswith("WARNING:") for ln in plan.explain), plan.explain
+
+
+def test_a_combo_whose_experts_exceed_free_ram_says_so(tmp_path, monkeypatch):
+    """(REVIEW-2026-11 placement-4) The combo check read only the VRAM half of
+    the budget. A placement that fits the card but needs more host RAM than the
+    machine has free passed silently and then paged its experts from disk."""
+    from rigma.resolve import _fits_with_slack, _note_tier_plan
+    monkeypatch.setenv("RIGMA_HOME", str(tmp_path))
+    spec = _moe_registry().models["moe"]
+    plan = _run_plan(spec, spec.ggufs[0], n_cpu_moe=20)
+    profile = _card()
+    profile.ram_free_mb = 8000.0       # 20/40 of the slab is ~9.3GB
+    tier = _note_tier_plan(plan, spec, profile)
+    assert tier.headroom_mb >= 0, tier
+    assert not _fits_with_slack(tier)
+    warnings = [ln for ln in plan.explain if ln.startswith("WARNING:")]
+    assert len(warnings) == 1 and "RAM" in warnings[0], plan.explain
+    assert "over by" not in warnings[0], warnings
+
+
+def test_expert_bytes_are_kept_per_block(tmp_path):
+    """(REVIEW-2026-11 placement-2) A leading dense block has no expert tensors,
+    and `--n-cpu-moe` counts blocks from 0, so the table has to say which block
+    each expert byte belongs to."""
+    p = tmp_path / "b.gguf"
+    p.write_bytes(_gguf([
+        _tensor(b"blk.0.attn_q.weight", [100], 0, 0),
+        _tensor(b"blk.1.ffn_gate_exps.weight", [100], 0, 1000),
+        _tensor(b"blk.1.attn_q.weight", [100], 0, 4000),
+        _tensor(b"blk.2.ffn_gate_exps.weight", [100], 0, 5000),
+        _tensor(b"output.weight", [100], 0, 8000),
+    ], 9000))
+    idx = read_tensor_index(p)
+    assert idx.expert_block_bytes == {1: 3000, 2: 3000}
+    assert sum(idx.expert_block_bytes.values()) == idx.expert_bytes
+
+
+def test_split_counts_only_the_experts_the_first_blocks_hold():
+    """(REVIEW-2026-11 placement-2) Block 0 is dense, so offloading it frees
+    nothing. The average (2250MB a block) said two blocks free 4500MB and fit;
+    they free 3000MB against a 3200MB need."""
+    blocks = (0.0, 3000.0, 3000.0, 3000.0)
+    args = dict(expert_mb=9000, file_mb=10500, kv_mb=700, extra_mb=0,
+                claimable_mb=8000, usable_ram_mb=16000, n_layers=4,
+                exact=True, slab_note="tensor table")
+    assert placement.split(**args).n_off == 2        # the average's wrong answer
+    plan = placement.split(**args, block_mb=blocks)
+    assert plan.n_off == 3
+    assert plan.host_weights_mb == 6000
+    assert plan.fits
+    assert placement.split(**{**args, "claimable_mb": 1000},
+                           block_mb=blocks) is None

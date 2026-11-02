@@ -2768,6 +2768,10 @@ def up(use_case: str = typer.Option("general", "--use-case"),
                     "ngl": _fl.ngl, "n_cpu_moe": _fl.n_cpu_moe,
                     "cache_type_k": _fl.cache_type_k,
                     "cache_type_v": _fl.cache_type_v})
+                # (REVIEW-2026-11 placement-3) the re-fit moved the placement;
+                # redraw the receipt resolve drew from the earlier flags.
+                from .resolve import _note_tier_plan as _note_tier
+                _note_tier(rp, _spec_r, p)
             if _stepped:
                 typer.echo(_step_notice(_stepped, rp.backend,
                                         rp.flags.cache_type_k, rp.flags.ctx))

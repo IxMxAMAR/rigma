@@ -74,6 +74,7 @@ class TierPlan:
     exact: bool                # weights measured from the tensor table, or ratioed
     slab_note: str             # how `expert_mb` was obtained, for the receipt
     reserved_mb: float = 0.0   # card space taken before the plan starts
+    n_gpu_layers: int = -1     # -> -ngl when it holds back layers; -1 = all of them
 
     @property
     def card_mb(self) -> float:
@@ -97,6 +98,12 @@ class TierPlan:
         return (self.n_layers - self.n_off) / self.n_layers
 
     @property
+    def _layers_on_card(self) -> str:
+        if 0 <= self.n_gpu_layers < self.n_layers:
+            return f"{self.n_gpu_layers}/{self.n_layers} layers"
+        return f"all {self.n_layers} layers"
+
+    @property
     def summary(self) -> str:
         """One line for `explain`, which is printed per fit attempt.
 
@@ -110,7 +117,7 @@ class TierPlan:
             # A dense model has no expert slab: every weight is on the card or
             # the model does not fit at all. The budget is still worth stating,
             # because it is the same arithmetic that decides that.
-            return (f"placement: dense, all {self.n_layers} layers on the card, "
+            return (f"placement: dense, {self._layers_on_card} on the card, "
                     f"headroom {self.headroom_mb:.0f}MB")
         return (f"placement: {self.n_layers - self.n_off}/{self.n_layers} layers' "
                 f"experts on the card ({self.expert_share_on_card:.0%} of expert "
@@ -120,7 +127,7 @@ class TierPlan:
     def receipt(self) -> tuple[str, ...]:
         """The plan, one term per line — the thing a bug report can be read from."""
         if self.expert_mb <= 0:
-            out = [f"placement: dense model, all {self.n_layers} layers on the card"]
+            out = [f"placement: dense model, {self._layers_on_card} on the card"]
         else:
             out = [
                 f"placement: {self.n_layers - self.n_off}/{self.n_layers} layers' "
@@ -141,19 +148,20 @@ class TierPlan:
             + (f" + other {self.extra_mb:.0f}" if self.extra_mb else "")
             + f", headroom {self.headroom_mb:.0f}MB",
         ]
+        if self.expert_mb > 0 or self.host_weights_mb > 0:
+            out.append(f"  host   {self.host_weights_mb:.0f}MB of "
+                       f"{self.usable_ram_mb:.0f}MB RAM")
         if self.expert_mb > 0:
-            out += [
-                f"  host   {self.host_weights_mb:.0f}MB of "
-                f"{self.usable_ram_mb:.0f}MB RAM",
-                f"  slab   {self.expert_mb:.0f}MB experts ({self.slab_note})",
-            ]
+            out.append(f"  slab   {self.expert_mb:.0f}MB experts ({self.slab_note})")
         return tuple(out)
 
 
 def from_offload(n_off: int, expert_mb: float, file_mb: float, kv_mb: float,
                  extra_mb: float, claimable_mb: float, usable_ram_mb: float,
                  n_layers: int, exact: bool, slab_note: str,
-                 reserved_mb: float = 0.0) -> TierPlan | None:
+                 reserved_mb: float = 0.0,
+                 n_gpu_layers: int = -1,
+                 block_mb: tuple[float, ...] | None = None) -> TierPlan | None:
     """The plan implied by a GIVEN offload, rather than by solving for one.
 
     This is the reporting half of `split`. A placement that Rigma did not choose
@@ -165,11 +173,20 @@ def from_offload(n_off: int, expert_mb: float, file_mb: float, kv_mb: float,
     """
     if n_layers <= 0 or not 0 <= n_off <= n_layers:
         return None
-    host_mb = expert_mb * n_off / n_layers
+    host_mb = (sum(block_mb[:n_off]) if block_mb is not None
+               else expert_mb * n_off / n_layers)
+    gpu_mb = file_mb - host_mb
+    if 0 <= n_gpu_layers < n_layers:
+        # (REVIEW-2026-11 placement-1) `-ngl N` keeps only N layers' weights on
+        # the card; the rest sit in RAM. A dense spill is expressed only this
+        # way, and charging it the whole file reported a plan that fits as
+        # 5GB over budget.
+        host_mb += gpu_mb * (n_layers - n_gpu_layers) / n_layers
+        gpu_mb = file_mb - host_mb
     return TierPlan(
         n_layers=n_layers,
         n_off=n_off,
-        gpu_weights_mb=file_mb - host_mb,
+        gpu_weights_mb=gpu_mb,
         host_weights_mb=host_mb,
         kv_mb=kv_mb,
         extra_mb=extra_mb,
@@ -179,13 +196,15 @@ def from_offload(n_off: int, expert_mb: float, file_mb: float, kv_mb: float,
         exact=exact,
         slab_note=slab_note,
         reserved_mb=reserved_mb,
+        n_gpu_layers=n_gpu_layers,
     )
 
 
 def split(expert_mb: float, file_mb: float, kv_mb: float, extra_mb: float,
           claimable_mb: float, usable_ram_mb: float, n_layers: int,
           exact: bool, slab_note: str,
-          reserved_mb: float = 0.0) -> TierPlan | None:
+          reserved_mb: float = 0.0,
+          block_mb: tuple[float, ...] | None = None) -> TierPlan | None:
     """Choose `--n-cpu-moe` for a MoE launch. None when no split fits.
 
     llama.cpp keeps the attention, norms and embeddings of EVERY block on the
@@ -197,6 +216,11 @@ def split(expert_mb: float, file_mb: float, kv_mb: float, extra_mb: float,
     `n_off` is the SMALLEST offload that fits, because every layer brought back
     onto the card is decode speed: on a MoE the routed experts run per token,
     and an expert in system RAM is read over the link on every one.
+
+    `block_mb` is the expert MiB of each block (`expert_blocks_mb`). Offloading
+    the first N blocks frees the SUM of their own experts, not N/n_layers of
+    the slab, which differs when leading blocks are dense. Without it the
+    average stands.
     """
     if n_layers <= 0:
         return None
@@ -206,6 +230,16 @@ def split(expert_mb: float, file_mb: float, kv_mb: float, extra_mb: float,
     need = file_mb + kv_mb + extra_mb - claimable_mb
     if need <= 0:
         n_off = 0
+    elif block_mb is not None:
+        # (REVIEW-2026-11 placement-2) the smallest N whose first N blocks hold
+        # enough expert bytes to cover `need`.
+        freed = 0.0
+        for n_off, mb in enumerate(block_mb, 1):
+            freed += mb
+            if freed >= need:
+                break
+        else:
+            return None
     else:
         per_layer = expert_mb / n_layers
         if per_layer <= 0:
@@ -213,12 +247,12 @@ def split(expert_mb: float, file_mb: float, kv_mb: float, extra_mb: float,
         n_off = math.ceil(need / per_layer)
     if n_off > n_layers:
         return None                          # even a full offload does not fit
-    host_mb = expert_mb * n_off / n_layers
-    if host_mb > usable_ram_mb:
-        return None
-    return from_offload(n_off, expert_mb, file_mb, kv_mb, extra_mb,
+    plan = from_offload(n_off, expert_mb, file_mb, kv_mb, extra_mb,
                         claimable_mb, usable_ram_mb, n_layers, exact, slab_note,
-                        reserved_mb)
+                        reserved_mb, block_mb=block_mb)
+    if plan.host_weights_mb > usable_ram_mb:
+        return None
+    return plan
 
 
 @lru_cache(maxsize=8)
@@ -235,6 +269,36 @@ def _index_for(path_str: str, size: int, mtime_ns: int):
     return read_tensor_index(Path(path_str))
 
 
+def _local_index(gguf):
+    """The tensor index of the file on disk, or None when it cannot be read."""
+    try:
+        from .runtime import rigma_home
+        path = rigma_home() / "models" / gguf.file
+        st = path.stat()
+        return _index_for(str(path), st.st_size, st.st_mtime_ns)
+    except Exception:
+        return None
+
+
+def expert_blocks_mb(spec, gguf, n_layers: int) -> tuple[float, ...] | None:
+    """Expert MiB of blocks 0..n_layers-1, or None when the table cannot say.
+
+    None unless the table was read whole and every expert byte belongs to a
+    numbered block, so the per-block figures sum to the slab `expert_slab_mb`
+    reports; the caller then falls back to the average.
+    """
+    if spec.moe is None or n_layers <= 0:
+        return None
+    idx = _local_index(gguf)
+    if idx is None or not idx.bytes_complete or idx.expert_bytes <= 0:
+        return None
+    if sum(idx.expert_block_bytes.values()) != idx.expert_bytes:
+        return None
+    if any(b >= n_layers for b in idx.expert_block_bytes):
+        return None
+    return tuple(idx.expert_block_bytes.get(i, 0) / 2**20 for i in range(n_layers))
+
+
 def expert_slab_mb(spec, gguf) -> tuple[float, bool, str]:
     """Expert-slab size in MiB, whether it was measured, and how.
 
@@ -247,12 +311,8 @@ def expert_slab_mb(spec, gguf) -> tuple[float, bool, str]:
     if spec.moe is None:
         return 0.0, False, "not a MoE"
     ratio_mb = file_mb * spec.moe.expert_weight_fraction
-    try:
-        from .runtime import rigma_home
-        path = rigma_home() / "models" / gguf.file
-        st = path.stat()
-        idx = _index_for(str(path), st.st_size, st.st_mtime_ns)
-    except Exception:
+    idx = _local_index(gguf)
+    if idx is None:
         return ratio_mb, False, f"param ratio {spec.moe.expert_weight_fraction:.3f}"
     if not idx.bytes_complete:
         return ratio_mb, False, f"param ratio {spec.moe.expert_weight_fraction:.3f} (no table)"
