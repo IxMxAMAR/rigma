@@ -295,6 +295,23 @@ def _capabilities(slug: str) -> tuple:
     return ()
 
 
+def _is_moe(plan) -> bool:
+    """Is the model a MoE - from the registry, not from the plan's offload.
+
+    `n_cpu_moe > 0` was the test, so a MoE with every expert on the card was
+    swept as a dense model: no graphics-queue row and no moe-more-offload row,
+    though the all-resident plan is the one most likely to be paging
+    (REVIEW-2026-11)."""
+    if plan.flags.n_cpu_moe > 0:
+        return True
+    try:
+        from .registry import Registry
+        spec = Registry.load().models.get(plan.model_slug)
+        return spec is not None and spec.moe is not None
+    except Exception:
+        return False
+
+
 def _sweepable_caps(plan) -> tuple:
     """Capabilities the sweep may act on, with `mtp` decided by the FILE.
 
@@ -1081,7 +1098,17 @@ def run_sweep(plan: RunPlan, exe, model_path, port: int = 11601,
     the point of a sweep, but `allow_quality_levers=True` is required before it
     may win.
     """
-    is_moe = plan.flags.n_cpu_moe > 0
+    is_moe = _is_moe(plan)
+    # A target-head speculative mode the FILE cannot serve never reaches a
+    # launch. Calibration replay hands `rigma sweep` whatever was crowned
+    # before - possibly on an older copy of this file, or hand-edited - and
+    # every trial, the baseline included, inherits plan.flags. draft-mtp on a
+    # gguf without the MTP tensors resets the Vulkan driver (REVIEW-2026-11).
+    from .spec_decode import TARGET_HEAD
+    head = TARGET_HEAD.get(plan.flags.spec_type)
+    if head and head not in _sweepable_caps(plan):
+        plan = plan.model_copy(update={
+            "flags": plan.flags.model_copy(update={"spec_type": "none"})})
     if configs is None:
         configs = sweep_configs(plan.flags, is_moe,
                                 caps=_sweepable_caps(plan))

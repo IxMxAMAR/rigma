@@ -1194,3 +1194,81 @@ def test_fa_off_is_not_trialled_at_long_context():
     assert "fa-off" in [label for label, _ in
                         bench.quick_configs(_plan().flags, False)]
 
+
+
+def _launch_recorder(monkeypatch):
+    launched = []
+
+    class _FakeSrv:
+        def stop(self):
+            pass
+
+    def fake_launch(exe, plan, model_path, **k):
+        launched.append(plan.flags)
+        return _FakeSrv()
+
+    monkeypatch.setattr(bench, "launch_server", fake_launch)
+    monkeypatch.setattr(bench, "run_bench", lambda port, **k: bench.BenchResult(
+        pp_tps=100, tg_tps=50, prompt_tokens=8, gen_tokens=8))
+    return launched
+
+
+def _registry_with(monkeypatch, **spec):
+    from types import SimpleNamespace
+
+    from rigma import registry
+    fake = SimpleNamespace(models={"m": SimpleNamespace(
+        **{"capabilities": [], "moe": None, **spec})})
+    monkeypatch.setattr(registry.Registry, "load", classmethod(lambda cls, *a, **k: fake))
+
+
+def test_a_fully_resident_moe_is_still_swept_as_a_moe(monkeypatch, tmp_path):
+    # REVIEW-2026-11: run_sweep decided "MoE" from n_cpu_moe > 0, so a MoE with
+    # every expert on the card never got the MoE rows - including
+    # moe-more-offload, whose whole point is the all-resident plan that may be
+    # paging. The earlier test called sweep_configs(moe=True) directly, a
+    # combination this path never produced.
+    monkeypatch.setenv("RIGMA_HOME", str(tmp_path))
+    _registry_with(monkeypatch, moe=object())
+    launched = _launch_recorder(monkeypatch)
+    bench.run_sweep(_plan(n_cpu_moe=0), tmp_path / "srv.exe",
+                    tmp_path / "m.gguf", port=11601)
+    assert any(f.n_cpu_moe == 1 for f in launched)
+    assert any(f.env.get("GGML_VK_ALLOW_GRAPHICS_QUEUE") for f in launched)
+
+
+def test_a_dense_model_gets_no_moe_rows(monkeypatch, tmp_path):
+    monkeypatch.setenv("RIGMA_HOME", str(tmp_path))
+    _registry_with(monkeypatch, moe=None)
+    launched = _launch_recorder(monkeypatch)
+    bench.run_sweep(_plan(), tmp_path / "srv.exe", tmp_path / "m.gguf",
+                    port=11601)
+    assert launched and all(f.n_cpu_moe == 0 for f in launched)
+
+
+def test_a_sweep_never_launches_draft_mtp_on_a_file_without_the_head(
+        monkeypatch, tmp_path):
+    # REVIEW-2026-11: calibration replay can hand `rigma sweep` a plan carrying
+    # draft-mtp (crowned on an older copy of the file, or hand-edited), and
+    # every trial inherits plan.flags. On a gguf without the MTP tensors that
+    # launch resets the Vulkan driver on the owner's RX 9070 XT.
+    from rigma import hangar
+    monkeypatch.setenv("RIGMA_HOME", str(tmp_path))
+    _registry_with(monkeypatch)
+    monkeypatch.setattr(hangar, "file_has_mtp", lambda g: False)
+    launched = _launch_recorder(monkeypatch)
+    bench.run_sweep(_plan(spec_type="draft-mtp"), tmp_path / "srv.exe",
+                    tmp_path / "m.gguf", port=11601)
+    assert launched and all(f.spec_type != "draft-mtp" for f in launched)
+
+
+def test_a_sweep_keeps_draft_mtp_when_the_file_carries_the_head(
+        monkeypatch, tmp_path):
+    from rigma import hangar
+    monkeypatch.setenv("RIGMA_HOME", str(tmp_path))
+    _registry_with(monkeypatch)
+    monkeypatch.setattr(hangar, "file_has_mtp", lambda g: True)
+    launched = _launch_recorder(monkeypatch)
+    bench.run_sweep(_plan(spec_type="draft-mtp"), tmp_path / "srv.exe",
+                    tmp_path / "m.gguf", port=11601)
+    assert launched[0].spec_type == "draft-mtp"
