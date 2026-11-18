@@ -1282,6 +1282,20 @@ def test_the_delegate_helper_asks_for_no_thinking(home, engine):
     assert helper[0]["chat_template_kwargs"]["enable_thinking"] is False
 
 
+def test_the_auto_title_asks_for_no_thinking(home, engine):
+    """Same template, same failure: every title request in the 2026-11-17 log
+    spent all 24 of its tokens before it could name the chat."""
+    _running()
+    Engine.aux = [{"content": "A Title"}]
+    c = _client(engine.port)
+    sid = _seed(c, 3)
+    c.post(f"/api/sessions/{sid}/chat", json={"message": "more"})
+    titler = [b for b in Engine.seen
+              if not b.get("stream") and b.get("max_tokens") == 24]
+    assert titler, "the chat was never auto-titled"
+    assert titler[0]["chat_template_kwargs"]["enable_thinking"] is False
+
+
 def test_no_more_than_two_delegates_run_at_once(home, engine):
     """The model fired 10 delegates in one round; all of them queued on the one
     aux slot at once (owner request 2026-11-18: two at a time)."""

@@ -4967,7 +4967,9 @@ def build_app(upstream_port: int, default_prompt: str | None = None,
                                   "Reply with the title only." + chr(10)
                                   + chr(10).join(convo)}],
                                   "stream": False, "temperature": 0.3,
-                                  "max_tokens": 24, "id_slot": AUX_SLOT},
+                                  "max_tokens": 24, "id_slot": AUX_SLOT,
+                                  "chat_template_kwargs": {
+                                      "enable_thinking": False}},
                             timeout=20.0)
                         if tresp.status_code == 200:
                             new_t = (tresp.json()["choices"][0]["message"]
