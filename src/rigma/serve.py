@@ -3718,6 +3718,11 @@ def build_app(upstream_port: int, default_prompt: str | None = None,
             specs = _specs_now()
             _advertised = list(tctx["unlocked"])
             _sem = asyncio.Semaphore(8)   # cap concurrent tool subprocesses / IO
+            # Every delegate shares the one aux slot, so more than two only
+            # queue there (owner request 2026-11-18, after a round of 10). Its
+            # own gate: a delegate waiting on the engine must not hold an IO
+            # permit that a plain read_file needs.
+            _delegate_sem = asyncio.Semaphore(2)
 
             # read-only exploration set for the delegate helper. No writes, no
             # code, and no delegate — a helper that delegates recurses forever.
@@ -3785,7 +3790,12 @@ def build_app(upstream_port: int, default_prompt: str | None = None,
                         "/v1/chat/completions",
                         json={"messages": msgs, "stream": False,
                               "tools": sub_specs, "temperature": 0.3,
-                              "max_tokens": 1200, "id_slot": AUX_SLOT},
+                              "max_tokens": 1200, "id_slot": AUX_SLOT,
+                              # a template left to its default thinks at full
+                              # effort and spends all 1200 tokens before it
+                              # calls a tool (measured 2026-11-18)
+                              "chat_template_kwargs": {
+                                  "enable_thinking": False}},
                         timeout=240.0)
                     if resp.status_code != 200:
                         return "delegate failed: " + await _upstream_error(resp)
@@ -3935,7 +3945,7 @@ def build_app(upstream_port: int, default_prompt: str | None = None,
                 """Run one tool (cached, capped) and resolve any image sentinel
                 into base64 vision payloads. Returns (result_text, imgs|None)."""
                 if name == "delegate":
-                    async with _sem:
+                    async with _delegate_sem:
                         return await _delegate_call(
                             str((cargs or {}).get("question", "")),
                             str((cargs or {}).get("path", ""))), None

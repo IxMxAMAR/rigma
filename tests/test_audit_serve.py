@@ -1263,6 +1263,59 @@ def test_an_allowed_delegate_tool_runs_with_code_execution_off(
     assert ("read_file", False, "") in ran, ran
 
 
+def test_the_delegate_helper_asks_for_no_thinking(home, engine):
+    """Measured 2026-11-18 on Ternary-Bonsai-2-27B: the template thinks at
+    xhigh unless `enable_thinking` is false, so all 10 helper requests in one
+    round spent their whole 1200-token budget reasoning and came back with no
+    tool call and no answer."""
+    _running()
+    Engine.script = [_call("delegate", {"question": "what is here?"}),
+                     _say("the answer")]
+    Engine.aux = [{"content": "two text files"}]
+    c = _client(engine.port)
+    sid = c.post("/api/sessions", json={}).json()["id"]
+    c.post(f"/api/sessions/{sid}",
+           json={"use_tools": True, "workspace": str(home)})
+    c.post(f"/api/sessions/{sid}/chat", json={"message": "look around"})
+    helper = [b for b in Engine.seen if not b.get("stream") and b.get("tools")]
+    assert helper, "the delegate never reached the engine"
+    assert helper[0]["chat_template_kwargs"]["enable_thinking"] is False
+
+
+def test_no_more_than_two_delegates_run_at_once(home, engine):
+    """The model fired 10 delegates in one round; all of them queued on the one
+    aux slot at once (owner request 2026-11-18: two at a time)."""
+    _running()
+    Engine.script = [
+        [{"choices": [{"delta": {"tool_calls": [
+            {"index": i, "id": f"c{i}", "type": "function",
+             "function": {"name": "delegate",
+                          "arguments": json.dumps({"question": f"q{i}"})}}
+            for i in range(5)]}}]},
+         {"choices": [{"delta": {}}]}],
+        _say("done")]
+    Engine.aux = [{"content": "an answer"}]
+    lock, live, peak = threading.Lock(), [0], [0]
+
+    def _overlap():
+        with lock:
+            live[0] += 1
+            peak[0] = max(peak[0], live[0])
+        time.sleep(0.3)
+        with lock:
+            live[0] -= 1
+
+    Engine.on_aux = _overlap
+    c = _client(engine.port)
+    sid = c.post("/api/sessions", json={}).json()["id"]
+    c.post(f"/api/sessions/{sid}",
+           json={"use_tools": True, "workspace": str(home)})
+    c.post(f"/api/sessions/{sid}/chat", json={"message": "look around"})
+    helper = [b for b in Engine.seen if not b.get("stream") and b.get("tools")]
+    assert len(helper) == 5, len(helper)
+    assert peak[0] == 2, peak[0]
+
+
 # --------------------------------------------------------------------------
 # F47 — auto-compaction could stop working and say nothing
 
