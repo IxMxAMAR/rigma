@@ -133,7 +133,7 @@ def test_efforts_are_the_session_levels():
 
 def test_a_settings_step_accepts_a_named_effort_level():
     doc = ms.normalize(_doc(macros=[{"label": "X", "steps": [
-        {"kind": "settings", "set": {"effort": "high"}}]}]))
+        {"kind": "settings", "set": {"effort": "medium"}}]}]))
     assert ms.validate(doc, TOOLS) == []
 
 

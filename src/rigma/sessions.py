@@ -152,12 +152,13 @@ MCODE_TRANSPORTS = ("exec", "acp")
 # hard, workspace-scoped policy bounds recursive writes and deletes under every
 # one of these modes — see docs/mcode-permission-modes.md.
 PERMISSION_MODES = ("full", "smart", "off")
-# "" / off / auto / on are Rigma's own binary thinking switch. The four
-# named levels are Qwen3.8's published reasoning efforts, which its chat
-# template reads from `reasoning_effort` — verified against a live engine
-# 2026-08-19 (a plain turn renders 79 prompt chars, xhigh renders 316).
-# A template that has never heard of the kwarg simply ignores it.
-QWEN_EFFORTS = ("low", "medium", "high", "xhigh")
+# "" / off / auto / on are Rigma's own binary thinking switch. The named
+# levels are the ones Qwen3.8's chat template reads from `reasoning_effort` —
+# verified against a live engine 2026-08-19 (a plain turn renders 79 prompt
+# chars, xhigh renders 316). No "high": both installed Qwen3.8 templates raise
+# on it, so the engine answered 500 (2026-11-18). A template that has never
+# heard of the kwarg simply ignores it.
+QWEN_EFFORTS = ("low", "medium", "xhigh")
 EFFORT_LEVELS = ("", "off", "auto", "on") + QWEN_EFFORTS
 
 # AUDIT 01-3: the PATCH body is JSON of any shape and `update_session` copied

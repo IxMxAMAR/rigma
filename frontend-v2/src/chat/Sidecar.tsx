@@ -925,7 +925,6 @@ export function SamplingCard() {
           <option value="off">off — no thinking</option>
           <option value="low">low</option>
           <option value="medium">medium</option>
-          <option value="high">high</option>
           <option value="xhigh">xhigh — slowest, most careful</option>
         </select>
       </label>

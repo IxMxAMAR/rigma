@@ -781,11 +781,10 @@ def test_workspace_open_is_scoped_to_the_session(tmp_path, monkeypatch):
 
 def test_qwen_thinking_levels_reach_the_template(tmp_path, monkeypatch,
                                                  oai_upstream):
-    """Qwen3.8 ships four reasoning levels (low/medium/high/xhigh) and its
-    template reads `reasoning_effort` out of chat_template_kwargs — verified
-    against the owner's live engine 2026-08-19: a plain turn renders a 79-char
-    prompt, reasoning_effort=xhigh renders 316. Rigma only ever sent a binary
-    enable_thinking, so the levels were unreachable from the UI.
+    """Qwen3.8's template reads `reasoning_effort` out of chat_template_kwargs
+    — verified against the owner's live engine 2026-08-19: a plain turn renders
+    a 79-char prompt, reasoning_effort=xhigh renders 316. Rigma only ever sent a
+    binary enable_thinking, so the levels were unreachable from the UI.
 
     b9867 still has no reasoning_effort PARSER of its own; what consumes this is
     the chat template. Sending it is harmless to templates that ignore it."""
@@ -794,7 +793,7 @@ def test_qwen_thinking_levels_reach_the_template(tmp_path, monkeypatch,
     s = c.post("/api/sessions", json={}).json()
     c.post(f"/api/sessions/{s['id']}", json={"title": "levels"})
 
-    for level in ("low", "medium", "high", "xhigh"):
+    for level in ("low", "medium", "xhigh"):
         assert c.post(f"/api/sessions/{s['id']}",
                       json={"effort": level}).status_code == 200, level
         c.post(f"/api/sessions/{s['id']}/chat", json={"message": "hi"})
@@ -806,6 +805,26 @@ def test_qwen_thinking_levels_reach_the_template(tmp_path, monkeypatch,
     # nonsense is still refused
     assert c.post(f"/api/sessions/{s['id']}",
                   json={"effort": "ludicrous"}).status_code == 400
+
+
+def test_high_is_not_a_qwen_level(tmp_path, monkeypatch, oai_upstream):
+    """Both Qwen3.8 templates the owner has installed (RVN, Ternary-Bonsai)
+    raise "Unexpected reasoning effort high. Supported types are xhigh
+    (default), medium, and low." — the engine answered 500, three times in the
+    2026-11-17 log. A chat saved with "high" before this now gets the template
+    default instead of an error."""
+    monkeypatch.setenv("RIGMA_HOME", str(tmp_path))
+    c = TestClient(build_app(upstream_port=oai_upstream.port, default_prompt=""))
+    sid = c.post("/api/sessions", json={}).json()["id"]
+    c.post(f"/api/sessions/{sid}", json={"title": "high"})
+    assert c.post(f"/api/sessions/{sid}",
+                  json={"effort": "high"}).status_code == 400
+    s = sessions.load(sid)
+    s["effort"] = "high"
+    sessions.save(s)
+    c.post(f"/api/sessions/{sid}/chat", json={"message": "hi"})
+    sent = oai_upstream.last()
+    assert "reasoning_effort" not in sent.get("chat_template_kwargs", {})
 
 
 def test_off_and_on_still_send_no_reasoning_effort(tmp_path, monkeypatch,
