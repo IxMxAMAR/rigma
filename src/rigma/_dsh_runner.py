@@ -140,9 +140,9 @@ _STATE_EVENTS = (
     # than four unrelated lines.
     # DELIBERATELY ABSENT: `subagent/model-selection-policy`, and the reason is worth
     # recording because the name LOOKS like something that should be here. It is
-    # appended only by `recordSubagentModelSelection`, whose sole caller is gated on
-    # `config.modelSelectionSettings === true` — which defaults FALSE
-    # (`tool-subagent/src/index.ts:109`) and which Rigma's two `dsh-tool-subagent` rows
+    # appended only when the subagent tool's `config.modelSelection === true` —
+    # which defaults FALSE (0.2.3-alpha.4 `subagent/tool-subagent/src/index.ts:89`,
+    # read at :167; `modelSelectionSettings` before) and which Rigma's two `dsh-tool-subagent` rows
     # do not set (`data/dsh/agent-capabilities.patch.yml`; a row's `config:` REPLACES
     # the object, so there is no inherited value). So the event never fires in this
     # build: adding it here would create a branch nothing can reach, which is worse

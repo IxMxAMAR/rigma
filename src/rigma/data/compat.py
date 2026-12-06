@@ -27,7 +27,7 @@ from pathlib import Path
 # `tests/test_harness_compat.py`, which fails if the two disagree.
 _FALLBACK: dict[str, str] = {
     "rigma": "0.12.2",
-    "dsh": "0.2.0-rc.2",
+    "dsh": "0.2.3-alpha.4",
     "dsh_min": "0.1.7-alpha.1",
     "dsh_max": "",
     "mcode": "0.8.4",

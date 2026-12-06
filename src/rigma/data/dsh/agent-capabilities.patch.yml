@@ -118,17 +118,15 @@
       name: '@deepseek-ai/dsh-tool-subagent'
       config:
         # Required by the plugin's schema: it names which provider this tool
-        # delegates to. `continuable` is what makes a child resumable.
+        # delegates to.
         provider: spawn
         toolName: subagent
-        backgroundMode: continuable
 
     - id: tool-subagent-fork
       name: '@deepseek-ai/dsh-tool-subagent'
       config:
         provider: fork
         toolName: subagent_fork
-        backgroundMode: one-shot
 
     # ---- plan mode: DELIBERATELY NOT MOUNTED (R5-PLANMODE) ---------------
     # This row used to mount `@deepseek-ai/dsh-plan-mode`, copied verbatim from

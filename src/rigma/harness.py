@@ -324,12 +324,13 @@ BACKENDS: dict[str, Harness] = {
         needs="the DeepSeek Harness checkout (set RIGMA_DSH_HOME)",
         probe=_dsh_available,
         verified=_verified_of("harness_dsh"),
-        # The design note had this wrong. `sdk-minimal` already mounts
-        # llm-deepseek; what it does NOT do is set `protocol`, which defaults to
-        # `messages` (Anthropic) and would POST /v1/messages at an OpenAI
-        # server. So the wire is a one-file patch, not a custom composition.
-        wire="sdk-minimal, patched to protocol: chat-completions and to a "
-             "context window that fits this machine, pointed at <rigma>/v1",
+        # Still a one-file patch, not a custom composition. DSH's own DeepSeek
+        # adapter speaks Messages only (`protocol` is refused since
+        # 0.2.0-rc.2), so the patch disables that row and mounts a pi-ai
+        # openai-completions route instead (`harness_dsh.patch_file`).
+        wire="sdk-minimal, with its DeepSeek row swapped for a pi-ai "
+             "openai-completions route sized to this machine's context "
+             "window, pointed at <rigma>/v1",
         unsupported=_LEAVES_BEHIND + (
             "streaming: the SDK reports a turn's text when it ENDS, so the "
             "reply lands in one piece instead of token by token",
@@ -363,7 +364,7 @@ BACKENDS: dict[str, Harness] = {
             # as an oversight, and a reader comparing against DSH's docs would file it
             # as a gap.
             "letting the model choose its subagents' model: DSH gates that behind "
-            "`modelSelectionSettings`, which is off, and the choice would be between "
+            "`modelSelection`, which is off, and the choice would be between "
             "one route — Rigma points DSH at a single local model, so you pick the "
             "model in Rigma's own UI instead",
             "web search: every search provider DSH ships reads an API key "
