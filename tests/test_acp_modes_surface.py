@@ -26,7 +26,7 @@ import sys
 
 import pytest
 
-from rigma import harness_mcode_acp as acp
+from rigma import harness_mcode, harness_mcode_acp as acp
 
 FAKE = str(pathlib.Path(__file__).resolve().parent / "fake_acp_server.py")
 
@@ -38,14 +38,20 @@ def fake_acp(monkeypatch):
     The client's argv is rewritten rather than `bin_path`, because `drive_turn_acp`
     builds `[exe, "acp"]` and the fake is a script, not an executable named `acp`.
     """
-    holder = {"argv_extra": []}
+    holder = {"argv_extra": [], "env": None, "provider": []}
     real_client = acp.AcpClient
 
     class _Redirect(real_client):
         def __init__(self, argv, **kwargs):
+            holder["env"] = kwargs.get("env")
             super().__init__([sys.executable, FAKE, *holder["argv_extra"]], **kwargs)
 
     monkeypatch.setattr(acp, "AcpClient", _Redirect)
+    # `provider list/add` belong to the real CLI, which the fake does not serve.
+    monkeypatch.setattr(harness_mcode, "ensure_provider",
+                        lambda *a: holder["provider"].append(a)
+                        or ("custom_provider:rigma", ""))
+    monkeypatch.setattr(harness_mcode, "ensure_agents_md", lambda: None)
     return holder
 
 

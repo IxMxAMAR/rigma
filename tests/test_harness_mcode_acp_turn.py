@@ -22,7 +22,7 @@ import sys
 
 import pytest
 
-from rigma import harness_mcode_acp as acp
+from rigma import harness_mcode, harness_mcode_acp as acp
 
 FAKE = str(pathlib.Path(__file__).resolve().parent / "fake_acp_server.py")
 
@@ -34,14 +34,20 @@ def fake_acp(monkeypatch):
     The client's argv is rewritten rather than `bin_path`, because `drive_turn_acp`
     builds `[exe, "acp"]` and the fake is a script, not an executable named `acp`.
     """
-    holder = {"argv_extra": []}
+    holder = {"argv_extra": [], "env": None, "provider": []}
     real_client = acp.AcpClient
 
     class _Redirect(real_client):
         def __init__(self, argv, **kwargs):
+            holder["env"] = kwargs.get("env")
             super().__init__([sys.executable, FAKE, *holder["argv_extra"]], **kwargs)
 
     monkeypatch.setattr(acp, "AcpClient", _Redirect)
+    # `provider list/add` belong to the real CLI, which the fake does not serve.
+    monkeypatch.setattr(harness_mcode, "ensure_provider",
+                        lambda *a: holder["provider"].append(a)
+                        or ("custom_provider:rigma", ""))
+    monkeypatch.setattr(harness_mcode, "ensure_agents_md", lambda: None)
     return holder
 
 
@@ -492,3 +498,24 @@ def test_the_outcome_uses_the_vocabulary_the_governance_panel_reads():
                          ({"outcome": "selected"}, "reject-once")):
         assert f(outcome, opt) in ("allowed-once", "rejected", "cancelled",
                                    "unavailable")
+
+
+def test_an_acp_turn_runs_in_rigmas_profile_on_rigmas_provider(fake_acp):
+    """The ACP child used to inherit Rigma's whole environment with no provider
+    setup, so it ran on the owner's own `~/.minimax` and whichever provider was
+    active there instead of Rigma's engine."""
+    _drive("hi", base_url="http://127.0.0.1:11500/v1", model="local-test",
+           context_window=65536, max_tokens=2048)
+    assert fake_acp["env"]["MINIMAX_DATA_DIR"] == str(harness_mcode.data_home())
+    assert fake_acp["provider"] == [(sys.executable, "http://127.0.0.1:11500/v1",
+                                     "local-test", 65536, 2048)]
+
+
+def test_a_provider_that_cannot_be_set_up_stops_the_acp_turn(fake_acp,
+                                                            monkeypatch):
+    monkeypatch.setattr(harness_mcode, "ensure_provider",
+                        lambda *a: ("", "mcode would not add the provider"))
+    events = _drive("hi")
+    assert [(e.kind, e.text) for e in events] == [
+        ("error", "mcode would not add the provider")]
+    assert fake_acp["env"] is None, "no ACP child may start on another profile"

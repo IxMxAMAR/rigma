@@ -1516,7 +1516,10 @@ def drive_control(op: str, params: dict | None = None, *,
     # routes that use it too. A third each, with a floor so a small budget cannot produce
     # an instant timeout on work that would have succeeded.
     each = max(5.0, float(timeout) / 3.0)
-    client = AcpClient(_control_argv(exe), cwd=cwd or None, default_timeout=each)
+    from .harness_mcode import _env
+    # Rigma's data dir: the session lives where the turn that made it ran.
+    client = AcpClient(_control_argv(exe), cwd=cwd or None, env=_env(),
+                       default_timeout=each)
     try:
         client.start()
         # `declare_extensions` matters even here: without it the server still ANSWERS
@@ -1603,6 +1606,18 @@ def drive_turn_acp(prompt: str, *, exe: str = "", base_url: str = "",
     if not exe:
         yield TurnEvent("error", "mcode is not on PATH")
         return
+    # THE SAME PROFILE `exec` RUNS IN. This path used to start `mcode acp` with
+    # Rigma's whole environment and no provider setup, so it ran on the owner's
+    # own `~/.minimax` profile and whichever provider was active there, not on
+    # Rigma's engine. With Rigma's data dir and its provider made active, a new
+    # session starts on `<provider>/<model>` (measured on 0.8.4).
+    from . import harness_mcode as _mc
+    _pid, why = _mc.ensure_provider(exe, base_url, model, context_window,
+                                    max_tokens)
+    if why:
+        yield TurnEvent("error", why)
+        return
+    _mc.ensure_agents_md()
 
     events: "_queue.Queue" = _queue.Queue()
     stopped = _threading.Event()
@@ -1711,8 +1726,9 @@ def drive_turn_acp(prompt: str, *, exe: str = "", base_url: str = "",
         # "declined", rather than leaving it unanswered.
         return None
 
-    client = AcpClient([exe, "acp"], cwd=cwd or "", on_event=_on_event,
-                       on_request=_on_request, default_timeout=timeout)
+    client = AcpClient([exe, "acp"], cwd=cwd or "", env=_mc._env(),
+                       on_event=_on_event, on_request=_on_request,
+                       default_timeout=timeout)
 
     def _run() -> None:
         try:
