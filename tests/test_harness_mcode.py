@@ -483,11 +483,12 @@ if cmd == "provider":
         print("Provider added and selected: " + name)
         sys.exit(0)
     sys.exit(0)
-if cmd == "help":
-    # 0.8.4 prints the help and exits 1; a build without PTC has no flag.
+if cmd == "exec" and "--help" in argv:
+    # 0.8.4 prints this on stdout and exits 0; a build without PTC has no flag.
+    print("Usage: mcode exec [options] [prompt]")
     if os.environ.get("FAKE_MCODE_PTC"):
         print("  --no-ptc                            call tools directly")
-    sys.exit(1)
+    sys.exit(0)
 if cmd == "exec":
     if "--input" in argv and os.environ.get("FAKE_MCODE_INPUT_LOG"):
         with open(os.environ["FAKE_MCODE_INPUT_LOG"], "wb") as f:
@@ -642,7 +643,7 @@ def test_a_turn_is_driven_through_the_cli(fake_cli):
     assert "".join(e.text for e in got if e.kind == "text") == "hello from dsh"
     assert not [e for e in got if e.kind == "error"], got
 
-    execs = [a for a in logged(fake_cli) if a and a[0] == "exec"]
+    execs = [a for a in logged(fake_cli) if a and a[0] == "exec" and "--help" not in a]
     assert len(execs) == 1
     argv = execs[0]
     assert "--output-format" in argv and "stream-json" in argv
@@ -665,7 +666,7 @@ def test_the_prompt_reaches_mcode_on_stdin_byte_exact(fake_cli, tmp_path, monkey
         base_url="http://127.0.0.1:11500/v1", model="local-test", prompt=prompt))
     assert not [e for e in got if e.kind == "error"], got
     assert got_file.read_bytes().decode("utf-8") == prompt
-    argv = [a for a in logged(fake_cli) if a and a[0] == "exec"][0]
+    argv = [a for a in logged(fake_cli) if a and a[0] == "exec" and "--help" not in a][0]
     assert not [a for a in argv if "line one" in a or "%PATH%" in a]
 
 
@@ -711,7 +712,7 @@ def test_the_remove_says_yes_or_it_does_nothing(fake_cli, tmp_path):
     assert all("--yes" in a for a in removes), removes
     # and the proof it WORKED: with the old entry gone the name is free again,
     # so the turn names `rigma` and not `rigma-2`
-    exe = [a for a in logged(fake_cli) if a and a[0] == "exec"][0]
+    exe = [a for a in logged(fake_cli) if a and a[0] == "exec" and "--help" not in a][0]
     assert model_arg(exe) == "custom_provider:rigma/local-test"
 
 
@@ -730,7 +731,7 @@ def test_the_provider_id_is_read_back_rather_than_assumed(fake_cli, tmp_path):
     _one_turn()
     assert provider_calls(fake_cli) == []      # nothing to configure
     assert remove_calls(fake_cli) == []        # and nothing to clean up
-    exe = [a for a in logged(fake_cli) if a and a[0] == "exec"][0]
+    exe = [a for a in logged(fake_cli) if a and a[0] == "exec" and "--help" not in a][0]
     assert model_arg(exe) == "custom_provider:rigma-2/local-test"
 
 
@@ -744,7 +745,7 @@ def test_a_changed_model_replaces_the_cached_provider(fake_cli):
     assert ["provider", "remove"] in verbs, verbs
     # the turn must name the provider that actually HOLDS the new model, and
     # the replace has to happen between the two turns rather than after both
-    execs = [a for a in logged(fake_cli) if a and a[0] == "exec"]
+    execs = [a for a in logged(fake_cli) if a and a[0] == "exec" and "--help" not in a]
     assert model_arg(execs[0]) == "custom_provider:rigma/first"
     assert model_arg(execs[-1]) == "custom_provider:rigma/second"
 
@@ -767,7 +768,7 @@ def test_the_permission_mode_comes_from_the_chat(fake_cli):
     for mode in ("full", "smart", "off"):
         list(harness_mcode.drive_turn(
             base_url=BASE, model="local-test", prompt="hi", permission=mode))
-    execs = [a for a in logged(fake_cli) if a and a[0] == "exec"]
+    execs = [a for a in logged(fake_cli) if a and a[0] == "exec" and "--help" not in a]
     assert [a[a.index("--permission") + 1] for a in execs] == \
         ["full", "smart", "off"]
 
@@ -777,7 +778,7 @@ def test_the_default_is_the_mode_that_does_not_ask(fake_cli):
     The default has to be the one that works; the trade belongs in the UI, not
     in a turn that dies."""
     _one_turn()
-    exe = [a for a in logged(fake_cli) if a and a[0] == "exec"][0]
+    exe = [a for a in logged(fake_cli) if a and a[0] == "exec" and "--help" not in a][0]
     assert exe[exe.index("--permission") + 1] == "full"
 
 
@@ -1095,7 +1096,7 @@ def test_mcode_is_selectable_and_driven_by_its_adapter(monkeypatch, tmp_path):
 def test_a_fresh_chat_passes_no_session(fake_cli):
     list(harness_mcode.drive_turn(
         base_url="http://127.0.0.1:11500/v1", model="m", prompt="hi"))
-    argv = [a for a in logged(fake_cli) if a and a[0] == "exec"][0]
+    argv = [a for a in logged(fake_cli) if a and a[0] == "exec" and "--help" not in a][0]
     assert "--session" not in argv
 
 
@@ -1106,7 +1107,7 @@ def test_a_remembered_session_is_handed_back_to_continue(fake_cli):
     list(harness_mcode.drive_turn(
         base_url="http://127.0.0.1:11500/v1", model="m", prompt="hi",
         state=state))
-    argv = [a for a in logged(fake_cli) if a and a[0] == "exec"][0]
+    argv = [a for a in logged(fake_cli) if a and a[0] == "exec" and "--help" not in a][0]
     assert argv[argv.index("--session") + 1] == \
         "mvs_2f1e8eb0d851476cb2f9aef5eba79de5"
 
@@ -1174,7 +1175,7 @@ def test_continuity_survives_a_real_second_call(fake_cli, monkeypatch):
     list(harness_mcode.drive_turn(
         base_url="http://127.0.0.1:11500/v1", model="m", prompt="two",
         state=state))
-    execs = [a for a in logged(fake_cli) if a and a[0] == "exec"]
+    execs = [a for a in logged(fake_cli) if a and a[0] == "exec" and "--help" not in a]
     assert "--session" not in execs[0]
     assert execs[1][execs[1].index("--session") + 1] == "mvs_probe"
 
@@ -2162,16 +2163,16 @@ def test_a_build_with_programmatic_tool_calling_is_asked_for_direct_calls(
         fake_cli, monkeypatch):
     """0.8.1 made `run_code` the default for `exec`; the chips and background
     mapping were measured on direct calls. The flag goes only to a build whose
-    help lists it, because an older one exits 2 on it."""
+    `exec --help` lists it, because an older one exits 2 on it."""
     monkeypatch.setenv("FAKE_MCODE_PTC", "1")
     list(harness_mcode.drive_turn(base_url=BASE, model="m", prompt="hi"))
-    argv = [a for a in logged(fake_cli) if a and a[0] == "exec"][0]
+    argv = [a for a in logged(fake_cli) if a and a[0] == "exec" and "--help" not in a][0]
     assert "--no-ptc" in argv, argv
 
 
 def test_a_build_without_the_flag_is_not_sent_it(fake_cli):
     list(harness_mcode.drive_turn(base_url=BASE, model="m", prompt="hi"))
-    argv = [a for a in logged(fake_cli) if a and a[0] == "exec"][0]
+    argv = [a for a in logged(fake_cli) if a and a[0] == "exec" and "--help" not in a][0]
     assert "--no-ptc" not in argv, argv
 
 

@@ -39,7 +39,7 @@ event stream and provider mechanics hold. What changed:
   * `provider list --json` prints a log line AFTER the JSON on stdout, so
     `_providers` decodes the first JSON value and ignores the rest.
   * `exec` uses programmatic tool calling (`run_code`) by default from 0.8.1;
-    a turn passes `--no-ptc` when `help exec` lists it (`_takes_no_ptc`).
+    a turn passes `--no-ptc` when `exec --help` lists it (`_takes_no_ptc`).
   * `model.replaced` reports a turn served by another model than `--model`
     named, and `turn.completed` gains `usageTotalIncludesCacheRead`.
   * session-evaluation data is contributed unless the profile's config.yaml
@@ -594,14 +594,14 @@ def _run_out(argv: list[str], timeout: float) -> tuple[int, str]:
 # read/grep/bash as child calls; `exec` uses it by default from 0.8.1. Rigma's
 # tool chips and background-task mapping were measured on direct calls, so a
 # turn asks for those. Builds before the flag exit 2 on it, so it is sent only
-# to a build whose `help exec` lists it (that command exits 1 even when it
-# prints the help, so the exit code says nothing). Asked once per executable.
+# to a build whose `exec --help` lists it (on stdout; `help exec` prints the
+# same text to stderr). Asked once per executable.
 _NO_PTC: dict[str, bool] = {}
 
 
 def _takes_no_ptc(exe: str) -> bool:
     if exe not in _NO_PTC:
-        _NO_PTC[exe] = "--no-ptc" in _run_out([exe, "help", "exec"],
+        _NO_PTC[exe] = "--no-ptc" in _run_out([exe, "exec", "--help"],
                                               _VERSION_TIMEOUT)[1]
     return _NO_PTC[exe]
 
