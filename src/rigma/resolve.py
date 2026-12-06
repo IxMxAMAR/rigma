@@ -793,7 +793,7 @@ def _fit_with_cache(spec: ModelSpec, gguf: GgufFile, profile: HardwareProfile,
                     ctx: int, k: str, v: str, usable_vram: float,
                     usable_ram: float, explain: list[str],
                     strict: bool = False) -> ComboFlags | None:
-    file_mb = gguf.bytes / 2**20
+    file_mb = (gguf.bytes - gguf.lazy_bytes) / 2**20   # lazily read tables hold no VRAM or RAM
     # vision projector loads alongside the weights and can't be offloaded;
     # it counts against VRAM but not the MoE expert math below
     mm_mb = spec.mmproj.bytes / 2**20 if spec.mmproj else 0.0
@@ -1352,7 +1352,7 @@ def _budget_rows(spec: ModelSpec, gguf: GgufFile, mm_mb: float, ctx: int,
     v = v or spec.cache_type_policy.v
     kv_mb = (ctx * kv_bytes_per_token(spec, k, v)
              + swa_kv_bytes(spec, k, v, ctx)) / 2**20
-    file_mb = gguf.bytes / 2**20
+    file_mb = (gguf.bytes - gguf.lazy_bytes) / 2**20   # lazily read tables hold no VRAM or RAM
     rs_mb = recurrent_state_mb(spec) * LAUNCH_PARALLEL
     return {"file_mb": round(file_mb), "mmproj_mb": round(mm_mb),
             "kv_mb": round(kv_mb), "kv_unknown": kv_geometry_unknown(spec),
@@ -1560,7 +1560,7 @@ def _tier_plan(spec: ModelSpec, gguf: GgufFile, profile: HardwareProfile,
     total_vram = sum(g.vram_mb for g in (profile.gpus or []))
     reserved_mb = max(total_vram - usable_vram, 0.0)
     return placement.from_offload(
-        flags.n_cpu_moe, expert_mb, gguf.bytes / 2**20, kv_mb, mm_mb,
+        flags.n_cpu_moe, expert_mb, (gguf.bytes - gguf.lazy_bytes) / 2**20, kv_mb, mm_mb,
         usable_vram, usable_ram, spec.n_layers, exact, note, reserved_mb,
         n_gpu_layers=flags.ngl, block_mb=block_mb)
 

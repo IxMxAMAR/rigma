@@ -307,7 +307,7 @@ def expert_slab_mb(spec, gguf) -> tuple[float, bool, str]:
     still downloading, or served from a ranged HTTP read, has no local table to
     walk, and refusing to plan it would be worse than planning it approximately.
     """
-    file_mb = gguf.bytes / 2**20
+    file_mb = (gguf.bytes - gguf.lazy_bytes) / 2**20   # the expert fraction is over the resident weights
     if spec.moe is None:
         return 0.0, False, "not a MoE"
     ratio_mb = file_mb * spec.moe.expert_weight_fraction

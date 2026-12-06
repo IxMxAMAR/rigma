@@ -230,6 +230,12 @@ class GgufFile(BaseModel):
     # `--spec draft-dflash2` on a plain DFlash sidecar instead of loading it and
     # finding out (or resetting the Vulkan driver).
     draft_head: str | None = None
+    # Bytes of this file the engine reads lazily from disk instead of loading:
+    # Qwen4's `per_layer_token_embd.weight` n-gram table when it is over
+    # llama.cpp's 4 GiB lazy threshold (see `gguf_meta._LAZY_TENSOR`). Neither
+    # VRAM nor resident RAM, so the fit charges `bytes - lazy_bytes`. 0 = none
+    # or not measured (a remote probe), which charges the whole file as before.
+    lazy_bytes: int = 0
 
     # AUDIT F57: docs/audit-2026-09-04-full.md
     #

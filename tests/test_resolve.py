@@ -425,3 +425,43 @@ def test_a_combo_whose_placement_no_longer_exists_falls_through():
     assert plan.origin == "calculator", plan.explain
     assert any("can no longer be placed" in line for line in plan.explain), \
         plan.explain
+
+
+def _lazy_table_spec(lazy_bytes):
+    """A dense spec whose file leaves ~200MB of headroom once a 12 GiB lazily
+    read table (Qwen4's per_layer_token_embd) is taken out of the charge."""
+    from rigma.models import CachePolicy, GgufFile, ModelSpec
+    from rigma.resolve import _budgets, kv_bytes_per_token
+    usable_vram, _ = _budgets(_profile())
+    table = 12 * 2**30
+    s = ModelSpec(
+        slug="q4", family="f", kind="dense", n_layers=8, full_attn_layers=8,
+        kv_heads=2, head_dim=64, native_ctx=32768,
+        ggufs=[GgufFile(repo="r", file="q4.gguf", bytes=0, quant="Q4")],
+        use_cases=["general"], cache_type_policy=CachePolicy())
+    kv_mb = 4096 * kv_bytes_per_token(s, "f16", "f16") / 2**20
+    resident = int((usable_vram - kv_mb - 200) * 2**20)
+    g = GgufFile(repo="r", file="q4.gguf", bytes=resident + table, quant="Q4",
+                 lazy_bytes=lazy_bytes(table))
+    return s.model_copy(update={"ggufs": [g]}), g, resident
+
+
+def test_a_lazily_read_table_is_not_charged_to_the_fit():
+    """llama.cpp b13037 reads a tensor over 4 GiB lazily from disk under mmap,
+    so Qwen4's 10.9-14 GB n-gram table holds neither VRAM nor RAM. The file is
+    12 GiB bigger than what the card must hold and still fits whole."""
+    from rigma.resolve import _budget_rows, _budgets, fit_gguf
+    spec, g, resident = _lazy_table_spec(lambda table: table)
+    fit = fit_gguf(spec, g, _profile(), 4096, [])
+    assert fit is not None and fit.ngl == 99
+    row = _budget_rows(spec, g, 0.0, 4096, _budgets(_profile())[0])
+    assert row["file_mb"] == round(resident / 2**20)
+
+
+def test_a_table_that_is_resident_is_still_charged():
+    """Under the 4 GiB threshold the engine loads the table like any tensor, so
+    gguf_meta reports lazy_bytes 0 and the whole file is charged."""
+    from rigma.resolve import fit_gguf
+    spec, g, _ = _lazy_table_spec(lambda table: 0)
+    fit = fit_gguf(spec, g, _profile(), 4096, [])
+    assert fit is None or fit.ngl < 8

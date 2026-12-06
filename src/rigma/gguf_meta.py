@@ -143,7 +143,20 @@ _EXPERT_TENSOR = "_exps."
 # Byte-accounting buckets for `_account_bytes`. MTP wins over expert, matching
 # the precedence the parameter counters above already use — a tensor that is
 # both (a fork's expert-shaped draft head) must not be counted twice.
-_CAT_OTHER, _CAT_MTP, _CAT_EXPERT = 0, 1, 2
+_CAT_OTHER, _CAT_MTP, _CAT_EXPERT, _CAT_LAZY = 0, 1, 2, 3
+
+# Qwen4's n-gram table, `per_layer_token_embd.weight` (no `blk.` prefix, no
+# `_exps.`): shape (128, 160003584) and 10.9-14 GB in real files (bartowski
+# Q4_K_M: type 6 = Q5_0; unsloth UD-Q4_K_XL: 10,987 MiB). llama.cpp b13037
+# reads any tensor over 4 GiB lazily from disk under mmap (default
+# `--lazy-mode auto`; common/arg.cpp, src/models/qwen4exp.cpp), so it holds
+# neither VRAM nor resident RAM. Rigma never passes --no-mmap. Charging it made a
+# Qwen4-35B-A3B quant that fits a 16 GB card with expert offload "not fit", and
+# counting its params made that model read as 56B total / 24B active instead of
+# ~36B / ~3B. Only a table over the engine's threshold is lazy; a smaller one is
+# read into memory like any other tensor.
+_LAZY_TENSOR = "per_layer_token_embd"
+_LAZY_MIN_BYTES = 2**32
 
 # --- speculative draft heads, read from the file's own tensor table ----------
 #
@@ -218,6 +231,15 @@ class TensorIndex:
     expert_params: int = 0
     mtp_params: int = 0
     mtp_blocks: int = 0
+    # The lazily read n-gram table (see `_LAZY_TENSOR`): params stay inside
+    # `params`, so other callers see the same count as before, and
+    # `moe_from_probe` subtracts them. Both are 0 unless the table is over the
+    # engine's lazy threshold, and `lazy_bytes` is 0 whenever the byte buckets
+    # are empty (a ranged read has no file length, and no per-type block-size
+    # table exists here to size it from the dims — the fit then charges the file
+    # whole, as before).
+    lazy_params: int = 0
+    lazy_bytes: int = 0
     # Draft-head family -> how many tensors of it the file carries. The family
     # table is `_DRAFT_HEAD_TENSORS` above; MTP is tracked separately because it
     # predates this and its params are charged in the fit.
@@ -315,10 +337,10 @@ class TensorIndex:
         return None
 
 
-def _account_bytes(idx: TensorIndex, spans: list[tuple[int, int, int]], file_size: int) -> None:
+def _account_bytes(idx: TensorIndex, spans: list[tuple[int, int, int, int]], file_size: int) -> None:
     """Turn the tensor table's byte offsets into per-category BYTE totals.
 
-    `spans` is `(offset, category, block)` in table order (block -1 when the
+    `spans` is `(offset, category, block, params)` in table order (block -1 when the
     tensor is not under `blk.N.`); offsets are relative to the
     data section, so sorting them makes each tensor's size the distance to the
     next one. That is exact for every tensor but the last, and the last is
@@ -331,9 +353,9 @@ def _account_bytes(idx: TensorIndex, spans: list[tuple[int, int, int]], file_siz
     if idx.truncated or not spans or file_size <= 0:
         return
     spans.sort()
-    expert = mtp = other = 0
+    expert = mtp = other = lazy = lazy_params = 0
     by_block: dict[int, int] = {}
-    for i, (off, cat, block) in enumerate(spans):
+    for i, (off, cat, block, n) in enumerate(spans):
         if i + 1 < len(spans):
             size = spans[i + 1][0] - off
             if size < 0:              # corrupt: offsets must ascend
@@ -348,8 +370,13 @@ def _account_bytes(idx: TensorIndex, spans: list[tuple[int, int, int]], file_siz
                 by_block[block] = by_block.get(block, 0) + size
         elif cat == _CAT_MTP:
             mtp += size
+        elif cat == _CAT_LAZY and size > _LAZY_MIN_BYTES:
+            lazy += size
+            lazy_params += n
         else:
             other += size
+    idx.lazy_bytes = lazy
+    idx.lazy_params = lazy_params
     idx.expert_bytes = expert
     idx.mtp_bytes = mtp
     idx.other_bytes = other
@@ -366,7 +393,7 @@ def _read_tensors(f, n_tensors: int, file_size: int | None = None) -> TensorInde
     idx = TensorIndex(n_tensors=n_tensors)
     if n_tensors > 1_000_000:
         raise GgufParseError("implausible tensor count")
-    spans: list[tuple[int, int, int]] = []   # (offset, category, block) — see _account_bytes
+    spans: list[tuple[int, int, int, int]] = []   # (offset, category, block, params) — see _account_bytes
     for _ in range(n_tensors):
         try:
             name = _read_str(f)
@@ -405,12 +432,14 @@ def _read_tensors(f, n_tensors: int, file_size: int | None = None) -> TensorInde
         if any(m in name for m in _MTP_TENSOR):
             idx.mtp_params += n
             idx.mtp_blocks += 1
-            spans.append((offset, _CAT_MTP, block))
+            spans.append((offset, _CAT_MTP, block, n))
         elif _EXPERT_TENSOR in name:
             idx.expert_params += n
-            spans.append((offset, _CAT_EXPERT, block))
+            spans.append((offset, _CAT_EXPERT, block, n))
+        elif _LAZY_TENSOR in name:
+            spans.append((offset, _CAT_LAZY, block, n))
         else:
-            spans.append((offset, _CAT_OTHER, block))
+            spans.append((offset, _CAT_OTHER, block, n))
         family = _draft_head_family(name)
         if family is not None:
             idx.draft_head_tensors[family] = (
@@ -454,18 +483,20 @@ class GgufInfo:
 def inspect_gguf(src, fallback_name: str = "") -> GgufInfo:
     if hasattr(src, "read"):
         return _inspect(src, fallback_name or "model")
+    # the length is what lets `_account_bytes` size the lazy n-gram table
     with open(src, "rb") as f:
-        return _inspect(f, fallback_name or Path(src).stem)
+        return _inspect(f, fallback_name or Path(src).stem,
+                        Path(src).stat().st_size)
 
 
-def _inspect(f, fallback: str) -> GgufInfo:
+def _inspect(f, fallback: str, file_size: int | None = None) -> GgufInfo:
     meta, n_tensors = _read_meta(f)
     arch = str(meta.get("general.architecture", ""))
     name = str(meta.get("general.name", "") or fallback)
     if arch == "clip" or any(k.startswith("clip.") for k in meta):
         return GgufInfo(name=name, arch=arch or "clip", is_mmproj=True)
     # continues from where the KV block ended — same handle, no second read
-    tx = _read_tensors(f, n_tensors)
+    tx = _read_tensors(f, n_tensors, file_size)
 
     def g(key, default=None):
         return meta.get(f"{arch}.{key}", default)
@@ -695,6 +726,8 @@ def _inspect(f, fallback: str) -> GgufInfo:
                                               and not tx.truncated) else None)),
               "params": tx.params,
               "expert_params": tx.expert_params,
+              "lazy_params": tx.lazy_params,
+              "lazy_bytes": tx.lazy_bytes,
               "expert_used": _as_int(g("expert_used_count", 0) or 0,
                                      f"{arch}.expert_used_count"),
               "experts": experts,

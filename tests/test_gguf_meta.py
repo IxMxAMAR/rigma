@@ -639,3 +639,48 @@ def test_a_recurrent_array_that_disagrees_stays_unknown(tmp_path):
     f = inspect_gguf(_write(tmp_path, _qwen4_like(other))).spec_fields
     assert f["rs_geometry_unknown"] is True
     assert f["kv_geometry_unknown"] is True
+
+
+# --- Qwen4's lazily read n-gram table is not weights the fit must hold --------
+
+def _tensor_at(name: bytes, dims: list[int], ttype: int, offset: int) -> bytes:
+    return (_s(name) + struct.pack("<I", len(dims))
+            + b"".join(struct.pack("<Q", d) for d in dims)
+            + struct.pack("<I", ttype) + struct.pack("<Q", offset))
+
+
+def _lazy_file(tmp_path):
+    """per_layer_token_embd 0..4000, an expert stack 4000..6000, attn 6000..7000.
+    The table's size is made to clear the lazy threshold by the caller."""
+    tensors = [
+        _tensor_at(b"per_layer_token_embd.weight", [10, 100], 6, 0),
+        _tensor_at(b"blk.0.ffn_down_exps.weight", [10, 10, 4], 0, 4000),
+        _tensor_at(b"blk.0.attn_q.weight", [10, 10], 0, 6000),
+    ]
+    p = tmp_path / "lazy.gguf"
+    blob = _gguf(_MTP_KVS, tensors)
+    p.write_bytes(blob + b"\0" * 7000)
+    return p
+
+
+def test_a_table_over_the_lazy_threshold_is_reported_and_leaves_moe_totals(
+        tmp_path, monkeypatch):
+    """The table is 10.9-14 GB of a real Qwen4 file and holds no VRAM or RAM;
+    counting its params made a 35.9B/~3B-active model read 56.4B/~24B."""
+    from rigma import gguf_meta
+    from rigma.hangar import moe_from_probe
+    monkeypatch.setattr(gguf_meta, "_LAZY_MIN_BYTES", 1000)
+    f = inspect_gguf(_lazy_file(tmp_path)).spec_fields
+    assert f["lazy_params"] == 1000
+    assert f["lazy_bytes"] == 4000
+    assert f["params"] == 1000 + 400 + 100      # params keeps meaning "all of them"
+    f = dict(f, kind="moe", expert_used=1, experts=4)
+    moe = moe_from_probe(f, 0)
+    assert moe.total_b == round(500 / 1e9, 2)
+    assert moe.expert_weight_fraction == round(400 / 500, 3)
+
+
+def test_a_table_under_the_lazy_threshold_is_still_resident(tmp_path):
+    """llama.cpp only reads a tensor lazily over 4 GiB; a smaller one loads."""
+    f = inspect_gguf(_lazy_file(tmp_path)).spec_fields
+    assert f["lazy_params"] == 0 and f["lazy_bytes"] == 0

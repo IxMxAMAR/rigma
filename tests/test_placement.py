@@ -96,7 +96,7 @@ def _spec(fraction=0.5):
 
 
 def _gguf_file(name, size):
-    return SimpleNamespace(file=name, bytes=size)
+    return SimpleNamespace(file=name, bytes=size, lazy_bytes=0)
 
 
 def test_slab_comes_from_the_table_when_the_file_is_present(tmp_path, monkeypatch):
@@ -560,3 +560,16 @@ def test_split_counts_only_the_experts_the_first_blocks_hold():
     assert plan.fits
     assert placement.split(**{**args, "claimable_mb": 1000},
                            block_mb=blocks) is None
+
+
+def test_expert_slab_ratio_ignores_a_lazily_read_table():
+    """The ratio fallback multiplies the file by an expert fraction that
+    moe_from_probe now computes without the lazy table, so the file it is
+    applied to must not hold the table either."""
+    moe = SimpleNamespace(expert_weight_fraction=0.9)
+    spec = SimpleNamespace(moe=moe)
+    gguf = SimpleNamespace(bytes=30 * 2**30, lazy_bytes=10 * 2**30,
+                           file="no-such-file.gguf")
+    mb, measured, _ = placement.expert_slab_mb(spec, gguf)
+    assert not measured
+    assert mb == 20 * 1024 * 0.9

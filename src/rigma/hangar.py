@@ -353,7 +353,10 @@ def moe_from_probe(f: dict, biggest_bytes: int) -> MoESpec | None:
     """
     if f.get("kind") != "moe":
         return None
-    params = int(f.get("params", 0) or 0)
+    # Qwen4's lazily read n-gram table is 10.9-14 GB of the file but neither
+    # experts nor active weights; left in, bartowski's Q4_K_M reads 56.38B total
+    # / ~24B active / 0.586 expert fraction instead of ~35.9B / ~3B.
+    params = (int(f.get("params", 0) or 0) - int(f.get("lazy_params", 0) or 0))
     experts = int(f.get("expert_params", 0) or 0)
     used, total = int(f.get("expert_used", 0) or 0), int(f.get("experts", 0) or 0)
     if params > 0 and experts > 0 and total > 0:
@@ -579,7 +582,8 @@ def heal_spec(spec: ModelSpec) -> ModelSpec:
     else:
         healed = spec.model_copy(update={"ggufs": [   # just the per-file answer
             g.model_copy(update={"mtp": fields[g.file].get("mtp"),
-                                 "draft_head": fields[g.file].get("draft_head")})
+                                 "draft_head": fields[g.file].get("draft_head"),
+                                 "lazy_bytes": fields[g.file].get("lazy_bytes", 0)})
             if g.file in fields else g for g in spec.ggufs]})
     if healed == spec:
         return spec
@@ -735,7 +739,8 @@ def _with_probe(spec: ModelSpec, info, probed: dict) -> ModelSpec:
     update["capabilities"] = sorted(caps)
     update["ggufs"] = [g.model_copy(update={
         "mtp": probed[g.file].get("mtp"),
-        "draft_head": probed[g.file].get("draft_head")})
+        "draft_head": probed[g.file].get("draft_head"),
+        "lazy_bytes": probed[g.file].get("lazy_bytes", 0)})
         if g.file in probed else g for g in spec.ggufs]
     if spec.kind == "moe":
         moe = moe_from_probe(f, max((g.bytes for g in spec.ggufs), default=0))
@@ -979,7 +984,8 @@ def install_model(path: str | Path, attach_to: str | None = None) -> ModelSpec:
         slug=slug, family=info.arch or "custom", kind=f["kind"],
         ggufs=[GgufFile(repo="local", file=dest.name, bytes=size,
                         quant=_quant_from_name(dest.name), mtp=f.get("mtp"),
-                        draft_head=f.get("draft_head"))],
+                        draft_head=f.get("draft_head"),
+                        lazy_bytes=f.get("lazy_bytes", 0))],
         moe=moe, license="custom import", use_cases=["general"],
         capabilities=sorted(info.capabilities), custom=True,
         **spec_fields_from_probe(f))
