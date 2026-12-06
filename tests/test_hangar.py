@@ -689,6 +689,32 @@ def test_a_model_that_already_has_defaults_is_left_alone():
     assert hangar.inherit_family_defaults(spec).default_params == mine
 
 
+def test_qwen4_does_not_inherit_qwen36_sampling_through_shared_geometry():
+    """Qwen4-35B-A3B has Qwen3.6-35B-A3B's exact layer geometry and a 4x
+    window. It must get its own declared sampling, not 3.6's non-thinking
+    preset (0.7 / 0.8 / 20)."""
+    from rigma.models import GgufFile, ModelSpec
+    spec = ModelSpec(slug="qwen4-35b-a3b", family="qwen4exp", kind="moe",
+                     n_layers=40, full_attn_layers=10, kv_heads=2, head_dim=256,
+                     native_ctx=1048576, custom=True,
+                     ggufs=[GgufFile(repo="r", file="q4.gguf", bytes=1,
+                                     quant="Q4_K_M")])
+    probe = {"sampling": {"temperature": 1.0, "top_p": 0.95, "top_k": 20}}
+    out = hangar.inherit_family_defaults(spec, probe).default_params
+    assert out.get("temperature") == 1.0 and out.get("top_p") == 0.95, out
+
+
+def test_a_qwen36_fine_tune_still_inherits_its_card():
+    from rigma.models import GgufFile, ModelSpec
+    spec = ModelSpec(slug="q36-ft", family="qwen35moe", kind="moe", n_layers=40,
+                     full_attn_layers=10, kv_heads=2, head_dim=256,
+                     native_ctx=262144, custom=True,
+                     ggufs=[GgufFile(repo="r", file="f.gguf", bytes=1,
+                                     quant="Q4_K_M")])
+    assert hangar.inherit_family_defaults(spec).default_params.get(
+        "temperature") == 0.7
+
+
 def test_healing_repairs_a_stored_spec_that_has_no_defaults(home):
     """The two models already in the owner's library were added before this
     and carry {}. The repair must not need the multi-GB gguf on disk — one of

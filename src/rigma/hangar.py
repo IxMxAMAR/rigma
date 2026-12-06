@@ -500,6 +500,12 @@ def inherit_family_defaults(spec: ModelSpec,
                                     spec.full_attn_layers, spec.kv_heads,
                                     spec.head_dim):
                 continue
+            # Geometry alone collides across generations: Qwen4-35B-A3B is
+            # (moe, 40, 10, 2, 256) exactly like Qwen3.6-35B-A3B, and took its
+            # non-thinking sampling. The native window tells them apart
+            # (1,048,576 vs 262,144); an unknown one does not decide.
+            if spec.native_ctx and m.native_ctx and                     m.native_ctx != spec.native_ctx:
+                continue
             if not spec.default_params and m.default_params:
                 update["default_params"] = dict(m.default_params)
             if spec.cache_type_policy == blank and \
