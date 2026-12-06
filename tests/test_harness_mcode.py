@@ -447,7 +447,10 @@ if cmd == "provider":
                 "active": True, "enabled": True,
                 "baseUrl": os.environ.get(
                     "FAKE_MCODE_BASEURL", "http://127.0.0.1:11500/v1")}])
-        sys.stdout.write(json.dumps({"providers": provs}))
+        sys.stdout.write(json.dumps({"providers": provs}, indent=2))
+        # 0.8.4 logs to STDOUT after the JSON, measured 2026-12-07
+        sys.stdout.write("\\n[04:29:23.318] INFO: [] Subagent model rules "
+                         "reloaded {\\"event\\":\\"subagent_model_rules_refreshed\\"}\\n")
         sys.exit(0)
     if action == "remove":
         pid = argv[2] if len(argv) > 2 else ""
@@ -1340,6 +1343,35 @@ def test_the_note_is_refreshed_while_rigma_still_owns_it(fake_cli, tmp_path):
                     "stale\n", encoding="utf-8")
     harness_mcode.ensure_agents_md()
     assert "stale" not in note.read_text(encoding="utf-8")
+
+
+def test_a_turn_opts_rigmas_profile_out_of_data_contribution(fake_cli, tmp_path):
+    """mcode contributes session evaluation data unless config.yaml says not
+    to, BYOK included. The opt-out is on disk before mcode first starts."""
+    list(harness_mcode.drive_turn(base_url=BASE, model="local-test", prompt="hi"))
+    cfg = tmp_path / "home" / "mcode" / "config.yaml"
+    assert cfg.read_text(encoding="utf-8") == ("dataContribution:\n"
+                                               "  enabled: false\n")
+
+
+def test_the_opt_out_keeps_mcodes_settings_and_an_existing_choice(fake_cli,
+                                                                  tmp_path):
+    cfg = tmp_path / "home" / "mcode" / "config.yaml"
+    cfg.parent.mkdir(parents=True, exist_ok=True)
+    cfg.write_text("permissionMode: full", encoding="utf-8")
+    harness_mcode.ensure_config()
+    assert cfg.read_text(encoding="utf-8") == (
+        "permissionMode: full\ndataContribution:\n  enabled: false\n")
+    cfg.write_text("dataContribution:\n  enabled: true\n", encoding="utf-8")
+    harness_mcode.ensure_config()
+    assert cfg.read_text(encoding="utf-8") == "dataContribution:\n  enabled: true\n"
+
+
+def test_a_provider_list_followed_by_a_log_line_is_still_read(fake_cli):
+    """0.8.4 writes `INFO: ... Subagent model rules reloaded` to stdout after
+    the JSON; reading to the end of stdout failed every turn."""
+    provs = harness_mcode._providers(harness_mcode.bin_path())
+    assert provs == [], provs
 
 
 def test_a_failure_reports_what_the_exit_code_means(fake_cli, monkeypatch):

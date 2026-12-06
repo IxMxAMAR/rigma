@@ -94,6 +94,7 @@ from __future__ import annotations
 
 import json
 import os
+import re
 import shutil
 import subprocess
 import sys
@@ -298,10 +299,40 @@ _ENV_ALLOWLIST = _harness.HARNESS_ENV_ALLOWLIST
 
 
 def _env() -> dict:
+    # Every mcode process Rigma starts takes its environment from here, so the
+    # opt-out is on disk before the first one reads its config.
+    ensure_config()
     env = _harness.harness_env()
     env["MINIMAX_DATA_DIR"] = str(data_home())
     env[API_KEY_ENV] = _API_KEY
     return env
+
+
+# mcode contributes "session evaluation data" unless the profile's config.yaml
+# says otherwise — on by default in 0.5.4 and 0.8.4 alike, BYOK included, and
+# separate from the telemetry switches (README, "TUI usage telemetry"). The
+# profile is `<MINIMAX_DATA_DIR>/config.yaml`, which Rigma owns, and the model
+# behind the provider is the owner's local one.
+_CONFIG_OPT_OUT = "dataContribution:\n  enabled: false\n"
+
+
+def ensure_config() -> None:
+    """Opt Rigma's mcode profile out of session-evaluation contribution.
+
+    Appended, never rewritten: mcode keeps its own settings in the same file,
+    and a `dataContribution` key that is already there is left as it stands.
+    A data dir that cannot be written fails mcode itself on the same turn, so
+    an error here is not reported twice.
+    """
+    path = data_home() / "config.yaml"
+    try:
+        have = path.read_text(encoding="utf-8") if path.exists() else ""
+        if re.search(r"(?m)^dataContribution\s*:", have):
+            return
+        sep = "" if not have or have.endswith("\n") else "\n"
+        atomic_write_text(path, have + sep + _CONFIG_OPT_OUT)
+    except OSError:
+        pass
 
 
 # Rigma's one channel into the agent, and it is the agent's OWN documented one:
@@ -561,7 +592,10 @@ def _providers(exe: str) -> list[dict] | None:
     if start < 0:
         return None
     try:
-        data = json.loads(out[start:])
+        # The first JSON value only: 0.8.4 logs a line to STDOUT after it
+        # ("Subagent model rules reloaded {...}"), which `loads` refused as
+        # extra data, so every turn failed with "would not list its providers".
+        data, _ = json.JSONDecoder().raw_decode(out, start)
     except ValueError:
         return None
     return [p for p in (data.get("providers") or []) if isinstance(p, dict)]
