@@ -1296,6 +1296,24 @@ def test_the_auto_title_asks_for_no_thinking(home, engine):
     assert titler[0]["chat_template_kwargs"]["enable_thinking"] is False
 
 
+def test_the_compaction_fold_asks_for_no_thinking(home, engine):
+    """compact_timeout is sized for a plain summary. A template left at its
+    default reasons first, so each fold ran long against that budget."""
+    from rigma.serve import _COMPACT_PROMPT
+    _running(ctx=131072)
+    c = _client(engine.port)
+    sid = _seed(c, 12)
+    Engine.aux = [{"content": "DIGEST"}]
+    r = c.post(f"/api/sessions/{sid}/compact", json={"keep": 2})
+    assert r.status_code == 200, r.text
+    fold = [b for b in Engine.seen if not b.get("stream")
+            and str(b["messages"][0].get("content", "")).startswith(
+                _COMPACT_PROMPT)]
+    assert fold, "the fold never reached the engine"
+    assert all(b["chat_template_kwargs"]["enable_thinking"] is False
+               for b in fold)
+
+
 def test_no_more_than_two_delegates_run_at_once(home, engine):
     """The model fired 10 delegates in one round; all of them queued on the one
     aux slot at once (owner request 2026-11-18: two at a time)."""

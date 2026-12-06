@@ -44,6 +44,13 @@ def test_a_run_end_harvest_writes_a_rule(engine, monkeypatch):
             break
         time.sleep(0.2)
     assert any("view_sample" in t for t in texts), texts
+    # 120 tokens is a one-line rule; a template left thinking spends them all
+    # before it answers, so the distiller has to ask for no thinking
+    distil = [b for b in _Engine.bodies
+              if not b.get("stream") and b.get("max_tokens") == 120]
+    assert distil, "the distiller never reached the engine"
+    assert all(b["chat_template_kwargs"]["enable_thinking"] is False
+               for b in distil)
 
 
 def test_the_next_run_starts_knowing_it(engine, monkeypatch):

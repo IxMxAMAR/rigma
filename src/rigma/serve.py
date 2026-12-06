@@ -2695,7 +2695,10 @@ def build_app(upstream_port: int, default_prompt: str | None = None,
                 "/v1/chat/completions",
                 json={"messages": [{"role": "user", "content": payload}],
                       "stream": False, "temperature": 0.3,
-                      "id_slot": AUX_SLOT},
+                      "id_slot": AUX_SLOT,
+                      # compact_timeout is sized for a plain summary; a
+                      # template left to its default thinks first
+                      "chat_template_kwargs": {"enable_thinking": False}},
                 timeout=budget)
             if resp.status_code != 200:
                 raise RuntimeError(await _upstream_error(resp))
@@ -6695,19 +6698,9 @@ def build_app(upstream_port: int, default_prompt: str | None = None,
         if not actions:
             return []
         # the distiller is one small completion per event, capped at 3 — a few
-        # seconds total at 36 tok/s, after the run has already finished
-        async def _complete_async(prompt: str) -> str:
-            resp = await client.post(
-                "/v1/chat/completions",
-                json={"messages": [{"role": "user", "content": prompt}],
-                      "stream": False, "temperature": 0.2, "max_tokens": 120,
-                      "id_slot": AUX_SLOT},
-                timeout=90.0)
-            if resp.status_code != 200:
-                return ""
-            return resp.json()["choices"][0]["message"]["content"] or ""
-
-        return await _mem.harvest_run(actions, _memory_store(), _complete_async,
+        # seconds total at 36 tok/s, after the run has already finished. With
+        # thinking left on, a template spent all 120 tokens reasoning.
+        return await _mem.harvest_run(actions, _memory_store(), _aux_complete,
                                       run_id=run_id)
 
     async def _aux_complete(prompt: str, max_tokens: int = 120) -> str:
