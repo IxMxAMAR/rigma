@@ -339,7 +339,7 @@ BEFORE_C2_BASELINE_ARGV = [
     "-ngl", "99", "-c", "8192", "--parallel", "2", "--kv-unified",
     "--alias", "m", "-fa", "on", "--cache-type-k", "f16",
     "--cache-type-v", "f16", "--reasoning-format", "deepseek",
-    "--cache-reuse", "256", "--checkpoint-min-step", "4096"]
+    "--cache-reuse", "256", "--checkpoint-min-step", "4096", "-lv", "4"]
 
 
 def test_sweep_offers_the_no_op_offload_axis_and_off_emits_nothing():

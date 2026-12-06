@@ -326,7 +326,11 @@ _BUFFER = re.compile(
     r"(?P<mb>\d+(?:\.\d+)?)\s*MiB")
 
 _N_SEQ_MAX = re.compile(r"n_seq_max\s*=\s*(\d+)")
-_GRAPH_SPLITS = re.compile(r"graph splits\s*=\s*(\d+)")
+# b13037 folds the count into one scheduler line,
+#   `sched_reserve: graph: nodes = 999, splits = 2, input objects = 4, ...`
+# (measured on the b13037 Vulkan build, -lv 4); older builds and the Prism fork
+# print `sched_reserve: graph splits = 2`. Both spellings carry the same count.
+_GRAPH_SPLITS = re.compile(r"graph(?: splits|: nodes\s*=\s*\d+,\s*splits)\s*=\s*(\d+)")
 
 # The engine names the device DIRECTLY as well, without a buffer label:
 #

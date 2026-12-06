@@ -898,4 +898,10 @@ class RunPlan(BaseModel):
         if self.flags.ctx_checkpoints >= 0:
             args += ["--ctx-checkpoints", str(self.flags.ctx_checkpoints)]
         args += ["--checkpoint-min-step", "4096"]
+        # The load accounting `engine_log` reads (`offloaded N/M`, the buffer
+        # sizes, the split count) is printed at verbosity 4. b13037 and the
+        # Prism fork default to 3, so a launch without this left the Engine
+        # panel's findings empty. Measured on b13037: about 25 log lines per
+        # request at 4, none of them carrying prompt text.
+        args += ["-lv", "4"]
         return args

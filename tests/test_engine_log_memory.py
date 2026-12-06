@@ -874,3 +874,33 @@ def test_a_load_with_no_placement_line_is_not_a_device_side_prediction():
     assert engine_log.compare_plan(load, SPILL_PREDICTION_MB)[
         "vram_verdict"] == "not_comparable"
 
+
+
+# Verbatim from a b13037 Vulkan load at -lv 4 (SmolLM2-135M, -ngl 99,
+# --parallel 2). The scheduler now prints the split count inside one
+# `graph: nodes = ...` line instead of `graph splits = N`.
+B13037_LOAD = (
+    "0.00.401.245 I llama_prepare_model_devices: using device Vulkan0 (AMD Radeon RX 9070 XT) (unknown id) - 2660 MiB free\n"
+    "0.00.438.137 I print_info: n_expert              = 0\n"
+    "0.00.464.430 I load_tensors: offloaded 31/31 layers to GPU\n"
+    "0.00.464.436 I load_tensors:   CPU_Mapped model buffer size =    28.69 MiB\n"
+    "0.00.464.437 I load_tensors:      Vulkan0 model buffer size =    82.41 MiB\n"
+    "0.00.496.256 I llama_context: n_seq_max             = 2\n"
+    "0.00.496.830 I llama_context: Vulkan_Host  output buffer size =     0.38 MiB\n"
+    "0.00.508.631 I llama_kv_cache:    Vulkan0 KV buffer size =    90.00 MiB\n"
+    "0.00.525.805 I sched_reserve:    Vulkan0 compute buffer size =    15.51 MiB\n"
+    "0.00.525.810 I sched_reserve: Vulkan_Host compute buffer size =     6.52 MiB\n"
+    "0.00.525.812 I sched_reserve: graph: nodes = 999, splits = 2, input objects = 4, input tensors = 9\n"
+)
+
+
+def test_the_b13037_split_line_is_read_and_a_healthy_load_adds_no_finding():
+    load = engine_log.parse_load(B13037_LOAD)
+
+    assert load["graph_splits"] == 2
+    assert load["n_seq_max"] == 2
+    assert load["backend"] == "vulkan"
+    assert engine_log.device_labels(load) == ["Vulkan0"]
+    assert engine_log.compare_plan(load)["split_verdict"] == "ok"
+    assert not [f for f in engine_log.findings(B13037_LOAD)
+                if f["id"] == "plan_divergence"]
