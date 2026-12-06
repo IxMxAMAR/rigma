@@ -612,3 +612,30 @@ def test_a_truncated_table_claims_no_draft_head():
     from rigma.gguf_meta import TensorIndex
     idx = TensorIndex(truncated=True, draft_head_tensors={"dflash2": 3})
     assert idx.draft_head is None
+
+
+def _qwen4_like(pattern):
+    """qwen4exp's shape: the interval AND a per-layer bool array, scalar kv."""
+    return _qwen35(interval=4, blocks=40) + [
+        _kv_u32(b"qwen35.ssm.inner_size", 4096),
+        _kv_u32(b"qwen35.ssm.conv_kernel", 4),
+        _kv_u32(b"qwen35.ssm.group_count", 16),
+        _kv_arr_bool(b"qwen35.attention.recurrent_layers", pattern),
+    ]
+
+
+def test_a_recurrent_array_that_agrees_with_the_interval_is_known(tmp_path):
+    """Qwen4 declares both; the array says what the interval says, so neither
+    the RS nor the KV charge is a guess (they read `unknown(est ..)` before)."""
+    agree = [(i + 1) % 4 != 0 for i in range(41)]       # + an MTP block
+    f = inspect_gguf(_write(tmp_path, _qwen4_like(agree))).spec_fields
+    assert f["recurrent_layers"] == 30 and f["full_attn_layers"] == 10
+    assert f["rs_geometry_unknown"] is False
+    assert f["kv_geometry_unknown"] is False
+
+
+def test_a_recurrent_array_that_disagrees_stays_unknown(tmp_path):
+    other = [i % 2 == 0 for i in range(40)]
+    f = inspect_gguf(_write(tmp_path, _qwen4_like(other))).spec_fields
+    assert f["rs_geometry_unknown"] is True
+    assert f["kv_geometry_unknown"] is True

@@ -619,6 +619,17 @@ def _inspect(f, fallback: str) -> GgufInfo:
     # `rs_geometry_unknown` is what `resolve.recurrent_state_unknown` reads, so
     # the fit says `rs=unknown` and the explorer table shows the same.
     declared_recurrent = g("attention.recurrent_layers")
+    # Qwen4 (`qwen4exp`) declares the per-layer bool array AND the interval with
+    # a scalar kv count. When the array says exactly what the interval does —
+    # layer i is recurrent unless i+1 is a multiple of it, over the counted
+    # layers (an MTP block past them is not) — it is the shape modelled above.
+    iv = _as_int(g("full_attention_interval", 0) or 0,
+                 f"{arch}.full_attention_interval")
+    if (isinstance(declared_recurrent, list) and not isinstance(kv, list)
+            and iv > 1 and 0 < n_layers <= len(declared_recurrent)
+            and all(bool(declared_recurrent[i]) == ((i + 1) % iv != 0)
+                    for i in range(n_layers))):
+        declared_recurrent = None
     rs_geometry_unknown = declared_recurrent is not None
     if recurrent_layers == 0 and any((ssm_state, ssm_inner, ssm_conv, ssm_groups)):
         rs_geometry_unknown = True
