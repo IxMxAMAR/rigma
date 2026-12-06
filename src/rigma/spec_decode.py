@@ -93,24 +93,27 @@ LEGACY_MODES = frozenset({
 
 # --- llama.cpp --------------------------------------------------------------
 
-# `docs/speculative.md` @ master, "General Speculative Parameters", verbatim:
-#   --spec-type [none|draft-simple|draft-eagle3|draft-dflash|draft-dspark|
-#                draft-mtp|ngram-cache|ngram-simple|ngram-map-k|
-#                ngram-map-k4v|ngram-mod]
+# `llama-server --help` at b13037 (the pin), verbatim:
+#   --spec-type none,draft-simple,draft-eagle3,draft-mtp,draft-dflash,
+#               draft-dspark,draft-dflash2,draft-lilicorr,ngram-simple,
+#               ngram-map-k,ngram-map-k4v,ngram-mod,ngram-cache
 LLAMACPP_SPEC_TYPES = frozenset({
     "none", "draft-simple", "draft-eagle3", "draft-dflash", "draft-dspark",
+    "draft-dflash2", "draft-lilicorr",
     "draft-mtp", "ngram-cache", "ngram-simple", "ngram-map-k",
     "ngram-map-k4v", "ngram-mod",
 })
 
 # Rigma mode -> the `--spec-type` value llama.cpp is actually given.
 #
-# THE ONE NON-IDENTITY: `draft-dflash2` is a Rigma name, not an engine value.
-# Upstream has ONE arch string for the whole family (`dflash`) and no
-# `draft-dflash2` type — the DFlash2 path is selected by the draft file's own
-# tensors (master src/llama-context.cpp: "DFlash2's convolutions and selector").
-# So the alias exists to let a user SAY dflash2 and be checked against the file,
-# and it translates to the one type the engine has.
+# THE ONE NON-IDENTITY: `draft-dflash2` is sent as `draft-dflash`. Builds
+# before b13037 had no `draft-dflash2` type and picked the DFlash2 path from the
+# draft file's own tensors (src/llama-context.cpp: "DFlash2's convolutions and
+# selector"). b13037 added `draft-dflash2` as its own implementation (DFlash
+# plus the selector lattice, common/speculative.cpp:1630), so on the pin a
+# DFlash2 draft runs as plain DFlash.
+# TODO: send `draft-dflash2` when the engine's probed types include it; that
+# needs the probe result where the argv is built (`llamacpp_spec_args`).
 LLAMACPP_TYPE: dict[str, str] = {
     NONE: "none",
     DRAFT_SIMPLE: "draft-simple",
