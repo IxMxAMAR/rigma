@@ -44,14 +44,14 @@ KNOWN_TYPES: dict[int, str] = {
     27: "I64", 28: "F64", 29: "IQ1_M", 30: "BF16",
     34: "TQ1_0", 35: "TQ2_0",
     39: "MXFP4", 40: "NVFP4",
-    41: "Q1_0", 42: "Q2_0",
+    41: "Q1_0", 42: "Q2_0", 43: "F8_E4M3",
 }
 
 # The highest id mainline has ever defined, and its COUNT. A file using an id above
 # `MAINLINE_MAX_TYPE` cannot be loaded by ANY mainline build, which is a different
 # and more actionable statement than "your build is old".
-MAINLINE_MAX_TYPE = 42
-MAINLINE_TYPE_COUNT = 43
+MAINLINE_MAX_TYPE = 43
+MAINLINE_TYPE_COUNT = 44
 
 # Type ids known to come from a specific fork, so the message can name the project
 # instead of saying "unknown". Each entry: (owner/repo, what it adds, why).
@@ -62,6 +62,10 @@ FORK_TYPES: dict[int, tuple[str, str, str]] = {
           "number expresses"),
     143: ("PrismML-Eng/llama.cpp", "PTQ1_0",
           "private ternary quant, group 128; same fork and same transform"),
+    144: ("PrismML-Eng/llama.cpp", "PQ1_0",
+          "private Q1_0 codec at group 64; same fork"),
+    145: ("PrismML-Eng/llama.cpp", "PQ2_0M",
+          "private min/max Q2_0 for the KV cache only; same fork"),
 }
 
 
@@ -145,9 +149,9 @@ def check_types(type_counts: dict | None, *,
     `should be in [0, N)` error. **This matters and is not cosmetic.** An engine
     rejects any type id `>= N`, so `N` is the authoritative bound for THAT build:
 
-      * pinned b9867 reports `[0, 42)`  -> accepts 0..41, rejects Q2_0 = 42
-      * mainline master reports `[0, 43)` -> accepts 0..42
-      * the PrismML fork reports `[0, 144)`
+      * b9867 reports `[0, 42)`  -> accepts 0..41, rejects Q2_0 = 42
+      * the pinned b13037 reports `[0, 44)` -> accepts 0..43 (F8_E4M3 = 43)
+      * the PrismML fork reports `[0, 144)`, or `[0, 146)` from prism-b12303
 
     A single module-level bound describes only one of those. Using master's 42 as
     the bound for b9867 produces a FALSE NEGATIVE: a Q2_0 file passes the check and
@@ -281,8 +285,11 @@ _TYPE_COUNT_RE = re.compile(r"should be in\s*\[\s*\d+\s*,\s*(?P<n>\d+)\s*\)", re
 KNOWN_TYPE_COUNTS: dict[int, tuple[str, str]] = {
     40: ("mainline llama.cpp", "before MXFP4 was appended"),
     42: ("mainline llama.cpp", "before Q2_0 was appended (this is b9867)"),
-    43: ("mainline llama.cpp", "current master"),
+    43: ("mainline llama.cpp", "before F8_E4M3 was appended"),
+    44: ("mainline llama.cpp", "current master (b13037 and later)"),
     144: ("PrismML-Eng/llama.cpp", "branch 'prism' — adds PQ2_0=142, PTQ1_0=143"),
+    146: ("PrismML-Eng/llama.cpp",
+          "branch 'prism' from prism-b12303 — adds PQ1_0=144, PQ2_0M=145"),
 }
 
 

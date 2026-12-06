@@ -1147,8 +1147,8 @@ def _engine_compat_note(model_path, server_exe, backend: str) -> str:
 
     The engine's type-table size is read from its own `should be in [0, N)` error by
     running the cheap `llama-fit-params` oracle, so the bound describes THIS build:
-    the pinned b9867 accepts ids below 42 and therefore rejects Q2_0 = 42, which
-    exists on master only.
+    b9867 accepted ids below 42 and therefore rejected Q2_0 = 42; the pinned b13037
+    accepts ids below 44.
 
     The model side is checked first (base order): an unreadable file is an unknown, not
     a verdict, and a file the model-side heuristic is happy with needs no engine probe.
@@ -1235,8 +1235,8 @@ def _engine_type_count(server_exe, model_path) -> int | None | _Unasked:
     """The engine's `GGML_TYPE_COUNT`, read from its own refusal to load a model.
 
     llama.cpp prints `should be in [0, N)` where N is the binary's compiled-in type
-    count, which fingerprints which enum it was built from — 42 for the pinned
-    b9867, 43 for current mainline, 144 for the PrismML fork. There is no flag or API
+    count, which fingerprints which enum it was built from — 42 for b9867, 44 for
+    the pinned b13037, 144 or 146 for the PrismML fork. There is no flag or API
     that reports it (the research checked), so a deliberate failed load is the only
     way to ask.
 

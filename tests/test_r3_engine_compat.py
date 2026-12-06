@@ -83,8 +83,19 @@ def test_every_mainline_type_is_accepted():
 
 
 def test_the_boundary_is_exactly_mainline_max():
-    assert engine_compat.check_types({0: 1, 42: 1}).ok      # Q2_0: the last one
-    assert engine_compat.check_types({0: 1, 43: 1}).ok is False
+    assert engine_compat.check_types({0: 1, 43: 1}).ok      # F8_E4M3: the last one
+    assert engine_compat.check_types({0: 1, 44: 1}).ok is False
+
+
+def test_b13037_and_the_newer_prism_fork_are_named_by_their_type_count():
+    # b13037 ggml/include/ggml.h: F8_E4M3 = 43, COUNT = 44. prism-b12303:
+    # PQ1_0 = 144, PQ2_0M = 145 (KV-only), COUNT = 146.
+    assert engine_compat.type_name(43) == "F8_E4M3"
+    assert engine_compat.provenance(44)[0] == "mainline llama.cpp"
+    assert engine_compat.provenance(146)[0] == "PrismML-Eng/llama.cpp"
+    c = engine_compat.check_types({0: 1, 144: 3}, engine_type_count=44)
+    assert c.ok is False and c.fork_types == {144: "PrismML-Eng/llama.cpp"}
+    assert engine_compat.check_types({0: 1, 144: 3}, engine_type_count=146).ok
 
 
 # --- the bound belongs to the ENGINE, not to a constant -----------------------
