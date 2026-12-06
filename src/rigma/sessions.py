@@ -153,12 +153,13 @@ MCODE_TRANSPORTS = ("exec", "acp")
 # one of these modes — see docs/mcode-permission-modes.md.
 PERMISSION_MODES = ("full", "smart", "off")
 # "" / off / auto / on are Rigma's own binary thinking switch. The named
-# levels are the ones Qwen3.8's chat template reads from `reasoning_effort` —
-# verified against a live engine 2026-08-19 (a plain turn renders 79 prompt
-# chars, xhigh renders 316). No "high": both installed Qwen3.8 templates raise
-# on it, so the engine answered 500 (2026-11-18). A template that has never
-# heard of the kwarg simply ignores it.
-QWEN_EFFORTS = ("low", "medium", "xhigh")
+# levels are what Qwen chat templates read from `reasoning_effort` — verified
+# against a live engine 2026-08-19 (a plain turn renders 79 prompt chars, xhigh
+# renders 316). Templates do not agree on the set: Qwen3.8's take low/medium/
+# xhigh and raise on high, Qwen4's take low/high/xhigh and raise on medium. The
+# turn sends the nearest level the loaded template accepts (`serve`'s
+# `_effort_for_template`), so every level here is safe to choose.
+QWEN_EFFORTS = ("low", "medium", "high", "xhigh")
 EFFORT_LEVELS = ("", "off", "auto", "on") + QWEN_EFFORTS
 
 # AUDIT 01-3: the PATCH body is JSON of any shape and `update_session` copied

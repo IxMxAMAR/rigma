@@ -893,9 +893,10 @@ export function SamplingCard() {
       </h3>
       <label className="flex items-center gap-2 text-[12.5px]"
              title={"How hard the model thinks before answering. "
-                    + "Qwen3.8 publishes four levels; its template turns the "
-                    + "level into its own steering text. medium injects no "
-                    + "instruction at all, which is why it costs nothing. "
+                    + "The model's chat template turns the level into its own "
+                    + "steering text. Templates take different levels (Qwen4: "
+                    + "low, high, xhigh; Qwen3.8: low, medium, xhigh), so the "
+                    + "nearest one the loaded model takes is sent. "
                     + "Applies to THIS chat and takes effect on the next "
                     + "message — no engine restart."}>
         <span className="w-24 text-secondary">thinking</span>
@@ -925,6 +926,7 @@ export function SamplingCard() {
           <option value="off">off — no thinking</option>
           <option value="low">low</option>
           <option value="medium">medium</option>
+          <option value="high">high</option>
           <option value="xhigh">xhigh — slowest, most careful</option>
         </select>
       </label>

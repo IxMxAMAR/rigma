@@ -39,8 +39,23 @@ def _isolate_user_custom_models(monkeypatch, tmp_path_factory):
 
 
 class _OpenAIUpstream(BaseHTTPRequestHandler):
-    """Streams 'Hel'+'lo' as OpenAI chat chunks; records the last request body."""
+    """Streams 'Hel'+'lo' as OpenAI chat chunks; records the last request body.
+
+    `/props` answers only when a test sets `props`; otherwise it is a 404, like
+    an engine too old to publish it."""
     last_body = None
+    props = None
+
+    def do_GET(self):
+        if self.path != "/props" or _OpenAIUpstream.props is None:
+            self.send_error(404)
+            return
+        body = json.dumps(_OpenAIUpstream.props).encode()
+        self.send_response(200)
+        self.send_header("content-type", "application/json")
+        self.send_header("content-length", str(len(body)))
+        self.end_headers()
+        self.wfile.write(body)
 
     def do_POST(self):
         n = int(self.headers.get("content-length", 0))
@@ -60,11 +75,13 @@ class _OpenAIUpstream(BaseHTTPRequestHandler):
 @pytest.fixture
 def oai_upstream():
     _OpenAIUpstream.last_body = None
+    _OpenAIUpstream.props = None
     srv = HTTPServer(("127.0.0.1", 0), _OpenAIUpstream)
     t = threading.Thread(target=srv.serve_forever, daemon=True)
     t.start()
     yield SimpleNamespace(port=srv.server_address[1],
-                          last=lambda: _OpenAIUpstream.last_body)
+                          last=lambda: _OpenAIUpstream.last_body,
+                          set_props=lambda d: setattr(_OpenAIUpstream, "props", d))
     srv.shutdown()
 
 

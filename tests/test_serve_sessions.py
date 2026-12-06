@@ -8,7 +8,7 @@ import httpx
 import pytest
 from fastapi.testclient import TestClient
 
-from rigma import sessions
+from rigma import serve, sessions
 from rigma.serve import build_app
 
 
@@ -807,24 +807,65 @@ def test_qwen_thinking_levels_reach_the_template(tmp_path, monkeypatch,
                   json={"effort": "ludicrous"}).status_code == 400
 
 
-def test_high_is_not_a_qwen_level(tmp_path, monkeypatch, oai_upstream):
-    """Both Qwen3.8 templates the owner has installed (RVN, Ternary-Bonsai)
-    raise "Unexpected reasoning effort high. Supported types are xhigh
-    (default), medium, and low." — the engine answered 500, three times in the
-    2026-11-17 log. A chat saved with "high" before this now gets the template
-    default instead of an error."""
+def _effort_sent(c, sid, oai_upstream, level):
+    assert c.post(f"/api/sessions/{sid}",
+                  json={"effort": level}).status_code == 200, level
+    c.post(f"/api/sessions/{sid}/chat", json={"message": "hi"})
+    return oai_upstream.last().get("chat_template_kwargs", {}).get(
+        "reasoning_effort")
+
+
+# `/props` `chat_template_caps` as b13037 publishes them (measured 2026-12-07).
+QWEN4_CAPS = {"supports_reasoning_effort": True,
+              "reasoning_effort_levels": ["low", "high", "xhigh"],
+              "reasoning_effort_rejected": ["minimal", "medium", "max"]}
+NO_EFFORT_CAPS = {"supports_reasoning_effort": False,
+                  "reasoning_effort_levels": [], "reasoning_effort_rejected": []}
+
+
+def test_each_level_is_sent_as_the_nearest_one_the_template_takes(
+        tmp_path, monkeypatch, oai_upstream):
+    """Qwen4's template takes low/high/xhigh and raises on medium; Qwen3.8's
+    takes low/medium/xhigh and raises on high. Either raise is a 500 for the
+    whole turn, so the level sent comes from the engine's own list."""
     monkeypatch.setenv("RIGMA_HOME", str(tmp_path))
+    monkeypatch.setattr(serve, "_TEMPLATE_EFFORTS", {})
+    oai_upstream.set_props({"chat_template_caps": QWEN4_CAPS})
     c = TestClient(build_app(upstream_port=oai_upstream.port, default_prompt=""))
     sid = c.post("/api/sessions", json={}).json()["id"]
-    c.post(f"/api/sessions/{sid}", json={"title": "high"})
-    assert c.post(f"/api/sessions/{sid}",
-                  json={"effort": "high"}).status_code == 400
-    s = sessions.load(sid)
-    s["effort"] = "high"
-    sessions.save(s)
-    c.post(f"/api/sessions/{sid}/chat", json={"message": "hi"})
-    sent = oai_upstream.last()
-    assert "reasoning_effort" not in sent.get("chat_template_kwargs", {})
+    c.post(f"/api/sessions/{sid}", json={"title": "qwen4"})
+
+    assert _effort_sent(c, sid, oai_upstream, "high") == "high"
+    assert _effort_sent(c, sid, oai_upstream, "medium") == "high"
+    assert _effort_sent(c, sid, oai_upstream, "low") == "low"
+
+
+def test_an_engine_that_does_not_publish_levels_gets_the_qwen38_set(
+        tmp_path, monkeypatch, oai_upstream):
+    """Both Qwen3.8 templates the owner has installed (RVN, Ternary-Bonsai)
+    raise on "high" (500 three times in the 2026-11-17 log). An engine with no
+    `chat_template_caps` is answered with the set they accept."""
+    monkeypatch.setenv("RIGMA_HOME", str(tmp_path))
+    monkeypatch.setattr(serve, "_TEMPLATE_EFFORTS", {})
+    c = TestClient(build_app(upstream_port=oai_upstream.port, default_prompt=""))
+    sid = c.post("/api/sessions", json={}).json()["id"]
+    c.post(f"/api/sessions/{sid}", json={"title": "old engine"})
+
+    assert _effort_sent(c, sid, oai_upstream, "high") == "xhigh"
+    assert _effort_sent(c, sid, oai_upstream, "medium") == "medium"
+
+
+def test_a_template_without_effort_gets_thinking_but_no_level(
+        tmp_path, monkeypatch, oai_upstream):
+    monkeypatch.setenv("RIGMA_HOME", str(tmp_path))
+    monkeypatch.setattr(serve, "_TEMPLATE_EFFORTS", {})
+    oai_upstream.set_props({"chat_template_caps": NO_EFFORT_CAPS})
+    c = TestClient(build_app(upstream_port=oai_upstream.port, default_prompt=""))
+    sid = c.post("/api/sessions", json={}).json()["id"]
+    c.post(f"/api/sessions/{sid}", json={"title": "plain"})
+
+    assert _effort_sent(c, sid, oai_upstream, "xhigh") is None
+    assert oai_upstream.last()["chat_template_kwargs"]["enable_thinking"] is True
 
 
 def test_off_and_on_still_send_no_reasoning_effort(tmp_path, monkeypatch,

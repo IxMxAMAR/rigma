@@ -692,6 +692,54 @@ def _prefix_snapshot(msgs: list[dict], chain: str = "") -> None:
 # the load, exactly as before
 _TOOL_CHOICE_UNSUPPORTED: set = set()
 
+# The reasoning-effort levels the LOADED chat template accepts. Templates raise
+# on a level they do not know and the engine answers the turn with a 500, so
+# the level sent is chosen from this set. b13037 publishes it in `/props`
+# `chat_template_caps` (Qwen4: low/high/xhigh; Qwen3.8: low/medium/xhigh;
+# a template without the kwarg: supports_reasoning_effort false). A build that
+# does not publish it gets the Qwen3.8 set, the one every earlier template
+# Rigma met accepted. Keyed by engine process, so a relaunch is asked again;
+# a failed ask is not remembered.
+_TEMPLATE_EFFORTS: dict[tuple, tuple[str, ...]] = {}
+_UNPUBLISHED_EFFORTS = ("low", "medium", "xhigh")
+_EFFORT_ORDER = ("minimal", "low", "medium", "high", "xhigh", "max")
+
+
+async def _template_efforts(client, state: dict) -> tuple[str, ...]:
+    key = (state.get("model", ""), state.get("engine_pid"))
+    if key in _TEMPLATE_EFFORTS:
+        return _TEMPLATE_EFFORTS[key]
+    try:
+        r = await client.get("/props", timeout=5.0)
+        props = r.json() if r.status_code == 200 else None
+    except (httpx.HTTPError, ValueError):
+        props = None
+    if not isinstance(props, dict):
+        return _UNPUBLISHED_EFFORTS
+    caps = props.get("chat_template_caps")
+    if not isinstance(caps, dict) or "supports_reasoning_effort" not in caps:
+        levels = _UNPUBLISHED_EFFORTS
+    elif not caps["supports_reasoning_effort"]:
+        levels = ()
+    else:
+        levels = tuple(caps.get("reasoning_effort_levels") or ()) or _UNPUBLISHED_EFFORTS
+    _TEMPLATE_EFFORTS[key] = levels
+    return levels
+
+
+def _effort_for_template(effort: str, levels: tuple[str, ...]) -> str:
+    """The level to send for a session's named effort: itself when the template
+    takes it, else the nearest level it does take (a tie goes to the higher),
+    "" when it takes none."""
+    if effort in levels:
+        return effort
+    known = [lv for lv in levels if lv in _EFFORT_ORDER]
+    if not known:
+        return ""
+    at = _EFFORT_ORDER.index(effort)
+    return min(known, key=lambda lv: (abs(_EFFORT_ORDER.index(lv) - at),
+                                      -_EFFORT_ORDER.index(lv)))
+
 # --- Autonomous Mode tunables (see docs/.../autonomous-mode-design.md) ---
 IDLE_SECS = 90.0        # inter-token idle: frozen only if the stream STALLS this long
 PREFILL_SECS = 420.0    # first-token CEILING (not a delay): prefill on a big context
@@ -4256,7 +4304,8 @@ def build_app(upstream_port: int, default_prompt: str | None = None,
                 # prose nudges and the rescue parser. Never on the final round
                 # (that one wants an answer), and never for models that 400'd on
                 # it (fallback below).
-                engine_model = (st.read_state() or {}).get("model", "")
+                engine_state = st.read_state() or {}
+                engine_model = engine_state.get("model", "")
                 force_call = bool(
                     one_action and specs and not last and not force_last
                     and engine_model not in _TOOL_CHOICE_UNSUPPORTED)
@@ -4275,7 +4324,10 @@ def build_app(upstream_port: int, default_prompt: str | None = None,
                     # a named level implies thinking is ON; the template turns the
                     # level into its own steering text, so nothing is injected here
                     ctk["enable_thinking"] = True
-                    ctk["reasoning_effort"] = effort
+                    level = _effort_for_template(
+                        effort, await _template_efforts(client, engine_state))
+                    if level:
+                        ctk["reasoning_effort"] = level
                 elif effort == "on":
                     ctk["enable_thinking"] = True
                 if one_action and effort != "off":
