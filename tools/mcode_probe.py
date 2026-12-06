@@ -1,4 +1,4 @@
-"""Run the mcode adapter against the REAL mcode 0.5.4 CLI and a fake engine.
+"""Run the mcode adapter against the REAL installed mcode CLI and a fake engine.
 
 Not a pytest test: it needs a live mcode process and a live fake server. It is the
 measurement that says whether the adapter's contract still holds on the installed

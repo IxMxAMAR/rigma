@@ -33,6 +33,20 @@ still hold. Two things changed under us and are worth knowing:
     maps it onto the system role. So the byte passthrough in front of it does
     NOT need to rewrite the role, and must not.
 
+RE-VERIFIED ON 0.8.4 (2026-12-07, a real turn against a fake engine). The
+event stream and provider mechanics hold. What changed:
+
+  * `provider list --json` prints a log line AFTER the JSON on stdout, so
+    `_providers` decodes the first JSON value and ignores the rest.
+  * `exec` uses programmatic tool calling (`run_code`) by default from 0.8.1;
+    a turn passes `--no-ptc` when `help exec` lists it (`_takes_no_ptc`).
+  * `model.replaced` reports a turn served by another model than `--model`
+    named, and `turn.completed` gains `usageTotalIncludesCacheRead`.
+  * session-evaluation data is contributed unless the profile's config.yaml
+    opts out; `ensure_config` writes that opt-out.
+  * `--system-prompt*` and `--append-system-prompt*` exist since 0.6.3. Rigma
+    still passes neither (see `drive_turn` and `ensure_agents_md`).
+
   * `mcode exec --output-format stream-json --permission full --model
     custom_provider:<name>/<model> "<prompt>"` runs exactly one turn. The model
     reference MUST carry the `custom_provider:` prefix: `--model <name>/<model>`
@@ -203,6 +217,7 @@ _EXIT_MEANING = {
     7: "the run hit a runtime limit",
     70: "mcode hit an internal error",
     130: "the run was cancelled",
+    141: "mcode's output pipe was closed",
 }
 # Tool-call item status codes seen: 4 on first sight, then 5, then 1 while the
 # arguments stream in, then 3 with the result. The numbers are not documented
@@ -338,9 +353,9 @@ def ensure_config() -> None:
 # Rigma's one channel into the agent, and it is the agent's OWN documented one:
 # `<dataDir>/AGENTS.md` is the global instruction file, and Rigma owns the data
 # dir. This is how an arm can be told about the world it is running in without
-# anyone touching its prompt — mcode has NO append/override mechanism for that
-# (no flag, no config key, no env var), so a wrapper that wants to contribute
-# context has exactly two options: this file, or the user's own project.
+# anyone touching its prompt. 0.6.3 added `--append-system-prompt`, but that is
+# a per-process flag the exec and ACP wires would each have to carry; this file
+# reaches every mcode process that uses Rigma's data dir, so it stays the channel.
 #
 # WHAT IT MAY SAY. Environment facts the agent cannot discover — above all that
 # the model behind its provider is a local one tuned for this machine, not a
@@ -573,6 +588,22 @@ def _run_out(argv: list[str], timeout: float) -> tuple[int, str]:
     except subprocess.TimeoutExpired:
         return 124, ""
     return p.returncode, p.stdout or ""
+
+
+# Programmatic tool calling hands the model one `run_code` tool that scripts
+# read/grep/bash as child calls; `exec` uses it by default from 0.8.1. Rigma's
+# tool chips and background-task mapping were measured on direct calls, so a
+# turn asks for those. Builds before the flag exit 2 on it, so it is sent only
+# to a build whose `help exec` lists it (that command exits 1 even when it
+# prints the help, so the exit code says nothing). Asked once per executable.
+_NO_PTC: dict[str, bool] = {}
+
+
+def _takes_no_ptc(exe: str) -> bool:
+    if exe not in _NO_PTC:
+        _NO_PTC[exe] = "--no-ptc" in _run_out([exe, "help", "exec"],
+                                              _VERSION_TIMEOUT)[1]
+    return _NO_PTC[exe]
 
 
 def _providers(exe: str) -> list[dict] | None:
@@ -1225,6 +1256,8 @@ def drive_turn(*, base_url: str, model: str, prompt: str,
             # the id mcode actually gave us, not the one we asked for
             "--model", f"{pid}/{model}",
             "--timeout", f"{int(timeout)}s"]
+    if _takes_no_ptc(exe):
+        argv += ["--no-ptc"]
     if resume:
         argv += ["--session", resume]
     if cwd and Path(cwd).is_dir():
@@ -1355,6 +1388,10 @@ def drive_turn(*, base_url: str, model: str, prompt: str,
                         extra["model"] = obj["model"]
                     if obj.get("usageIncomplete") is not None:
                         extra["usageIncomplete"] = obj["usageIncomplete"]
+                    # From 0.7.6 `totalTokens` counts cache reads and writes
+                    # too; this says which way this build counted.
+                    if obj.get("usageTotalIncludesCacheRead") is not None:
+                        extra["usageTotalIncludesCacheRead"] =                             obj["usageTotalIncludesCacheRead"]
                     if extra:
                         usage = {**usage, **extra}
                 if state is not None:
@@ -1368,6 +1405,21 @@ def drive_turn(*, base_url: str, model: str, prompt: str,
                 # both and the UI needs no second code path.
                 if isinstance(usage, dict) and usage:
                     yield TurnEvent(kind="state", event="usage", data=usage)
+                continue
+            if kind == "model.replaced":
+                # 0.8: the turn was served by a model other than the one
+                # `--model` named (absent from mcode's runtime catalog, or the
+                # runtime chose another). Which model answered is the reader's
+                # to know, so it is said, not folded into the usage panel.
+                actual = obj.get("actualModel")
+                if isinstance(actual, dict):
+                    actual = "/".join(str(actual.get(k) or "")
+                                      for k in ("providerId", "modelId"))
+                yield TurnEvent("notice", text=(
+                    "mcode replaced the requested model "
+                    f"{obj.get('requestedModel') or '?'} with "
+                    f"{actual or 'another model'} "
+                    f"({obj.get('reason') or 'no reason given'})"))
                 continue
             if kind == "exec.completed":
                 saw_end = True

@@ -30,7 +30,7 @@ _FALLBACK: dict[str, str] = {
     "dsh": "0.2.0-rc.2",
     "dsh_min": "0.1.7-alpha.1",
     "dsh_max": "",
-    "mcode": "0.5.4",
+    "mcode": "0.8.4",
 }
 
 # The keys `load` is willing to return, in the order the file documents them.

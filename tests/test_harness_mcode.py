@@ -483,6 +483,11 @@ if cmd == "provider":
         print("Provider added and selected: " + name)
         sys.exit(0)
     sys.exit(0)
+if cmd == "help":
+    # 0.8.4 prints the help and exits 1; a build without PTC has no flag.
+    if os.environ.get("FAKE_MCODE_PTC"):
+        print("  --no-ptc                            call tools directly")
+    sys.exit(1)
 if cmd == "exec":
     if "--input" in argv and os.environ.get("FAKE_MCODE_INPUT_LOG"):
         with open(os.environ["FAKE_MCODE_INPUT_LOG"], "wb") as f:
@@ -524,6 +529,7 @@ def test_an_mcode_child_is_detached_on_posix_only(monkeypatch):
                         lambda *a, **k: ("pid", ""))
     monkeypatch.setattr(harness_mcode, "ensure_agents_md", lambda: None)
     monkeypatch.setattr(harness_mcode, "ensure_mcp", lambda cwd: None)
+    monkeypatch.setattr(harness_mcode, "_takes_no_ptc", lambda exe: True)
     monkeypatch.setattr(harness_mcode.subprocess, "Popen", spy)
 
     def drive():
@@ -1461,6 +1467,7 @@ def _fake_exec(monkeypatch, *, stdout="", stderr="", code=0):
                         types.SimpleNamespace(Popen=lambda *a, **k: fake,
                                               DEVNULL=_sp.DEVNULL,
                                               PIPE=_sp.PIPE))
+    monkeypatch.setattr(harness_mcode, "_NO_PTC", {"mcode": True})
     return fake
 
 
@@ -2149,3 +2156,44 @@ def test_the_captured_fixture_pairs_status_three_with_a_failure():
     assert harness_mcode._ok_of({"status": codes[3]}) is False
     for code in codes[:3]:
         assert harness_mcode._ok_of({"status": code}) is None
+
+
+def test_a_build_with_programmatic_tool_calling_is_asked_for_direct_calls(
+        fake_cli, monkeypatch):
+    """0.8.1 made `run_code` the default for `exec`; the chips and background
+    mapping were measured on direct calls. The flag goes only to a build whose
+    help lists it, because an older one exits 2 on it."""
+    monkeypatch.setenv("FAKE_MCODE_PTC", "1")
+    list(harness_mcode.drive_turn(base_url=BASE, model="m", prompt="hi"))
+    argv = [a for a in logged(fake_cli) if a and a[0] == "exec"][0]
+    assert "--no-ptc" in argv, argv
+
+
+def test_a_build_without_the_flag_is_not_sent_it(fake_cli):
+    list(harness_mcode.drive_turn(base_url=BASE, model="m", prompt="hi"))
+    argv = [a for a in logged(fake_cli) if a and a[0] == "exec"][0]
+    assert "--no-ptc" not in argv, argv
+
+
+def test_a_replaced_model_is_said_and_the_cache_read_flag_is_kept(monkeypatch):
+    """0.8 emits `model.replaced` when `--model` was not what served the turn,
+    and `turn.completed` says whether `totalTokens` counts cache reads (0.7.6+)."""
+    _fake_exec(monkeypatch, stdout=_stream(
+        {"type": "turn.completed", "usage": {"totalTokens": 9},
+         "usageTotalIncludesCacheRead": True},
+        {"type": "model.replaced", "requestedModel": "custom_provider:rigma/m",
+         "actualModel": {"providerId": "minimax", "modelId": "MiniMax-M3"},
+         "tier": "runtime_fallback",
+         "reason": "requested_model_not_in_runtime_catalog"},
+        {"type": "exec.completed", "result": {"status": "succeeded",
+                                              "output": "done"}}))
+    got = list(harness_mcode.drive_turn(base_url=BASE, model="m", prompt="hi"))
+    usage = [e for e in got if e.kind == "state" and e.event == "usage"][0]
+    assert usage.data["usageTotalIncludesCacheRead"] is True, usage.data
+    notes = [e.text for e in got if e.kind == "notice"]
+    assert any("minimax/MiniMax-M3" in n and "not_in_runtime_catalog" in n
+               for n in notes), notes
+
+
+def test_a_closed_pipe_exit_is_explained():
+    assert "pipe" in harness_mcode._EXIT_MEANING[141]
