@@ -536,9 +536,11 @@ def _fold_parts(idx: TensorIndex, meta: dict, parts) -> TensorIndex:
     and can miss an MTP head or a fork-only type that sits in a later part -
     numbers that look right and are not. A part that cannot be read, or a total
     that disagrees with `split.tensors.count` (the check llama.cpp makes at
-    load), leaves the index `truncated`: absence proves nothing.
+    load), leaves the index `truncated`: absence proves nothing. A later part
+    read by itself is just its own table.
     """
-    if _as_int(meta.get("split.count", 0) or 0, "split.count") <= 1:
+    if (_as_int(meta.get("split.count", 0) or 0, "split.count") <= 1
+            or _as_int(meta.get("split.no", 0) or 0, "split.no") > 0):
         return idx
     for src in parts:
         try:
@@ -785,7 +787,7 @@ def _inspect(f, fallback: str, file_size: int | None = None,
     if declared_recurrent is not None and not isinstance(kv, list):
         kv_geometry_unknown = True
     # qwen4exp keeps a second, K-only cache for its QSA indexer: one head of
-    # `indexer.key_length` per full-attention layer, doubled when the layer
+    # `indexer.key_length` per full-attention layer, doubled when the model
     # pools keys (raw | pooled), in the -ctk type with the main cache's cells
     # (llama.cpp b13037 llama-memory-hybrid-idx.cpp). It is half the main K
     # cache: 5 GiB of f16 at 1M context that the fit did not charge.

@@ -961,6 +961,11 @@ def install_model(path: str | Path, attach_to: str | None = None) -> ModelSpec:
     if missing:
         raise HangarError(f"{src.name} is part 1 of a split model and "
                           f"{', '.join(missing)} is not beside it")
+    if info.tensors_truncated:
+        # a renamed split part 1: llama.cpp finds the parts by name and refuses it
+        raise HangarError(f"{src.name} does not hold its whole tensor table — "
+                          "a split model's first part must keep its "
+                          "-00001-of-NNNNN name, with the other parts beside it")
 
     if info.is_mmproj:
         if len(srcs) > 1:

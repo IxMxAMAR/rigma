@@ -1399,7 +1399,7 @@ def _calculate(profile: HardwareProfile, registry: Registry,
     def _on_disk(g: GgufFile) -> bool:
         from .runtime import rigma_home
         try:
-            return (rigma_home() / "models" / g.file).exists()
+            return all((rigma_home() / "models" / f).exists() for f in g.files)
         except Exception:
             return False
 

@@ -236,3 +236,31 @@ def test_split_upload_is_refused_before_the_body(monkeypatch, tmp_path):
                     headers={"content-length": "1"})
     assert r.status_code == 400 and "by path" in r.json()["error"]
     assert gguf_meta.split_parts(NAMES[0]) == NAMES
+
+
+def test_a_later_parts_header_is_read_once_not_escalated(monkeypatch):
+    """Every later part carries the split keys, and judged against the whole
+    model's tensor count it always looked cut short: each one was re-fetched
+    at 1, 8, 32 and 64 MB, ~105 MB per part over a phone link."""
+    caps = []
+
+    def _fetch(repo, file, cap):
+        caps.append((file, cap))
+        blob = _part(NAMES.index(file))
+        return blob + b"\x00" * (cap * 2**20 - len(blob))    # a multi-GB part
+
+    monkeypatch.setattr(hf_browse, "_fetch_head", _fetch)
+    hf_browse.remote_inspect("x/y", NAMES[0])
+    assert [c for f, c in caps if f != NAMES[0]] == [1, 1]
+
+
+def test_a_renamed_first_part_is_refused(home, tmp_path):
+    """llama.cpp finds the other parts by part 1's name, so a renamed part 1
+    installs as a model no engine can load."""
+    src = tmp_path / "src"
+    _write_parts(src)
+    renamed = src / "M-Q4_K_M.gguf"
+    (src / NAMES[0]).rename(renamed)
+    with pytest.raises(HangarError, match="-00001-of-"):
+        hangar.install_model(renamed)
+    assert renamed.is_file()
