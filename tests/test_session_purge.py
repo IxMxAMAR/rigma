@@ -797,11 +797,13 @@ def test_delete_stops_the_running_turn_and_waits_for_it(tmp_path, monkeypatch):
             app, base_url="http://127.0.0.1:11500").post(
             f"/api/sessions/{s['id']}/chat", json={"message": "go"}))
         turn.start()
-        for _ in range(100):
-            if s["id"] in serve.STREAMING:
+        # The first round must be in flight: a delete that lands before it is
+        # requested stops the turn with no round at all (seen on a slow runner).
+        for _ in range(250):
+            if s["id"] in serve.STREAMING and model.streamed:
                 break
             time.sleep(0.02)
-        assert s["id"] in serve.STREAMING
+        assert s["id"] in serve.STREAMING and model.streamed
         r = TestClient(app, base_url="http://127.0.0.1:11500").delete(
             f"/api/sessions/{s['id']}")
         assert s["id"] not in serve.STREAMING     # it waited for the turn
