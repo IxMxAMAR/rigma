@@ -313,7 +313,9 @@ def ensure_engine(backend: str, os_name: str) -> Path:
     man = _engines_manifest()
     key = f"{os_name}/{backend}"
     if key not in man["assets"]:
-        raise RuntimeError(f"no pinned engine build for {key}")
+        raise RuntimeError(
+            f"no pinned engine build for {key}: register your own with "
+            "`rigma engine-register`, or launch on another backend")
     root = rigma_home() / "engines" / man["version"] / backend
     exe = root / ("llama-server.exe" if os_name == "windows" else "llama-server")
     ready = root / ".ready"

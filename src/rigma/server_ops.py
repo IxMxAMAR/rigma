@@ -10,6 +10,7 @@ import psutil
 
 from .atomicio import atomic_write_json
 from .models import CACHE_BYTES, MIN_LAUNCH_CTX
+from .probe import _os_name
 from .runtime import rigma_home
 from . import engine_compat
 
@@ -87,7 +88,7 @@ def plan_engine_identity(gguf, backend: str) -> str:
     """The build a plan for `gguf` WILL launch: the registered engine the model's
     tensor types need, else the pin's. Never downloads — the pinned case only
     measures what is already on disk."""
-    custom = _registered_engine_for(gguf, backend)
+    custom = _registered_engine_for(gguf, backend) or _own_engine(backend, _os_name())
     if custom is not None:
         return engine_identity_of(custom.exe)
     return engine_version(backend)
@@ -213,7 +214,7 @@ def _registered_engine_for(gguf, backend: str):
     Never raises. Any failure means "no opinion", and the pin is used as before.
     """
     try:
-        from . import engine_registry
+        from . import engine_registry, runtime
         from .gguf_meta import read_tensor_index
         path = rigma_home() / "models" / gguf.file
         if not path.exists():
@@ -221,12 +222,38 @@ def _registered_engine_for(gguf, backend: str):
         idx = read_tensor_index(path)
         if not idx.types_complete or not idx.type_counts:
             return None
+        # A fork carries mainline's table too, so `select` alone handed it every
+        # ordinary model: on the owner's machine prism-b10743 served all of them,
+        # the pin never ran, and a Qwen4 file would have gone to a build that
+        # predates qwen4exp. The pin serves what its own table covers.
+        if (runtime.has_engine_asset(backend, _os_name())
+                and engine_compat.check_types(idx.type_counts).ok):
+            return None
         engine, _reason = engine_registry.select(list(idx.type_counts), backend)
         if engine is None or not engine.exe.exists():
             return None
         return engine
     except Exception:
         return None
+
+
+def _own_engine(backend: str, os_name: str):
+    """The owner's registered build for a backend the pin ships no build for, or None.
+
+    (REVIEW-2026-11) A backend with no pinned build is only ever chosen because
+    the owner registered an engine for it (`resolve._backend`). The type-matched
+    pick in `_registered_engine_for` declines before the model is downloaded, or
+    for an engine whose types were never scanned - and asking `ensure_engine` for
+    a pin that does not exist then failed every launch on that backend. The
+    owner's own build for that backend is the only engine that can serve it.
+    Windows ROCm has been such a backend since b13037, whose only HIP asset needs
+    a separately installed ROCm 10 runtime.
+    """
+    from . import engine_registry, runtime
+    if runtime.has_engine_asset(backend, os_name):
+        return None
+    return next((e for e in engine_registry.load().values()
+                 if e.backend == backend and e.exe.exists()), None)
 
 
 def engine_binary_for(gguf, backend: str, os_name: str):
@@ -256,20 +283,11 @@ def engine_binary_for(gguf, backend: str, os_name: str):
         return custom.exe, {"kind": "registered", "name": custom.name,
                             "path": str(custom.exe), "source": custom.source,
                             "is_prism_fork": engine_compat.engine_is_prism_fork(custom)}
-    # (REVIEW-2026-11) A backend with no pinned build is only ever chosen because
-    # the owner registered an engine for it (`resolve._backend`). The type-matched
-    # pick above declines before the model is downloaded, or for an engine whose
-    # types were never scanned - and asking `ensure_engine` for a pin that does not
-    # exist then failed every launch on that backend. The owner's own build for
-    # that backend is the only engine that can serve it.
-    if not runtime.has_engine_asset(backend, os_name):
-        from . import engine_registry
-        own = next((e for e in engine_registry.load().values()
-                    if e.backend == backend and e.exe.exists()), None)
-        if own is not None:
-            return own.exe, {"kind": "registered", "name": own.name,
-                             "path": str(own.exe), "source": own.source,
-                             "is_prism_fork": engine_compat.engine_is_prism_fork(own)}
+    own = _own_engine(backend, os_name)
+    if own is not None:
+        return own.exe, {"kind": "registered", "name": own.name,
+                         "path": str(own.exe), "source": own.source,
+                         "is_prism_fork": engine_compat.engine_is_prism_fork(own)}
     exe = runtime.ensure_engine(backend, os_name)
     return exe, {"kind": "pinned", "name": f"{os_name}/{backend}",
                  "path": str(exe), "source": "", "is_prism_fork": False}
@@ -1019,8 +1037,6 @@ def available_backends(registry=None) -> list[dict]:
     choice real, and `ready` is what stops the UI offering ROCm without saying
     it costs a ~1.2GB download first.
     """
-    import platform
-
     from .probe import probe_hardware
     from .registry import Registry
     from .runtime import _engines_manifest, rigma_home
@@ -1029,18 +1045,22 @@ def available_backends(registry=None) -> list[dict]:
     names = list(gpu.backends) if gpu and gpu.backends else []
     if "cpu" not in names:
         names.append("cpu")          # always available, always last resort
-    os_name = {"Windows": "windows", "Linux": "linux",
-               "Darwin": "darwin"}[platform.system()]
+    os_name = _os_name()
     try:
         man = _engines_manifest()
     except Exception:
         return [{"name": n, "ready": False, "buildable": False} for n in names]
     root = rigma_home() / "engines" / man["version"]
-    return [{"name": n,
-             # a build we have no pinned asset for cannot be offered at all
-             "buildable": f"{os_name}/{n}" in man.get("assets", {}),
-             "ready": (root / n / ".ready").exists()}
-            for n in names]
+    rows = []
+    for n in names:
+        if f"{os_name}/{n}" in man.get("assets", {}):
+            rows.append({"name": n, "buildable": True,
+                         "ready": (root / n / ".ready").exists()})
+        else:
+            # no pinned asset: only a build the owner registered can serve it
+            own = _own_engine(n, os_name) is not None
+            rows.append({"name": n, "buildable": own, "ready": own})
+    return rows
 
 
 def available_engine_runtimes(registry=None) -> list[dict]:

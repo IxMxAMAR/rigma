@@ -119,3 +119,50 @@ def test_a_pinned_backend_still_uses_the_pin(tmp_path, monkeypatch):
     gguf = GgufFile(repo="r", file="m.gguf", bytes=1, quant="Q4")
     got, record = server_ops.engine_binary_for(gguf, "vulkan", "windows")
     assert got == pin and record["kind"] == "pinned"
+
+
+def _windows_rocm(tmp_path, monkeypatch, register=True):
+    """The packaged b13037 pin ships no windows/rocm build, so ROCm on Windows is
+    served only by a build the owner registered."""
+    from rigma import engine_registry, server_ops
+    monkeypatch.setenv("RIGMA_HOME", str(tmp_path))
+    monkeypatch.setattr(server_ops, "_os_name", lambda: "windows")
+    exe = tmp_path / "hip" / "llama-server.exe"
+    exe.parent.mkdir()
+    exe.write_bytes(b"")
+    if register:
+        engine_registry.register(engine_registry.CustomEngine(
+            name="myhip", path=str(exe), backend="rocm"))
+    return exe
+
+
+def test_a_plan_on_unpinned_rocm_reports_the_registered_builds_identity(
+        tmp_path, monkeypatch):
+    """A calibration taken on the owner's HIP build was compared against the
+    pin's identity, so it read as stale on every check."""
+    from types import SimpleNamespace
+    from rigma import engine_build, server_ops
+    from rigma.models import GgufFile
+    exe = _windows_rocm(tmp_path, monkeypatch)
+    monkeypatch.setattr(engine_build, "cached_build", lambda p: SimpleNamespace(
+        ok=p == exe, identity="b10743+adfffbe" if p == exe else ""))
+    gguf = GgufFile(repo="r", file="not-downloaded-yet.gguf", bytes=1, quant="Q4")
+    assert server_ops.plan_engine_identity(gguf, "rocm") == "b10743+adfffbe"
+
+
+def test_unpinned_rocm_is_offered_only_when_a_registered_build_serves_it(
+        tmp_path, monkeypatch):
+    """The pickers list `buildable` backends; reading that from the pin alone hid
+    ROCm from an owner whose registered HIP build serves it."""
+    from types import SimpleNamespace
+    from rigma import engine_registry, probe, server_ops
+    _windows_rocm(tmp_path, monkeypatch)
+    monkeypatch.setattr(probe, "probe_hardware",
+                        lambda gpus: _prof(["vulkan", "rocm"]))
+    reg = SimpleNamespace(gpus=[])
+    rows = {r["name"]: r for r in server_ops.available_backends(reg)}
+    assert rows["rocm"] == {"name": "rocm", "buildable": True, "ready": True}
+    assert rows["vulkan"]["buildable"] is True
+    engine_registry.forget("myhip")
+    rows = {r["name"]: r for r in server_ops.available_backends(reg)}
+    assert rows["rocm"]["buildable"] is False

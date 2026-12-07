@@ -217,18 +217,29 @@ def test_an_unreadable_header_yields_no_opinion(wired, monkeypatch, tmp_path):
     assert server_ops._registered_engine_for(_Gguf(), "vulkan") is None
 
 
-def test_an_ordinary_model_is_still_offered_a_covering_registered_engine(
+def test_an_ordinary_model_stays_on_the_pin_beside_a_covering_fork(
         wired, monkeypatch, tmp_path):
-    """The helper reports capability, not policy: a registered build whose table covers
-    an ordinary model's types IS a valid answer. The pin is protected by the CALLER,
-    which consults the registry only when the pin cannot load the file — so that
-    ordering is what these tests must not let anyone invert silently.
-    """
+    """A fork carries mainline's table, so it covers every ordinary model, and the
+    pin never served one: on the owner's machine prism-b10743 launched every file,
+    and a Qwen4 model would have reached a build that predates its architecture.
+    A registered build is for the files the pin cannot load."""
     _register(monkeypatch, tmp_path, name="prism", path=_exe(tmp_path),
               backend="vulkan", types=range(144))
     _types(monkeypatch, SMOL)
-    got = server_ops._registered_engine_for(_Gguf(), "vulkan")
-    assert got is not None and got.name == "prism"
+    assert server_ops._registered_engine_for(_Gguf(), "vulkan") is None
+
+
+def test_an_ordinary_model_takes_a_registered_build_where_nothing_is_pinned(
+        wired, monkeypatch, tmp_path):
+    """Windows ROCm has no pinned build since b13037, so a registered HIP build is
+    the only engine that can serve even an ordinary model there."""
+    import rigma.runtime as runtime
+    _register(monkeypatch, tmp_path, name="myhip", path=_exe(tmp_path),
+              backend="rocm", types=range(43))
+    monkeypatch.setattr(runtime, "has_engine_asset", lambda b, o: b != "rocm")
+    _types(monkeypatch, SMOL)
+    got = server_ops._registered_engine_for(_Gguf(), "rocm")
+    assert got is not None and got.name == "myhip"
 
 
 def test_state_round_trips_the_engine_binary(home):
