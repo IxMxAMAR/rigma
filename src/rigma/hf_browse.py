@@ -14,13 +14,12 @@ import re
 
 import httpx
 
-from .gguf_meta import GgufParseError, inspect_gguf
+from .gguf_meta import GgufParseError, inspect_gguf, read_tensor_index, split_parts
 from .hangar import (HangarError, _distinct_quants, _quant_from_name,
                      _reject_case_twins, _write_spec, model_slug)
 from .models import GgufFile, ModelSpec
 
 HF = "https://huggingface.co"
-_SPLIT_RE = re.compile(r"-\d{5}-of-\d{5}\.gguf$", re.IGNORECASE)
 _RANGE_STEPS_MB = (8, 32, 64)   # escalate when a huge vocab pads the header
 # auxiliary ggufs that are NOT standalone runnable models: importance-matrix
 # data and speculative-decoding draft heads (MTP/EAGLE/Medusa). Left in the
@@ -145,19 +144,33 @@ def repo_files(repo: str) -> dict:
     tree = _get_json(f"/api/models/{repo}/tree/main",
                      {"recursive": "true"})
     ggufs, mmprojs, split = [], [], 0
-    cand = [(str(f.get("path", "")), int(f.get("size", 0) or 0)) for f in tree
-            if str(f.get("path", "")).lower().endswith(".gguf")]
+    sizes = {str(f.get("path", "")): int(f.get("size", 0) or 0) for f in tree
+             if str(f.get("path", "")).lower().endswith(".gguf")}
+    # A split model is one candidate under its part 1's name, sized as a whole,
+    # and only when every part is there: llama.cpp refuses a missing one.
+    cand, parts = [], {}
+    for p, sz in sizes.items():
+        names = split_parts(p)
+        if len(names) == 1:
+            cand.append((p, sz))
+            continue
+        if p != names[0]:
+            continue
+        if all(n in sizes for n in names):
+            parts[p] = [sizes[n] for n in names]
+            cand.append((p, sum(parts[p])))
+        else:
+            split += sum(n in sizes for n in names)
     # the MTP test is relative, so the yardstick has to be measured first
     biggest = max((sz for _, sz in cand), default=0)
     for p, sz in cand:
-        if _SPLIT_RE.search(p):
-            split += 1
-            continue
         if _is_aux_gguf(p):            # imatrix / draft / eagle / medusa
             continue
         if _is_aux_mtp(p, sz, biggest):   # a genuine standalone draft head
             continue
         entry = {"file": p, "bytes": sz}
+        if p in parts:
+            entry["part_bytes"] = parts[p]
         (mmprojs if "mmproj" in p.lower() else ggufs).append(entry)
     ggufs.sort(key=lambda g: -g["bytes"])    # registry order: largest first
     mm = None
@@ -176,12 +189,19 @@ def remote_inspect(repo: str, file: str):
     after the vocab: unsloth's Qwen3.8-27B parses fine at 8MB but its 866-tensor
     table only completes at 32MB. Stopping at the first successful KV parse
     would have reported "no MTP" for a file that has it — an absence that was
-    never observed."""
+    never observed.
+
+    A split model's other parts are read too, for their tensor tables: part 1
+    holds every KV but only its share of the tensors (see gguf_meta._fold_parts).
+    """
+    parts = [io.BytesIO(_part_head(repo, name)) for name in split_parts(file)[1:]]
     last = None
     for cap in _RANGE_STEPS_MB:
         blob = _fetch_head(repo, file, cap)
+        for part in parts:
+            part.seek(0)
         try:
-            info = inspect_gguf(io.BytesIO(blob), fallback_name=file)
+            info = inspect_gguf(io.BytesIO(blob), fallback_name=file, parts=parts)
         except GgufParseError as e:
             if "truncated" in str(e) and cap != _RANGE_STEPS_MB[-1] \
                     and len(blob) >= cap * 2**20:
@@ -196,13 +216,28 @@ def remote_inspect(repo: str, file: str):
     return last
 
 
+def _part_head(repo: str, file: str) -> bytes:
+    """A later split part's header. It carries only the `split.*` KVs and its own
+    tensors, so it is small; read more only when the table was cut short."""
+    for cap in (1,) + _RANGE_STEPS_MB:
+        blob = _fetch_head(repo, file, cap)
+        try:
+            if not read_tensor_index(io.BytesIO(blob), parts=()).truncated:
+                return blob
+        except GgufParseError:
+            pass
+        if len(blob) < cap * 2**20:
+            return blob
+    return blob
+
+
 def _spec_from_repo(repo: str) -> tuple[ModelSpec, dict]:
     rf = repo_files(repo)
     if not rf["ggufs"]:
-        extra = (f" ({rf['split_skipped']} split .gguf parts skipped — "
-                 "split files aren't supported yet)"
+        extra = (f" ({rf['split_skipped']} part(s) of split ggufs whose other "
+                 "parts are missing were skipped)"
                  if rf["split_skipped"] else "")
-        raise HangarError(f"no single-file gguf in that repo{extra}")
+        raise HangarError(f"no usable gguf in that repo{extra}")
     # AUDIT 07-3: two names differing only in case are one file on Windows.
     # Refuse the repo rather than build a spec whose rows share a file.
     names = [g["file"] for g in rf["ggufs"]]
@@ -252,6 +287,7 @@ def _spec_from_repo(repo: str) -> tuple[ModelSpec, dict]:
         family=info.arch or "custom",
         kind=f["kind"],
         ggufs=[GgufFile(repo=repo, file=g["file"], bytes=g["bytes"], quant=q,
+                        part_bytes=g.get("part_bytes", []),
                         mtp=f.get("mtp") if g["file"] == probed else None,
                         draft_head=(f.get("draft_head")
                                     if g["file"] == probed else None),

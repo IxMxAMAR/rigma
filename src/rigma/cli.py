@@ -526,8 +526,8 @@ def _engine_row(backend: str, os_name: str) -> dict:
 
 def _model_present(gguf) -> bool:
     """Is this gguf on disk, in either the managed or the custom models dir?"""
-    from . import hangar, runtime
-    if (runtime.rigma_home() / "models" / gguf.file).exists():
+    from . import hangar
+    if hangar.gguf_on_disk(gguf):
         return True
     try:
         return (hangar.custom_dir() / gguf.file).exists()
@@ -1066,7 +1066,6 @@ def _verify_plan_or_explain(rp, *, refuse: bool = False) -> None:
     does not fit. A model-side note is still shown and still never refuses.
     """
     from . import hangar, memtruth
-    from pathlib import Path
     server_exe = _engine_server_exe(rp)
     if server_exe is None:
         typer.echo("verify: the pinned engine is not downloaded "
@@ -1075,7 +1074,7 @@ def _verify_plan_or_explain(rp, *, refuse: bool = False) -> None:
     # Resolved from the PLAN, not from state: `rigma plan --verify` has to work
     # before anything is running, which is the whole point of a pre-flight check.
     model_path = hangar.models_dir() / rp.gguf.file
-    if not Path(model_path).exists():
+    if not hangar.gguf_on_disk(rp.gguf):
         typer.echo(f"verify: {rp.gguf.file} is not downloaded yet "
                    "(`rigma up` fetches it first)")
         return

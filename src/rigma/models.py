@@ -5,6 +5,7 @@ import re
 from pydantic import BaseModel, Field, field_validator, model_validator
 
 from . import spec_decode
+from .gguf_meta import split_parts
 
 STANDARD_GB = [4, 8, 12, 16, 24, 32, 48, 64, 96, 128, 192, 256]
 
@@ -236,6 +237,24 @@ class GgufFile(BaseModel):
     # VRAM nor resident RAM, so the fit charges `bytes - lazy_bytes`. 0 = none
     # or not measured (a remote probe), which charges the whole file as before.
     lazy_bytes: int = 0
+    # A split model's part sizes, part 1 first; empty for one file. `file` is part
+    # 1 (what `-m` is given) and `bytes` the whole model, so everything keyed on
+    # the name or charging the size is unchanged; the other parts' names follow
+    # from `file` (see `files`).
+    part_bytes: list[int] = Field(default_factory=list)
+
+    @property
+    def files(self) -> list[str]:
+        """Every file this quant is, part 1 first."""
+        return split_parts(self.file)
+
+    @model_validator(mode="after")
+    def _part_sizes_match_the_parts(self):
+        if self.part_bytes and len(self.part_bytes) != len(self.files):
+            raise ValueError(
+                f"{self.file} names {len(self.files)} part(s) but "
+                f"{len(self.part_bytes)} part size(s) were given")
+        return self
 
     # AUDIT F57: docs/audit-2026-09-04-full.md
     #

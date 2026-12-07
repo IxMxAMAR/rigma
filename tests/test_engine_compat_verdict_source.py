@@ -91,7 +91,7 @@ def test_a_failed_engine_explanation_still_refuses_without_the_model_side_reason
 
 def _rp(tmp_path):
     return types.SimpleNamespace(
-        backend="rocm", gguf=types.SimpleNamespace(file="m.gguf"))
+        backend="rocm", gguf=types.SimpleNamespace(file="m.gguf", files=["m.gguf"]))
 
 
 def _stub_verify_path(monkeypatch, tmp_path):

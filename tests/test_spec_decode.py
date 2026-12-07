@@ -619,7 +619,7 @@ class _Rp:
     def __init__(self, **kw):
         from types import SimpleNamespace
         self.flags = _Flags(**kw)
-        self.gguf = SimpleNamespace(file="f.gguf", mtp=None)
+        self.gguf = SimpleNamespace(file="f.gguf", files=["f.gguf"], mtp=None)
 
 
 def test_the_gate_hands_the_engine_the_draft_file_it_verified(
@@ -1017,7 +1017,7 @@ def test_the_gate_does_not_probe_the_pin_for_a_model_that_is_not_on_disk(
     monkeypatch.setenv("RIGMA_HOME", str(tmp_path))
     monkeypatch.setattr(runtime, "installed_engine",
                         lambda b, o: tmp_path / "llama-server.exe")
-    plan = SimpleNamespace(gguf=SimpleNamespace(file="gone.gguf"),
+    plan = SimpleNamespace(gguf=SimpleNamespace(file="gone.gguf", files=["gone.gguf"]),
                            backend="vulkan")
     assert server_ops.installed_engine_for_plan(plan, "windows") == ""
 

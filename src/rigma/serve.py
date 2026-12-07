@@ -27,6 +27,7 @@ from . import context
 from . import folder_picker
 from . import harness as _harness
 from .atomicio import atomic_write_bytes, atomic_write_json
+from .gguf_meta import split_parts
 from .models import MIN_LAUNCH_CTX
 from . import methods_api
 from . import mission as _mission_mod
@@ -5785,6 +5786,11 @@ def build_app(upstream_port: int, default_prompt: str | None = None,
         if not name.lower().endswith(".gguf"):
             return JSONResponse({"error": "only .gguf files can be installed"},
                                 status_code=400)
+        if len(split_parts(name)) > 1:
+            # one part alone cannot be installed, so refuse before the upload
+            return JSONResponse(
+                {"error": "a split model is installed by path, with all of its "
+                          "parts beside the -00001-of- file"}, status_code=400)
         inbox = hangar.rigma_home() / "custom" / "incoming"
         inbox.mkdir(parents=True, exist_ok=True)
         # AUDIT F39: docs/audit-2026-09-04-full.md — this reads the raw body via

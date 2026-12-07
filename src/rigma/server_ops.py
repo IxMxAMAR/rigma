@@ -192,7 +192,7 @@ def log_text(max_bytes: int = _LOG_MAX_BYTES) -> str:
 
 
 def _model_on_disk(gguf) -> bool:
-    return (rigma_home() / "models" / gguf.file).exists()
+    return all((rigma_home() / "models" / f).exists() for f in gguf.files)
 
 
 def _registered_engine_for(gguf, backend: str):
@@ -333,7 +333,7 @@ def installed_engine_for_plan(plan, os_name: str) -> str:
     asks again with the real binary once the model is there.
     """
     from . import runtime
-    if not (rigma_home() / "models" / plan.gguf.file).exists():
+    if not _model_on_disk(plan.gguf):
         return ""
     custom = _registered_engine_for(plan.gguf, plan.backend)
     if custom is not None:
@@ -388,7 +388,7 @@ def spec_verdict(rp, *, engine_exe: str = "") -> tuple[str, str]:
 
     if mode in spec_decode.TARGET_HEAD:
         has = hangar.file_has_mtp(rp.gguf)
-        if has is None and hangar.models_dir().joinpath(rp.gguf.file).is_file():
+        if has is None and hangar.gguf_on_disk(rp.gguf):
             # (REVIEW-2026-11 specdecode-1) On disk but unreadable is not "not
             # downloaded yet": there is nothing left to wait for, and launching
             # draft-mtp on a file whose tensors were never read is the Vulkan

@@ -6,6 +6,7 @@ same fit math as registry ones — no hand-written JSON.
 """
 from __future__ import annotations
 
+import re
 import struct
 from dataclasses import dataclass, field
 from pathlib import Path
@@ -27,6 +28,23 @@ _MAX_KEPT_ARRAY = 4096     # per-layer arrays are tiny; vocab arrays are not
 # `87268f77` (ggml/include/gguf.h) — so an allow-list trades a wrong number for
 # a refusal that names the version.
 _KNOWN_GGUF_VERSIONS = (2, 3)
+
+# A split model is N files named by llama.cpp's own `SPLIT_PATH_FORMAT`
+# ("%s-%05d-of-%05d.gguf", src/llama.cpp). The engine is given part 1 and finds
+# the rest by that name in the same directory, so the names are not free data:
+# they are derived here, never stored.
+_SPLIT_NAME = re.compile(r"^(.*)-(\d{5})-of-(\d{5})(\.gguf)$", re.IGNORECASE)
+
+
+def split_parts(name: str) -> list[str]:
+    """Every file of the model `name` names, part 1 first: `[name]` unless it is
+    a split part, whichever part of the split it names."""
+    m = _SPLIT_NAME.match(name)
+    if not m or int(m.group(3)) < 1:
+        return [name]
+    prefix, total, ext = m.group(1), m.group(3), m.group(4)
+    return [f"{prefix}-{i:05d}-of-{total}{ext}"
+            for i in range(1, int(total) + 1)]
 
 # AUDIT 06R3-9: an upper bound for the tensor table's own arithmetic. Every
 # other count the parser reads has one (`n_kv`, `n_tensors`, `n_dims`, string
@@ -466,7 +484,7 @@ def _read_tensors(f, n_tensors: int, file_size: int | None = None) -> TensorInde
     return idx
 
 
-def read_tensor_index(src) -> TensorIndex:
+def read_tensor_index(src, parts=None) -> TensorIndex:
     """Tensor inventory for a gguf path or ranged-read file-like.
 
     A path also yields BYTE totals (`expert_bytes` and friends): the length is
@@ -474,19 +492,74 @@ def read_tensor_index(src) -> TensorIndex:
     HTTP read) has no length to charge the last tensor against, so its byte
     buckets stay empty and `bytes_complete` stays False — callers fall back to
     the parameter ratio rather than trust a partial sum.
+
+    A split model is read whole from its part 1: the other parts' tables are
+    folded in, from `parts` (file-likes, for a remote probe) or, for a path, from
+    the files beside it (see `_fold_parts`).
     """
+    meta, idx = _part_index(src)
+    idx.arch = str(meta.get("general.architecture", ""))
+    return _fold_parts(idx, meta, _other_parts(src) if parts is None else parts)
+
+
+def _part_index(src) -> tuple[dict, TensorIndex]:
+    """One file's KVs and tensor table; a path also yields its byte totals."""
     if hasattr(src, "read"):
         meta, n_tensors = _read_meta(src)
-        idx = _read_tensors(src, n_tensors)
-    else:
+        return meta, _read_tensors(src, n_tensors)
+    try:
+        size = Path(src).stat().st_size
+    except OSError:
+        size = None
+    with open(src, "rb") as f:
+        meta, n_tensors = _read_meta(f)
+        return meta, _read_tensors(f, n_tensors, size)
+
+
+def _other_parts(src) -> list:
+    if hasattr(src, "read"):
+        return []
+    p = Path(src)
+    return [p.with_name(n) for n in split_parts(p.name)[1:]]
+
+
+_SUMMED = ("n_tensors", "params", "expert_params", "mtp_params", "mtp_blocks",
+           "lazy_params", "lazy_bytes", "expert_bytes", "mtp_bytes",
+           "other_bytes")
+
+
+def _fold_parts(idx: TensorIndex, meta: dict, parts) -> TensorIndex:
+    """Add a split model's other parts to part 1's tensor table.
+
+    Part 1 carries every KV but only its own share of the tensors, so read
+    alone it states a fraction of the params, the expert bytes and the types,
+    and can miss an MTP head or a fork-only type that sits in a later part -
+    numbers that look right and are not. A part that cannot be read, or a total
+    that disagrees with `split.tensors.count` (the check llama.cpp makes at
+    load), leaves the index `truncated`: absence proves nothing.
+    """
+    if _as_int(meta.get("split.count", 0) or 0, "split.count") <= 1:
+        return idx
+    for src in parts:
         try:
-            size = Path(src).stat().st_size
-        except OSError:
-            size = None
-        with open(src, "rb") as f:
-            meta, n_tensors = _read_meta(f)
-            idx = _read_tensors(f, n_tensors, size)
-    idx.arch = str(meta.get("general.architecture", ""))
+            part = _part_index(src)[1]
+        except (OSError, GgufParseError):
+            idx.truncated = True
+            idx.bytes_complete = False
+            continue
+        for name in _SUMMED:
+            setattr(idx, name, getattr(idx, name) + getattr(part, name))
+        for name in ("type_counts", "draft_head_tensors", "expert_block_bytes"):
+            into = getattr(idx, name)
+            for k, v in getattr(part, name).items():
+                into[k] = into.get(k, 0) + v
+        idx.max_block = max(idx.max_block, part.max_block)
+        idx.truncated = idx.truncated or part.truncated
+        idx.bytes_complete = idx.bytes_complete and part.bytes_complete
+    if idx.n_tensors != _as_int(meta.get("split.tensors.count", 0) or 0,
+                                "split.tensors.count"):
+        idx.truncated = True
+        idx.bytes_complete = False
     return idx
 
 
@@ -502,23 +575,32 @@ class GgufInfo:
     tensors_truncated: bool = False
 
 
-def inspect_gguf(src, fallback_name: str = "") -> GgufInfo:
+def inspect_gguf(src, fallback_name: str = "", parts=None) -> GgufInfo:
+    """`parts`: a split model's other parts, as for `read_tensor_index`."""
+    parts = _other_parts(src) if parts is None else parts
     if hasattr(src, "read"):
-        return _inspect(src, fallback_name or "model")
+        return _inspect(src, fallback_name or "model", parts=parts)
     # the length is what lets `_account_bytes` size the lazy n-gram table
     with open(src, "rb") as f:
         return _inspect(f, fallback_name or Path(src).stem,
-                        Path(src).stat().st_size)
+                        Path(src).stat().st_size, parts)
 
 
-def _inspect(f, fallback: str, file_size: int | None = None) -> GgufInfo:
+def _inspect(f, fallback: str, file_size: int | None = None,
+             parts=()) -> GgufInfo:
     meta, n_tensors = _read_meta(f)
+    no = _as_int(meta.get("split.no", 0) or 0, "split.no")
+    if no > 0:
+        # llama.cpp refuses this too ("model must be loaded with the first split")
+        raise GgufParseError(
+            f"this is part {no + 1} of a split model - open its first part "
+            "(the -00001-of- file)")
     arch = str(meta.get("general.architecture", ""))
     name = str(meta.get("general.name", "") or fallback)
     if arch == "clip" or any(k.startswith("clip.") for k in meta):
         return GgufInfo(name=name, arch=arch or "clip", is_mmproj=True)
     # continues from where the KV block ended — same handle, no second read
-    tx = _read_tensors(f, n_tensors, file_size)
+    tx = _fold_parts(_read_tensors(f, n_tensors, file_size), meta, parts)
 
     def g(key, default=None):
         return meta.get(f"{arch}.{key}", default)

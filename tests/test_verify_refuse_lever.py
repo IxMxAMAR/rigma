@@ -28,7 +28,8 @@ runner = CliRunner()
 def _fake_plan():
     return types.SimpleNamespace(
         model_slug="m", backend="rocm", origin="test",
-        gguf=types.SimpleNamespace(quant="Q4_K_M", bytes=2 ** 30, file="m.gguf"),
+        gguf=types.SimpleNamespace(quant="Q4_K_M", bytes=2 ** 30, file="m.gguf",
+                                  files=["m.gguf"]),
         flags=types.SimpleNamespace(model_dump=lambda: {}),
         explain=["because"])
 
@@ -175,7 +176,7 @@ def test_the_refusal_is_a_typer_exit_but_a_distinct_type(
                                  ok=False, target_mb=None)
     monkeypatch.setattr(memtruth, "verify_plan", lambda *a, **k: (stub, None))
     rp = types.SimpleNamespace(
-        backend="rocm", gguf=types.SimpleNamespace(file="m.gguf"))
+        backend="rocm", gguf=types.SimpleNamespace(file="m.gguf", files=["m.gguf"]))
     with pytest.raises(cli._VerifyRefused) as ei:
         cli._verify_plan_or_explain(rp, refuse=True)
     assert isinstance(ei.value, typer.Exit)

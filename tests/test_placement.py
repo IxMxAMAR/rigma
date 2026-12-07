@@ -96,7 +96,7 @@ def _spec(fraction=0.5):
 
 
 def _gguf_file(name, size):
-    return SimpleNamespace(file=name, bytes=size, lazy_bytes=0)
+    return SimpleNamespace(file=name, files=[name], bytes=size, lazy_bytes=0)
 
 
 def test_slab_comes_from_the_table_when_the_file_is_present(tmp_path, monkeypatch):

@@ -273,9 +273,11 @@ def _local_index(gguf):
     """The tensor index of the file on disk, or None when it cannot be read."""
     try:
         from .runtime import rigma_home
-        path = rigma_home() / "models" / gguf.file
-        st = path.stat()
-        return _index_for(str(path), st.st_size, st.st_mtime_ns)
+        mdir = rigma_home() / "models"
+        # keyed on every part, so a replaced later part re-reads the index
+        sts = [(mdir / f).stat() for f in gguf.files]
+        return _index_for(str(mdir / gguf.file), sum(s.st_size for s in sts),
+                          max(s.st_mtime_ns for s in sts))
     except Exception:
         return None
 

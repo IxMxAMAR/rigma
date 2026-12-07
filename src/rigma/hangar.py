@@ -17,7 +17,7 @@ from pathlib import Path
 from pydantic import ValidationError
 
 from .atomicio import atomic_write_json, atomic_write_text
-from .gguf_meta import GgufParseError, inspect_gguf
+from .gguf_meta import GgufParseError, inspect_gguf, split_parts
 from .models import GgufFile, MIN_LAUNCH_CTX, ModelSpec, MoESpec
 from .runtime import rigma_home
 
@@ -201,6 +201,13 @@ def model_file_path(file: str) -> Path:
     return p
 
 
+def gguf_on_disk(gguf: GgufFile) -> bool:
+    """Every file of this quant is in the models folder: a split model with a
+    part missing is not on disk, because llama.cpp refuses to load it."""
+    mdir = models_dir()
+    return all((mdir / f).is_file() for f in gguf.files)
+
+
 def _slugify(name: str) -> str:
     s = re.sub(r"[^a-z0-9.]+", "-", name.lower()).strip("-.")
     return s or "custom-model"
@@ -240,6 +247,8 @@ def _quant_from_name(fname: str) -> str:
 
 
 _TOKEN_SPLIT = re.compile(r"[-_.]+")
+# A split quant's part number is not a variant axis ("Q2_K-00001-of-00003").
+_SPLIT_STEM = re.compile(r"-\d{5}-of-\d{5}$", re.IGNORECASE)
 
 
 def quant_variants(files: list[str]) -> list[tuple[str, list[str]]]:
@@ -258,7 +267,7 @@ def quant_variants(files: list[str]) -> list[tuple[str, list[str]]]:
     import os as _os
     from collections import Counter
     from pathlib import Path as _P
-    stems = [_P(f).stem for f in files]
+    stems = [_SPLIT_STEM.sub("", _P(f).stem) for f in files]
     tags = [_quant_from_name(f) for f in files]
     # For names carrying no quant tag at all (SC117's APEX ships I-Compact /
     # I-Quality / I-Balanced) there is nothing to anchor on, so the label is
@@ -566,14 +575,13 @@ def heal_spec(spec: ModelSpec) -> ModelSpec:
     # a quant downloaded after the last heal still needs its own MTP answer, and
     # one read before the draft-head family existed needs that answer too
     unprobed = [g for g in spec.ggufs
-                if (g.mtp is None or g.draft_head is None)
-                and (mdir / g.file).is_file()]
+                if (g.mtp is None or g.draft_head is None) and gguf_on_disk(g)]
     if not stale and not unprobed:
         return spec                        # nothing to do: the common path
     probed = {}
     targets = {g.file for g in unprobed}
     if stale:
-        local = next((g for g in spec.ggufs if (mdir / g.file).is_file()), None)
+        local = next((g for g in spec.ggufs if gguf_on_disk(g)), None)
         if local is not None:
             targets.add(local.file)
     for name in targets:
@@ -712,6 +720,7 @@ def merge_repo_files(spec: ModelSpec, rf: dict, *,
     known = {g.file: g for g in spec.ggufs}
     listed = [g["file"] for g in (rf.get("ggufs") or [])]
     sizes = {g["file"]: g["bytes"] for g in (rf.get("ggufs") or [])}
+    parts = {g["file"]: g.get("part_bytes", []) for g in (rf.get("ggufs") or [])}
     kept = [f for f in known
             if f not in sizes and (f in on_disk or known[f].repo == "local")]
     files = listed + kept
@@ -724,10 +733,12 @@ def merge_repo_files(spec: ModelSpec, rf: dict, *,
         prev = known.get(fname)
         if prev is not None:
             ggufs.append(prev.model_copy(update={
-                "quant": label, "bytes": sizes.get(fname, prev.bytes)}))
+                "quant": label, "bytes": sizes.get(fname, prev.bytes),
+                "part_bytes": parts.get(fname, prev.part_bytes)}))
         else:
             ggufs.append(GgufFile(repo=repo, file=fname,
-                                  bytes=sizes.get(fname, 0), quant=label))
+                                  bytes=sizes.get(fname, 0), quant=label,
+                                  part_bytes=parts.get(fname, [])))
     update: dict = {"ggufs": ggufs}
     mm = rf.get("mmproj")
     if mm and (spec.mmproj is None or spec.mmproj.file != mm["file"]):
@@ -817,11 +828,10 @@ def file_has_mtp(gguf: GgufFile) -> bool | None:
     """
     if gguf.mtp is not None:
         return gguf.mtp
-    path = models_dir() / gguf.file
-    if not path.is_file():
+    if not gguf_on_disk(gguf):
         return None
     try:
-        return inspect_gguf(path).spec_fields.get("mtp")
+        return inspect_gguf(models_dir() / gguf.file).spec_fields.get("mtp")
     except (GgufParseError, OSError, ValueError):
         return None
 
@@ -904,7 +914,7 @@ def _file_owner_slug(file: str, *, exclude: str = "") -> str | None:
     def _claims(spec: ModelSpec | None) -> bool:
         if spec is None or spec.slug == exclude:
             return False
-        return any(g.file == file for g in spec.ggufs)
+        return any(file in g.files for g in spec.ggufs)
 
     try:
         for f in sorted(custom_dir().glob("*.json")):
@@ -945,8 +955,16 @@ def install_model(path: str | Path, attach_to: str | None = None) -> ModelSpec:
         info = inspect_gguf(src)
     except GgufParseError as e:
         raise HangarError(str(e)) from e
+    # a split model moves as a whole: llama.cpp finds the parts beside part 1
+    srcs = [src.with_name(n) for n in split_parts(src.name)]
+    missing = [p.name for p in srcs if not p.is_file()]
+    if missing:
+        raise HangarError(f"{src.name} is part 1 of a split model and "
+                          f"{', '.join(missing)} is not beside it")
 
     if info.is_mmproj:
+        if len(srcs) > 1:
+            raise HangarError("a split vision projector can't be installed")
         if not attach_to:
             raise HangarError(
                 "this file is a vision projector (mmproj) — install the "
@@ -983,18 +1001,21 @@ def install_model(path: str | Path, attach_to: str | None = None) -> ModelSpec:
         raise HangarError(
             "gguf header is missing attention metadata — Rigma can't "
             "compute memory fit for this file")
-    size = src.stat().st_size
+    sizes = [p.stat().st_size for p in srcs]
+    size = sum(sizes)
     moe = moe_from_probe(f, size)
-    dest = models_dir() / src.name
-    if dest.exists():
-        # same filename may back a DIFFERENT model (generic quantizer names) —
-        # overwriting could destroy the running engine's weights
-        raise HangarError(f"{dest.name} already exists in Rigma's models "
-                          "folder — rename the file and try again")
+    dests = [models_dir() / p.name for p in srcs]
+    for dest in dests:
+        if dest.exists():
+            # same filename may back a DIFFERENT model (generic quantizer names)
+            # — overwriting could destroy the running engine's weights
+            raise HangarError(f"{dest.name} already exists in Rigma's models "
+                              "folder — rename the file and try again")
     spec = ModelSpec(
         slug=slug, family=info.arch or "custom", kind=f["kind"],
-        ggufs=[GgufFile(repo="local", file=dest.name, bytes=size,
-                        quant=_quant_from_name(dest.name), mtp=f.get("mtp"),
+        ggufs=[GgufFile(repo="local", file=src.name, bytes=size,
+                        part_bytes=sizes if len(sizes) > 1 else [],
+                        quant=_quant_from_name(src.name), mtp=f.get("mtp"),
                         draft_head=f.get("draft_head"),
                         lazy_bytes=f.get("lazy_bytes", 0))],
         moe=moe, license="custom import", use_cases=["general"],
@@ -1004,9 +1025,14 @@ def install_model(path: str | Path, attach_to: str | None = None) -> ModelSpec:
     # spec first, then move: if the move fails, drop the orphan spec so the
     # library never lists a model whose file isn't there
     _write_spec(spec)
+    moved = []
     try:
-        _move(src, dest)
+        for a, b in zip(srcs, dests):
+            _move(a, b)
+            moved.append((a, b))
     except OSError:
+        for a, b in reversed(moved):     # a half-installed split loads nowhere
+            _move(b, a)
         custom_spec_path(slug).unlink(missing_ok=True)   # AUDIT F07-1: confined
         raise
     return spec
@@ -1077,7 +1103,7 @@ def list_models(registry=None, profile=None, *, kv: str = "",
         quants = []
         for g, label, (base, variants), fit in zip(spec.ggufs, labels,
                                                    axes, fits):
-            on_disk = (mdir / g.file).exists()
+            on_disk = gguf_on_disk(g)
             used += g.bytes if on_disk else 0
             # reference quality for the FORMAT — None when the repo uses its own
             # naming (I-Compact etc.), because no published figure exists for
@@ -1171,23 +1197,24 @@ def delete_file(slug: str, file: str, registry=None) -> None:
     spec = reg.models.get(slug)
     if spec is None:
         raise HangarError(f"unknown model: {slug}")
-    known = {g.file for g in spec.ggufs}
-    if spec.mmproj is not None:
-        known.add(spec.mmproj.file)
-    if file not in known:
+    gguf = next((g for g in [*spec.ggufs, spec.mmproj]
+                 if g is not None and g.file == file), None)
+    if gguf is None:
         raise HangarError(f"{file} does not belong to {slug}")
     state = st.read_state()
     if state and state.get("model") == slug and \
             file in _running_files(state, reg):
         raise HangarError("that file is running right now — stop or "
                           "switch models first")
-    target = model_file_path(file)   # AUDIT 13-4: confined, not a raw join
+    # AUDIT 13-4: confined, not a raw join; every part of a split model
+    targets = [model_file_path(f) for f in gguf.files]
     with _PULL_LOCK:
         _cancel_pull(slug, file)     # AUDIT 07-4: stop the worker before unlink
-        if not target.exists():
+        if not any(t.exists() for t in targets):
             raise HangarError(f"{file} is not on disk")
-        target.unlink()
-        _discard_partial(target)   # AUDIT F27: docs/audit-2026-09-04-full.md
+        for target in targets:
+            target.unlink(missing_ok=True)
+            _discard_partial(target)   # AUDIT F27: docs/audit-2026-09-04-full.md
 
 
 def delete_model(slug: str, registry=None) -> None:
@@ -1206,9 +1233,10 @@ def delete_model(slug: str, registry=None) -> None:
     for g in spec.ggufs:
         with _PULL_LOCK:               # AUDIT 07-4: cancel before unlink
             _cancel_pull(slug, g.file)
-            path = model_file_path(g.file)   # AUDIT 13-4: confined
-            path.unlink(missing_ok=True)
-            _discard_partial(path)
+            for name in g.files:
+                path = model_file_path(name)   # AUDIT 13-4: confined
+                path.unlink(missing_ok=True)
+                _discard_partial(path)
     if spec.mmproj is not None:
         with _PULL_LOCK:
             _cancel_pull(slug, spec.mmproj.file)
@@ -1330,6 +1358,9 @@ def start_pull(slug: str, file: str, registry=None) -> dict:
                           "exist on this machine")
     key = f"{slug}::{file}"
     repo, want = gguf.repo, gguf.bytes
+    # (name, size) per file; a split model's size per part, 0 where unknown
+    parts = list(zip(gguf.files, gguf.part_bytes or [want if len(gguf.files) == 1
+                                                     else 0] * len(gguf.files)))
     with _PULL_LOCK:
         if key in _PULLS and _PULLS[key]["status"] == "downloading":
             return _PULLS[key]
@@ -1352,29 +1383,32 @@ def start_pull(slug: str, file: str, registry=None) -> dict:
         # loader and the fit math all look up, so writing this file under a
         # different name would leave the spec pointing at a file that is not
         # there. Saying so is the only honest outcome.
-        target = model_file_path(file)
-        if target.exists():
-            owner = _file_owner_slug(file, exclude=slug)
+        for name, _size in parts:
+            if not model_file_path(name).exists():
+                continue
+            owner = _file_owner_slug(name, exclude=slug)
             if owner is not None and owner != slug:
                 raise HangarError(
-                    f"{file} is already on disk as part of {owner}. A model "
+                    f"{name} is already on disk as part of {owner}. A model "
                     f"file is identified by its filename, so pulling it here "
                     f"would overwrite that model's file. Remove {owner} first, "
                     f"or keep the two apart by renaming.")
         # AUDIT 07-5: refuse BEFORE spawning the thread. A file already on disk
         # downloads nothing, so it needs no room; a file whose size the repo did
         # not state cannot be judged and is left to the write's own OSError.
-        if want and not target.exists():
+        missing = sum(size for name, size in parts
+                      if not model_file_path(name).exists())
+        if want and missing:
             try:
                 free = shutil.disk_usage(models_dir()).free
             except OSError:
                 free = None
-            need = want + PULL_FREE_MARGIN_BYTES
+            need = missing + PULL_FREE_MARGIN_BYTES
             if free is not None and need > free:
                 short = need - free
                 raise HangarError(
                     f"not enough free space for {file}: "
-                    f"{want / 2**30:.1f} GB to download plus "
+                    f"{missing / 2**30:.1f} GB to download plus "
                     f"{PULL_FREE_MARGIN_BYTES / 2**30:.0f} GB headroom needs "
                     f"{need / 2**30:.1f} GB, but only {free / 2**30:.1f} GB is "
                     f"free — {short / 2**30:.1f} GB short. Free some space or "
@@ -1391,10 +1425,16 @@ def start_pull(slug: str, file: str, registry=None) -> dict:
             # What the registry says this file IS. gguf.bytes was in scope all
             # along and drove nothing but the progress bar; gguf.sha256 was
             # declared in models.py and read nowhere at all.
-            _download_file(repo, file, model_file_path(file),   # AUDIT 13-4
-                           lambda n: _PULLS[key].update(done=n),
-                           expect_bytes=want, sha256=gguf.sha256,
-                           cancelled=_cancelled)
+            # A split model is its parts in order, one progress bar across them;
+            # a part already on disk is verified and skipped by _download_file.
+            base = 0
+            for name, size in parts:
+                _download_file(repo, name, model_file_path(name),   # AUDIT 13-4
+                               lambda n, base=base: _PULLS[key].update(done=base + n),
+                               expect_bytes=size,
+                               sha256=gguf.sha256 if len(parts) == 1 else None,
+                               cancelled=_cancelled)
+                base += size
             _PULLS[key]["status"] = "done"
         except Exception as e:   # surfaced via /api/models, not lost in a thread
             if _cancelled():
@@ -1692,5 +1732,8 @@ def pull_progress(file: str, total: int) -> int:
     for key, st in list(_PULLS.items()):
         if key.rsplit("::", 1)[-1] == file and st.get("status") == "downloading":
             return min(int(st.get("done", 0)), total)
-    final = model_file_path(file)   # AUDIT 13-4: confined, not a raw join
-    return min(final.stat().st_size, total) if final.exists() else 0
+    done = 0
+    for name in split_parts(file):
+        final = model_file_path(name)   # AUDIT 13-4: confined, not a raw join
+        done += final.stat().st_size if final.exists() else 0
+    return min(done, total)
