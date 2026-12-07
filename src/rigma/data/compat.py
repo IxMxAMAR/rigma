@@ -26,7 +26,7 @@ from pathlib import Path
 # docstring. Kept in step with `data/compat.yaml` by
 # `tests/test_harness_compat.py`, which fails if the two disagree.
 _FALLBACK: dict[str, str] = {
-    "rigma": "0.12.2",
+    "rigma": "0.13.0",
     "dsh": "0.2.3-alpha.4",
     "dsh_min": "0.1.7-alpha.1",
     "dsh_max": "",
