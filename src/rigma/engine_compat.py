@@ -53,6 +53,11 @@ KNOWN_TYPES: dict[int, str] = {
 MAINLINE_MAX_TYPE = 43
 MAINLINE_TYPE_COUNT = 44
 
+# The mainline table every fork Rigma has measured carries: through Q2_0 = 42.
+# `engine-register --types scan` assumes this much for a fork; a type mainline
+# appended later (F8_E4M3 = 43) is recorded only when the reference file has it.
+FORK_BASELINE_COUNT = 43
+
 # Type ids known to come from a specific fork, so the message can name the project
 # instead of saying "unknown". Each entry: (owner/repo, what it adds, why).
 FORK_TYPES: dict[int, tuple[str, str, str]] = {

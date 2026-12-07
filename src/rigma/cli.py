@@ -866,13 +866,15 @@ def engine_register(
         # (RVN-Q3_K_M, SmolLM2-Q2_K) as well as its own ternary file. Recording the
         # scan alone would therefore mark a perfectly good engine as unable to load
         # every mainline model, so the mainline baseline is included and said out
-        # loud rather than assumed silently.
-        from .engine_compat import KNOWN_TYPES
+        # loud rather than assumed silently. Only the baseline a fork is known to
+        # carry: the whole current table claimed F8_E4M3 for builds that predate it.
+        from .engine_compat import FORK_BASELINE_COUNT, KNOWN_TYPES
+        baseline = {t for t in KNOWN_TYPES if t < FORK_BASELINE_COUNT}
         scanned = set(idx.type_counts)
-        known = sorted(set(KNOWN_TYPES) | scanned)
+        known = sorted(baseline | scanned)
         types_known = True
         typer.echo(f"  scanned {len(scanned)} type(s) from {Path(reference).name}; "
-                   f"assuming mainline's {len(KNOWN_TYPES)} as well "
+                   f"assuming mainline's {len(baseline)} as well "
                    f"(a fork is mainline plus additions)")
     elif types.strip():
         try:

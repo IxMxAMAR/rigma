@@ -193,3 +193,28 @@ def test_restore_hint_names_the_source_so_the_owner_can_undo_it(tmp_path):
 
 def test_restore_hint_is_empty_for_an_unknown_engine(tmp_path):
     assert er.restore_hint("nope", tmp_path) == ""
+
+
+def test_a_scan_assumes_only_the_mainline_table_forks_carry(tmp_path, monkeypatch):
+    """The scan added mainline's whole current table, so a fork that predates
+    F8_E4M3 = 43 was recorded as loading it. The reference proves a newer type."""
+    from types import SimpleNamespace
+    from typer.testing import CliRunner
+    import rigma.gguf_meta as gm
+    from rigma import cli, engine_build
+    monkeypatch.setenv("RIGMA_HOME", str(tmp_path))
+    exe = tmp_path / "llama-server.exe"
+    exe.write_bytes(b"")
+    monkeypatch.setattr(engine_build, "read_build", lambda p: SimpleNamespace(
+        ok=False, identity="", reason="not run"))
+    counts = {0: 1, 30: 1, 142: 100}
+    monkeypatch.setattr(gm, "read_tensor_index", lambda p: SimpleNamespace(
+        type_counts=counts, types_complete=True))
+    args = ["engine-register", "prism", str(exe), "--types", "scan",
+            "--reference", str(tmp_path / "ref.gguf")]
+    assert CliRunner().invoke(cli.app, args).exit_code == 0
+    types = er.load(tmp_path)["prism"].types
+    assert 42 in types and 142 in types and 43 not in types
+    counts[43] = 1
+    assert CliRunner().invoke(cli.app, args).exit_code == 0
+    assert 43 in er.load(tmp_path)["prism"].types
