@@ -706,7 +706,8 @@ _EFFORT_ORDER = ("minimal", "low", "medium", "high", "xhigh", "max")
 
 
 async def _template_efforts(client, state: dict) -> tuple[str, ...]:
-    key = (state.get("model", ""), state.get("engine_pid"))
+    key = (state.get("model", ""), state.get("engine_pid"),
+           state.get("engine_started_at"))
     if key in _TEMPLATE_EFFORTS:
         return _TEMPLATE_EFFORTS[key]
     try:
@@ -722,7 +723,9 @@ async def _template_efforts(client, state: dict) -> tuple[str, ...]:
     elif not caps["supports_reasoning_effort"]:
         levels = ()
     else:
-        levels = tuple(caps.get("reasoning_effort_levels") or ()) or _UNPUBLISHED_EFFORTS
+        published = caps.get("reasoning_effort_levels")
+        levels = (tuple(lv for lv in published if isinstance(lv, str))
+                  if isinstance(published, list) else ()) or _UNPUBLISHED_EFFORTS
     _TEMPLATE_EFFORTS[key] = levels
     return levels
 

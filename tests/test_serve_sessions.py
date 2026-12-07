@@ -855,6 +855,21 @@ def test_an_engine_that_does_not_publish_levels_gets_the_qwen38_set(
     assert _effort_sent(c, sid, oai_upstream, "medium") == "medium"
 
 
+def test_a_malformed_level_list_is_read_as_unpublished(
+        tmp_path, monkeypatch, oai_upstream):
+    """A string was split into letters and an int raised, so the turn lost its
+    level or failed; neither is a list of levels."""
+    monkeypatch.setenv("RIGMA_HOME", str(tmp_path))
+    monkeypatch.setattr(serve, "_TEMPLATE_EFFORTS", {})
+    oai_upstream.set_props({"chat_template_caps": {
+        "supports_reasoning_effort": True, "reasoning_effort_levels": "high"}})
+    c = TestClient(build_app(upstream_port=oai_upstream.port, default_prompt=""))
+    sid = c.post("/api/sessions", json={}).json()["id"]
+    c.post(f"/api/sessions/{sid}", json={"title": "odd engine"})
+
+    assert _effort_sent(c, sid, oai_upstream, "medium") == "medium"
+
+
 def test_a_template_without_effort_gets_thinking_but_no_level(
         tmp_path, monkeypatch, oai_upstream):
     monkeypatch.setenv("RIGMA_HOME", str(tmp_path))
