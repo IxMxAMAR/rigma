@@ -49,7 +49,7 @@ def test_a_chosen_folder_comes_back_as_a_path(monkeypatch):
 @pytest.mark.parametrize("want", ["D:\\Café", "D:\\Müsik", "C:\\Users\\Bjö€rn",
                                   "D:\\日本"])
 def test_a_non_ascii_folder_survives_the_round_trip(monkeypatch, want):
-    # REVIEW-2026-11 tools-harness-3 / frontend-4. Windows PowerShell writes a
+    # Windows PowerShell writes a
     # redirected stdout in the OEM code page (cp437 here) and Python read it in
     # the ANSI one (cp1252): `Café` came back `Caf‚` and was saved as the
     # workspace, `Müsik` crashed the reader. This fake does what that pair did,

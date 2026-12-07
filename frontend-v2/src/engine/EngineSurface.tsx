@@ -41,14 +41,14 @@ export default function EngineSurface() {
   const [log, setLog] = useState("");
   const [findings, setFindings] = useState<EngineFinding[]>([]);
   const [stats, setStats] = useState<UsageStats | null>(null);
-  // IMP-11: the log tail is bounded server-side; these are the client-side
+  // The log tail is bounded server-side; these are the client-side
   // filter and the copy affordance the viewer was missing.
   const [logLines, setLogLines] = useState(200);
   const [logFilter, setLogFilter] = useState("");
   const [copied, setCopied] = useState(false);
   const [busy, setBusy] = useState<string | null>(null);
   const [err, setErr] = useState<string | null>(null);
-  // A8c: what the switch said about itself — today the KV-cache restore it
+  // What the switch said about itself — today the KV-cache restore it
   // refused. The server has always returned this; `j<unknown>` and callers that
   // discarded the body kept it off the screen. Neutral, not red: a step-down
   // (a smaller KV cache than asked for) is not a failure.
@@ -62,7 +62,7 @@ export default function EngineSurface() {
       setInfo(null);
       setErr((e as Error).message);
     }
-    // IMP-7: the odometer is a local file read, so it rides the same 4s poll
+    // The odometer is a local file read, so it rides the same 4s poll
     // and a reply that finishes while this page is open moves the number.
     engineApi.stats().then(setStats).catch(() => {});
   }, []);
@@ -89,7 +89,7 @@ export default function EngineSurface() {
       }]));
   }, [info?.model]);
 
-  // IMP-11: the log tail, re-read when the model changes (a different model is
+  // The log tail, re-read when the model changes (a different model is
   // a different log) or when the user asks for more lines. A read failure
   // leaves the previous text rather than blanking the panel.
   useEffect(() => {
@@ -110,7 +110,7 @@ export default function EngineSurface() {
     setErr(null);
     setNote(null);
     try {
-      // A8c: keep the body. A switch that refused to restore the KV cache
+      // Keep the body. A switch that refused to restore the KV cache
       // answers 200 with `notice`; dropping it is why the user never saw it.
       const r = await fn();
       setNote(switchNotice(r));
@@ -217,8 +217,8 @@ export default function EngineSurface() {
             <Stat label="backend" value={String(info.backend ?? "—")} />
             {/* Which BINARY is serving. A registered third-party build can be chosen over
                 Rigma's pin when it is the only one that can load the model's tensor types,
-                so this is not derivable from the version string — and before R3-ENG-9 the
-                only way to find out was to read the process table. Shown only when a
+                so this is not derivable from the version string; without it the only way
+                to find out is to read the process table. Shown only when a
                 launch named it, so an older record shows "—" rather than implying the pin. */}
             <Stat
               label="engine"
@@ -307,7 +307,7 @@ export default function EngineSurface() {
           </div>
         </section>
 
-        {/* IMP-7: the lifetime odometer stats.json has always kept and no v2
+        {/* The lifetime odometer stats.json has always kept and no v2
             screen read. Read-only, no new endpoint. `by_model` counts tokens
             GENERATED per model; the file has no last-used stamp, so none is
             shown rather than guessed. */}
@@ -382,9 +382,9 @@ export default function EngineSurface() {
           </section>
         )}
 
-        {/* IMP-11: the reason a model failed to load is in this log, and
-            finding it used to mean opening a terminal and knowing where
-            ~/.rigma/logs is (finding 15-7). Collapsible, filterable and
+        {/* The reason a model failed to load is in this log, and
+            finding it would otherwise mean opening a terminal and knowing where
+            ~/.rigma/logs is. Collapsible, filterable and
             copyable; the tail bound is the server's own (`?lines=`). */}
         <details open className="rounded-lg bg-panel p-5">
           <summary className="cursor-pointer list-none">

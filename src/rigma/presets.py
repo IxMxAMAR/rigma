@@ -17,7 +17,7 @@ _BUILTIN_PREFIX = "usecase:"
 # uvicorn has decoded the path before routing -- which made
 # DELETE /api/presets/..%5C..%5CDocuments%5Cbudget unlink a real file on
 # Windows. Same shape as skills._SAFE_NAME, minus the space: ids here are
-# generated (token_hex), never typed.  # AUDIT F40: docs/audit-2026-09-04-full.md
+# generated (token_hex), never typed.
 _SAFE_ID = re.compile(r"^[A-Za-z0-9][A-Za-z0-9_-]{0,63}$")
 # CON, PRN, AUX, NUL, COM1-9, LPT1-9 are unopenable as files on Windows
 _WIN_DEVICE = re.compile(r"^(con|prn|aux|nul|com[1-9]|lpt[1-9])$", re.I)
@@ -67,7 +67,7 @@ def save(preset: dict) -> None:
         raise ValueError("builtin presets are read-only")
     preset["updated_at"] = time.time()
     p = _path(preset["id"])
-    # R3-STORE-10: fixed temp name -> unique temp + retried replace.
+    # Fixed temp name -> unique temp + retried replace.
     atomic_write_json(p, preset, indent=2)
 
 
@@ -90,7 +90,7 @@ def delete(preset_id: str) -> bool:
             return True
     except PresetIdError:
         pass
-    # AUDIT F40: docs/audit-2026-09-04-full.md — `list_presets` deliberately
+    # `list_presets` deliberately
     # shows a hand-placed file whose stem `_path` would refuse, so refusing to
     # delete one leaves a row in the panel that nothing can ever remove. Match
     # on the id INSIDE each file instead. Every candidate here was enumerated

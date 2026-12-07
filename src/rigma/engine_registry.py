@@ -1,8 +1,8 @@
-"""Engines that are not the pin, as first-class citizens (R3-ENG-3).
+"""Engines that are not the pin, as first-class citizens.
 
 Rigma had exactly one engine: whatever the manifest pinned. That is the right
 default and it should stay the default. But some models cannot run on mainline
-llama.cpp **at all**, and the owner hit precisely that:
+llama.cpp **at all**:
 
   * `Ternary-Bonsai-2-27B-PQ2_0` uses `GGML_TYPE_PQ2_0 = 142`, private to
     `PrismML-Eng/llama.cpp` branch `prism`. Mainline's enum stops at
@@ -10,7 +10,7 @@ llama.cpp **at all**, and the owner hit precisely that:
   * The fork also needs a runtime Walsh-Hadamard activation transform, which is a
     *behaviour* difference — a version number cannot express it.
 
-With no way to represent that, the owner installed the fork **by hand** into
+With no way to represent that, the fork had to be installed **by hand** into
 `~/.rigma/engines/b9867/rocm/` and wrote an `ENGINE-PROVENANCE.txt` beside it
 explaining what it was and how to undo it. It worked only because
 `runtime.ensure_engine` trusts a `.ready` sentinel and never checks what the binary
@@ -134,7 +134,7 @@ def save(engines: dict[str, CustomEngine], home: Path | None = None) -> None:
     p.parent.mkdir(parents=True, exist_ok=True)
     payload = {"schema": SCHEMA,
                "engines": {n: e.as_dict() for n, e in sorted(engines.items())}}
-    # R3-STORE-10: fixed temp name -> unique temp + retried replace.
+    # Fixed temp name -> unique temp + retried replace.
     atomic_write_json(p, payload, indent=1)
 
 
@@ -157,7 +157,7 @@ def for_backend(backend: str, home: Path | None = None) -> list[CustomEngine]:
     """Registered engines usable for a compute backend, best first.
 
     A registered engine with no declared backend is a candidate for any backend —
-    the owner installed it knowing what it was for, and refusing to consider it
+    it was registered knowing what it was for, and refusing to consider it
     because a field was left blank would be unhelpful.
     """
     out = [e for e in load(home).values() if not e.backend or e.backend == backend]

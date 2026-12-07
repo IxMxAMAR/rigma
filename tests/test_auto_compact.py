@@ -251,7 +251,7 @@ def test_user_rename_is_never_overwritten(home, upstream):
 
 # --- the timeout that made compaction impossible ------------------------------
 # Live 2026-08-18. Compaction posts the WHOLE session as one non-streaming
-# request with a hardcoded timeout=120.0 (serve.py). On the owner's machine the
+# request with a hardcoded timeout=120.0 (serve.py). On a typical machine the
 # measured prefill for the running model is 104 tok/s, so 120 seconds buys about
 # 12,500 tokens of prefill — while auto-compaction only fires at 0.92 * 65,536 =
 # 60,293 tokens. The trigger threshold was FIVE TIMES larger than the timeout
@@ -264,7 +264,7 @@ def test_user_rename_is_never_overwritten(home, upstream):
 def test_compact_timeout_scales_with_the_payload():
     from rigma.serve import compact_timeout
     small = compact_timeout(4_000, pp_tps=104.0)
-    big = compact_timeout(230_000, pp_tps=104.0)      # the owner's session
+    big = compact_timeout(230_000, pp_tps=104.0)      # a long session
     assert big > small
     # 57.5K tokens at 104 tok/s is ~550s of prefill alone; 120 cannot work
     assert big > 550, f"{big}s would still time out before prefill finishes"
@@ -329,7 +329,7 @@ def test_a_big_session_is_split_into_several_bounded_chunks():
 
 
 def test_one_enormous_message_still_gets_its_own_chunk():
-    """The owner's 20,000-token chapter arrives as ONE message. It cannot be
+    """A 20,000-token chapter arrives as ONE message. It cannot be
     split, but it must not drag other messages into an oversized request."""
     from rigma.serve import compact_chunks
     msgs = [{"role": "user", "content": "s" * 100},

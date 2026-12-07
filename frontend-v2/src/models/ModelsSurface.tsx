@@ -270,7 +270,7 @@ function MtpMark({ q }: { q: QuantRow }) {
   // Never read. This used to render as the same blank cell as a verified "no",
   // so a repo whose every quant carries the head looked like one where a single
   // quant did — and MTP is worth roughly a third of your tokens per second, so
-  // it steered the choice (owner, 2026-08-23).
+  // it steered the choice (2026-08-23).
   return (
     <span className="w-8 shrink-0 font-mono text-[10px] text-muted/40"
           title={"Not read yet — this file's tensor table has not been " +
@@ -296,7 +296,7 @@ function NoTemplateNotice({ card }: { card: ModelCard }) {
   if (card.has_template !== false) return null;
   // A repaired template standing in for the missing one changes the story
   // completely: the model is NOT on a fallback format. Saying otherwise was a
-  // warning that had quietly become false (owner, 2026-08-19).
+  // warning that had quietly become false (2026-08-19).
   const fixed = card.template_override === true;
   return (
     <div className={`rounded-md px-2.5 py-1.5 font-mono text-[11.5px] mb-2 ${
@@ -325,7 +325,7 @@ function QuantLine({ card, q, onAction, best, showSpec }: {
   // A8c: the switch's own note (a KV-cache restore it refused, or a cache it
   // stepped down). Neutral, not red — the load succeeded, the note says how.
   const [note, setNote] = useState<string | null>(null);
-  // D2: the first-load dialog. A load of a model the server says is a
+  // The first-load dialog. A load of a model the server says is a
   // `first_load` is held here so the user can pin how it comes up before the
   // engine actually starts.
   const [setup, setSetup] = useState(false);
@@ -337,7 +337,7 @@ function QuantLine({ card, q, onAction, best, showSpec }: {
     try {
       setNote(switchNotice(await fn()));
     } catch (e) {
-      // AUDIT F11-4: the 1.5-8s poll only re-reads /api/models, so it can show
+      // The 1.5-8s poll only re-reads /api/models, so it can show
       // that the file is still not there but never WHY the pull was refused
       // (bad repo, dead network, full disk). Keep the server's sentence on the
       // row instead of discarding it.
@@ -346,7 +346,7 @@ function QuantLine({ card, q, onAction, best, showSpec }: {
     setBusy(false);
     onAction();
   };
-  /** D2: `GET .../defaults` first. `first_load` is the server's own signal —
+  /** `GET .../defaults` first. `first_load` is the server's own signal —
    *  nothing is pinned and no turn has ever finished — and it is the only
    *  honest moment to ask how the model should come up. A failed read must not
    *  block the load: it falls through to the switch exactly as before. */
@@ -393,7 +393,7 @@ function QuantLine({ card, q, onAction, best, showSpec }: {
       {/* The one cell allowed to give way. Everything else in the row is a
           fixed column, so without something shrinkable a long quant name plus
           the "best here" badge pushed the action button clean outside the card
-          (owner, 2026-08-23). A truncated name is the right thing to lose. */}
+          (2026-08-23). A truncated name is the right thing to lose. */}
       <span className={`font-mono text-[12.5px] w-24 shrink-0 truncate ${
         q.fit?.ok === false && !q.fit.error ? "text-muted" : ""}`} title={q.file}>
         {q.quant}
@@ -657,13 +657,13 @@ function Card({ card, onAction }: { card: ModelCard; onAction: () => void }) {
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState<string | null>(null);
   const [note, setNote] = useState<string | null>(null);
-  // D2: `run` asks the server whether this is a first load before it switches.
+  // `run` asks the server whether this is a first load before it switches.
   // `setup` holds the dialog open across that question; `showDefaults` opens it
   // from the card itself, so a model that has already been loaded can still
   // have its defaults edited.
   const [setup, setSetup] = useState(false);
   const [showDefaults, setShowDefaults] = useState(false);
-  // D4b: reprobe / rename, custom models only (the routes refuse a registry
+  // Reprobe / rename, custom models only (the routes refuse a registry
   // spec with a 409 and their own sentence).
   const [renaming, setRenaming] = useState(false);
   const [renameText, setRenameText] = useState("");
@@ -679,14 +679,14 @@ function Card({ card, onAction }: { card: ModelCard; onAction: () => void }) {
     try {
       setNote(switchNotice(await engineApi.switchTo(card.slug)));
     } catch (e) {
-      // AUDIT F11-4: a refused switch is not "still polling"
+      // A refused switch is not "still polling"
       setErr((e as Error).message);
     }
     setBusy(false);
     onAction();
   };
 
-  /** D2: the server's own `first_load` decides whether to ask first. A failed
+  /** The server's own `first_load` decides whether to ask first. A failed
    *  read falls through to the switch — an unreachable defaults route must not
    *  make a model unloadable. */
   const load = async () => {
@@ -708,7 +708,7 @@ function Card({ card, onAction }: { card: ModelCard; onAction: () => void }) {
     onAction();
   };
 
-  /** D4b: re-read the gguf. The route may spend a ranged header read over the
+  /** Re-read the gguf. The route may spend a ranged header read over the
    *  network, which is why it is explicit; the server's 409 sentence ("not a
    *  custom model…", "nothing of X is downloaded…") is shown verbatim. */
   const reprobe = async () => {
@@ -724,7 +724,7 @@ function Card({ card, onAction }: { card: ModelCard; onAction: () => void }) {
     onAction();
   };
 
-  /** D4b: rename a custom model. The route carries the repaired template and
+  /** Rename a custom model. The route carries the repaired template and
    *  the calibration rows with it, and refuses with its own sentence when the
    *  name is unusable, taken, or the model is running. */
   const rename = async () => {
@@ -934,7 +934,7 @@ function RepoPreview({ id, cfg }: { id: string; cfg: FitConfig }) {
     engineApi.hfRepo(id, cfg)
       .then((r) => {
         if (!live) return;
-        // AUDIT F11-3: the preview renders r.capabilities/r.ggufs directly
+        // The preview renders r.capabilities/r.ggufs directly
         if (!Array.isArray(r?.ggufs) || !Array.isArray(r?.capabilities)) {
           setErr("the repo API returned an unexpected body");
           return;
@@ -1033,7 +1033,7 @@ function HfSearch({ onAdded, cfg, inputRef }: {
   // family concluded the repo they wanted did not exist and gave up.
   const [shown, setShown] = useState(8);
   const timer = useRef<number | null>(null);
-  // AUDIT F11-9: clearing the box cancelled only the PENDING timer. A request
+  // Clearing the box cancelled only the PENDING timer. A request
   // already in flight still resolved and called setHits, so repos appeared under
   // an empty search field — and `q.trim() === ""` suppressed the "no match"
   // line, so nothing contradicted them. Typing fast had the same race. Every
@@ -1050,7 +1050,7 @@ function HfSearch({ onAdded, cfg, inputRef }: {
       try {
         const d = await engineApi.hfSearch(text);
         if (mine !== seq.current) return;   // a newer query owns the box now
-        // AUDIT F11-3: a non-array body would reach hits.slice() in render
+        // A non-array body would reach hits.slice() in render
         if (!Array.isArray(d)) { setHits([]); setState("err"); return; }
         setHits(d);
         setState("idle");
@@ -1244,7 +1244,7 @@ export default function ModelsSurface() {
   // IMP-10: the empty state's action focuses the HF search box above.
   const hfRef = useRef<HTMLInputElement>(null);
   const refresh = useCallback(async () => {
-    // AUDIT F11-3: check the body shape before it reaches render. A probe
+    // Check the body shape before it reaches render. A probe
     // failure or a body without `models` used to be swallowed ("keep last"),
     // and on a cold load the page said "No models yet" — sending the user to
     // download one they already had.

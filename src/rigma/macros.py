@@ -152,7 +152,6 @@ def is_effectful(steps: list[dict], *, allow_code: bool = True) -> bool:
     the live session dict, the macro marks the session dirty, and it stays on
     after the macro ends. Judging the step list against the pre-macro value was
     how a "will run read-only steps" preview handed the model run_shell.
-    # AUDIT F42: docs/audit-2026-09-04-full.md
     """
     code = bool(allow_code)
     for step in steps or []:
@@ -191,7 +190,6 @@ def preview_line(macro: dict, ctx: dict, *, allow_code: bool = True) -> str:
             # the sentence has to name the elevation -- and say that it
             # outlives the macro -- or the user confirms a preview that never
             # mentioned the thing being switched on
-            # AUDIT F42: docs/audit-2026-09-04-full.md
             st = s.get("set") if isinstance(s.get("set"), dict) else {}
             on = [label for f, label in (("allow_code", "code execution"),
                                          ("use_tools", "tools"))

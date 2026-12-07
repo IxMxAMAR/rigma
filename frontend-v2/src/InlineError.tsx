@@ -2,8 +2,7 @@
 //
 // Distinct from LoadError: there is nothing to retry, and the list is unchanged.
 // It exists because `await fetch(...DELETE)` followed by a refresh renders a
-// refused delete as a successful one — the row simply stays, with no reason
-// (AUDIT F11-4).
+// refused delete as a successful one — the row simply stays, with no reason.
 export default function InlineError({ message }: { message: string }) {
   return (
     <div role="alert"

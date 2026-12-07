@@ -196,7 +196,7 @@ def test_not_a_gguf_raises(tmp_path):
         read_metadata(p)
 
 
-# --- 06R3-8: the version check was a floor only ------------------------------
+# --- the version check was a floor only ------------------------------
 
 def _gguf_version(version: int, kvs=()) -> bytes:
     return (b"GGUF" + struct.pack("<I", version) + struct.pack("<Q", 0)
@@ -212,7 +212,7 @@ def test_the_versions_this_reader_implements_are_accepted():
 
 @pytest.mark.parametrize("version", [0, 1, 4, 5, 100, 2**32 - 1])
 def test_an_unknown_gguf_version_is_refused_by_name(version):
-    """06R3-8: `if version < 2` accepted EVERY later version, so a v4+ header was
+    """`if version < 2` accepted EVERY later version, so a v4+ header was
     parsed as if it were v2/v3 and every field was silently wrong. The layouts
     this module implements are exactly v2 and v3 — both pinned engines define
     GGUF_VERSION 3 (mainline b9867 ggml/include/gguf.h and
@@ -365,10 +365,10 @@ def test_parameter_and_expert_counts_come_from_tensor_dims(tmp_path):
     assert info.spec_fields["expert_params"] == 400
 
 
-# --- 06R3-9: a tensor dimension that overflows is not a plausible count ------
+# --- a tensor dimension that overflows is not a plausible count ------
 
 def test_an_overflowing_tensor_dimension_is_refused_not_multiplied(tmp_path):
-    """06R3-9: rank 8 with every dim 2**64-1 multiplied out to a 3.4e153-element
+    """Rank 8 with every dim 2**64-1 multiplied out to a 3.4e153-element
     count. Python has no overflow, so the number survived every downstream
     ratio — `moe_from_probe` kept a plausible-looking expert share and
     `measured_bpw` reported a -100% drift as a real finding. A file with more
@@ -421,9 +421,9 @@ def test_capability_needles_cover_real_template_dialects(tmp_path, template, cap
     assert cap in info.capabilities
 
 
-# --- A2d: an unrecognised recurrent geometry is UNKNOWN, not zero -------------
+# --- an unrecognised recurrent geometry is UNKNOWN, not zero -------------
 #
-# The fit charges the hybrid's per-sequence RS buffer (A2). Three header shapes
+# The fit charges the hybrid's per-sequence RS buffer. Three header shapes
 # gave it a confident zero instead: a pure-Mamba header (ssm.* and no attention
 # pattern at all), an explicit `attention.recurrent_layers` array (whose
 # semantics this module does not model), and a partial ssm.* set (which charges
@@ -486,7 +486,7 @@ def test_a_partial_ssm_geometry_is_unknown_not_s_only(tmp_path):
 
 
 def test_a_fully_declared_hybrid_geometry_is_known(tmp_path):
-    """The negative control: the owner's real qwen35 shape must NOT be flagged,
+    """The negative control: a real qwen35 shape must NOT be flagged,
     or every hybrid would lose its RS charge."""
     kvs = _qwen35(interval=4) + [
         _kv_u32(b"qwen35.ssm.inner_size", 6144),

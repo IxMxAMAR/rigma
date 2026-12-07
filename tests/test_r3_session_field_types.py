@@ -1,6 +1,6 @@
-"""R3-1: every mutable session field is type-checked on write.
+"""Every mutable session field is type-checked on write.
 
-`validate_field_types` was added by run 2 (AUDIT 01-3) but only `confirm_exec`
+`validate_field_types` was added earlier but only `confirm_exec`
 got a real type. The other booleans in MUTABLE_FIELDS were copied through, and
 `bool("false")` is True — so a client that sent the quoted form of "no" turned
 the switch (two of them grants: `allow_absolute_reads`, `allow_outbound_post`)
@@ -8,9 +8,8 @@ ON, and the UI's `grants.readGrants`, which honours only a literal `true`,
 displayed the grant as off. `authors_note_depth` and `max_tool_rounds` accepted
 a string that reached `int(...)` in build_messages / _round_cap.
 
-Run 2 had already learned this lesson twice — 09-6 for methods/macros
-(`macros._as_bool`) and 13-3 for `confirm_exec` alone — and never applied it to
-the HTTP PATCH surface.
+The same lesson was already applied to methods/macros (`macros._as_bool`) and
+to `confirm_exec` alone, but never to the HTTP PATCH surface.
 """
 import pytest
 from fastapi.testclient import TestClient
@@ -111,12 +110,12 @@ def test_null_still_coerces_to_the_empty_value(client):
 
 
 def test_the_read_side_agrees_with_the_ui_about_a_grant(client):
-    """The asymmetry R3-1 closes: `grants.readGrants` honours only a literal
+    """The read/write asymmetry: `grants.readGrants` honours only a literal
     `true`, so a stored "yes" was DISPLAYED as off while the server's bool()
     read it as a grant. After the write guard no HTTP write can store one.
 
-    The second half is the latent KeyError: 13-2's two grants were never added
-    to `_SESSION_DEFAULTS` (13-3's `confirm_exec` was), so a chat that predates
+    The second half is the latent KeyError: the two newer grants were never added
+    to `_SESSION_DEFAULTS` (`confirm_exec` was), so a chat that predates
     them loads without the keys and a subscripting reader raises.
     """
     sid = client.post("/api/sessions", json={"title": "g"}).json()["id"]

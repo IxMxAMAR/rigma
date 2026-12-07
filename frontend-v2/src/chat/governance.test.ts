@@ -717,7 +717,7 @@ describe("sandboxTone", () => {
   });
 });
 
-// R6-ACP: an mcode ACP permission decision reaches this SAME fold.
+// An mcode ACP permission decision reaches this SAME fold.
 //
 // `drive_turn_acp` translates ACP's permission answer into `approval/asked` +
 // `approval/decided` rather than inventing a second vocabulary, which is why
@@ -725,7 +725,7 @@ describe("sandboxTone", () => {
 // the Python side actually emits — an `asked` with a title and no outcome, then a
 // `decided` carrying only the id and the outcome — so a change on either side of the
 // seam is caught here rather than showing as a blank row in the panel.
-describe("R6-ACP: mcode's permission decision on the shared trail", () => {
+describe("mcode's permission decision on the shared trail", () => {
   const acpAsked = (id: string, toolName: string) => ({
     event: "approval/asked",
     data: { id, toolName, reason: "decided by Rigma's policy", auto: false },
@@ -775,14 +775,14 @@ describe("R6-ACP: mcode's permission decision on the shared trail", () => {
   });
 });
 
-// R6-ACP-APPROVE: the flag that decides whether a button is DRAWN.
+// The flag that decides whether a button is DRAWN.
 //
 // `awaiting` is set only by mcode over ACP, where the server sends
 // `session/request_permission` and blocks until answered. A DSH ask with no decision
 // is pending in the audit trail but can never be answered over that wire, so the
 // button must key on this flag and NOT on "no outcome yet" — otherwise Rigma promises
 // something the connection cannot do.
-describe("R6-ACP-APPROVE: awaiting is what arms the answer buttons", () => {
+describe("awaiting is what arms the answer buttons", () => {
   it("keeps the flag on an ask that a transport is waiting on", () => {
     const g = foldApproval(EMPTY_GOVERNANCE, {
       event: "approval/asked",

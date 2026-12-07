@@ -90,7 +90,7 @@ export function normaliseGoal(payload: unknown): NormalGoal | null {
 /**
  * Whether this payload is DSH telling us the goal was CLEARED.
  *
- * R4-GOAL-1. `goal/change` is a union, not a snapshot: an ordinary change is
+ * `goal/change` is a union, not a snapshot: an ordinary change is
  * `{operation: "set"|..., goal: {...}}`, but a clear is
  * `{operation: "clear", cleared: true, clearedAt}` with NO `goal` key at all.
  * Both used to fold to the same thing here — `null` — and the store then kept

@@ -1,4 +1,4 @@
-"""10-R3-16: the conflict gate must not act on a snapshot taken before its await.
+"""The conflict gate must not act on a snapshot taken before its await.
 
 `add_consolidated` nominates a candidate from the rows it read BEFORE awaiting
 the model's verdict. A second Rigma process can rewrite that row while the gate

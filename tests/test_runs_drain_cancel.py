@@ -1,4 +1,4 @@
-"""AUDIT 03-4: /stop must cancel the in-flight engine request, not orphan it.
+"""/stop must cancel the in-flight engine request, not orphan it.
 
 `_drain_turn` awaited `asyncio.wait({task}, ...)` around a long-lived
 `agen.__anext__()` task. Cancelling the DRIVER task (which is what stop_run

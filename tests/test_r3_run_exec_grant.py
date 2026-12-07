@@ -78,7 +78,7 @@ def _client(port):
 
 
 def _wait(client, rid, timeout=25):
-    # R5-TESTWAIT: this used to `return client.get(...)` on timeout, i.e. hand
+    # This used to `return client.get(...)` on timeout, i.e. hand
     # back whatever the run happened to be — usually still `running`. Every caller
     # then asserted against a state the test had explicitly waited to leave, so a
     # timing failure surfaced as a wrong-state assertion far from the cause. It is

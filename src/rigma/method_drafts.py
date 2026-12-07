@@ -27,16 +27,16 @@ log = logging.getLogger(__name__)
 # (GET /api/methods/draft/{did}). Starlette's {param} converter is [^/]+, so
 # it stops %2f but not %5c, and uvicorn decodes before routing -- so on Windows
 # "..%5C..%5Cfoo" read and unlinked outside ~/.rigma. Same guard as
-# skills._path_for.  # AUDIT F40: docs/audit-2026-09-04-full.md
+# skills._path_for.
 _SAFE_ID = re.compile(r"^[A-Za-z0-9][A-Za-z0-9_-]{0,63}$")
 # CON, PRN, AUX, NUL, COM1-9, LPT1-9 are unopenable as files on Windows
 _WIN_DEVICE = re.compile(r"^(con|prn|aux|nul|com[1-9]|lpt[1-9])$", re.I)
 
-# 10-R3-17: a draft was only ever removed by promote(), so a creation chat the
+# 10-a draft was only ever removed by promote(), so a creation chat the
 # user abandons left its file in ~/.rigma/method_drafts forever -- the store
 # had no budget at all. It is now capped, and the least-recently-written
 # drafts are reaped when a new one is created. MAX_DRAFTS is a product default
-# the owner may want to change (OWNER-DECISIONS.md, OD-7).
+# that may want to change.
 MAX_DRAFTS = 20
 # A draft is "in use" while its creation chat is alive, and that chat rewrites
 # the draft on every builder tool call -- so a draft written inside this window
@@ -142,7 +142,7 @@ def load(did: str) -> dict | None:
         # normalize() is inside the guard too: it does bare int()/list()/
         # dict()/.items() on whatever is in the file, so a hand-edited draft
         # with one wrong-typed key used to raise out of GET /api/methods/draft
-        # instead of 404-ing.  # AUDIT F43: docs/audit-2026-09-04-full.md
+        # instead of 404-ing.
         return ms.normalize({**raw, "builtin": False})
     except Exception:
         return None            # a corrupt draft loses one draft, not the app

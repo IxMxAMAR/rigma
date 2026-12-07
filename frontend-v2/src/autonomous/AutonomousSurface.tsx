@@ -47,7 +47,7 @@ interface Run extends RunSummary {
   activity?: { kind: string; text: string }[];
   log_tail?: string;
   pending_question?: { q: string } | null;
-  /** IMP-8: the budget the run is judged against. `iter_ceiling` is present
+  /** The budget the run is judged against. `iter_ceiling` is present
    *  only on a restarted run; `deadline` is an absolute epoch (runs.create). */
   iter_ceiling?: number;
   deadline?: number;
@@ -75,22 +75,22 @@ const RESTARTABLE = new Set([
   "interrupted", "stopped", "stalled", "frozen", "budget_exhausted", "error",
 ]);
 
-/** Exported so the OD-1 option 4 first-launch test can pin the safety-profile
+/** Exported so the first-launch test can pin the safety-profile
  *  chooser without mounting the whole surface (which fetches on mount). */
 export function Launcher({ onLaunched, missionRef }: {
   onLaunched: (id: string) => void;
-  /** IMP-10: the empty history's primary action focuses the mission box. */
+  /** The empty history's primary action focuses the mission box. */
   missionRef?: RefObject<HTMLTextAreaElement>;
 }) {
   const [mission, setMission] = useState("");
   const [workspace, setWorkspace] = useState("");
-  // IMP-4: the run's safety profile. POST /api/runs has always accepted it and
+  // The run's safety profile. POST /api/runs has always accepted it and
   // the v2 launcher never sent one, so every run silently got "all" and the
   // main safety control was unreachable from this UI.
   const [profile, setProfile] = useState(DEFAULT_PROFILE);
-  // R3-4: code execution for an unattended run. `POST /api/runs` sets
+  // Code execution for an unattended run. `POST /api/runs` sets
   // `allow_code=True` for every run, but execution ALSO needs its own explicit
-  // confirmation (13-3) and the run's chat is filtered out of the session list
+  // confirmation and the run's chat is filtered out of the session list
   // while it is active — so before this control existed there was NO surface
   // that could grant it, and run_shell/run_python/start_job were refused for
   // every run with advice pointing at a setting nobody could reach.
@@ -111,7 +111,7 @@ export function Launcher({ onLaunched, missionRef }: {
         value={mission}
         onChange={(e) => {
           setMission(e.target.value);
-          // grow with the prompt (owner request): auto height up to a sane
+          // grow with the prompt: auto height up to a sane
           // cap, then scroll inside — long pasted missions stay readable
           const el = e.currentTarget;
           el.style.height = "auto";
@@ -222,7 +222,7 @@ function ActiveRun({ run, onAction }: { run: Run; onAction: () => void }) {
         body: body !== undefined ? JSON.stringify(body) : undefined,
       });
       if (!r.ok) {
-        // AUDIT F11-4: a refused pause/stop/resume used to look exactly like
+        // A refused pause/stop/resume used to look exactly like
         // one that worked — the poll just re-read the same old state. Say what
         // the server said and do not pretend the action landed.
         setErr(await responseError(r));
@@ -266,9 +266,9 @@ function ActiveRun({ run, onAction }: { run: Run; onAction: () => void }) {
           </button>
         </div>
       </div>
-      {/* IMP-8: the step and time budget the run is judged against — both are
+      {/* The step and time budget the run is judged against — both are
           already in the record. The token axis is deliberately absent: the
-          server never writes `tokens_used` (finding 03-2), so a token number
+          server never writes `tokens_used`, so a token number
           here would be a fiction. */}
       <div className="font-mono text-[11px] text-muted mb-2">
         budget · {b.remainingSteps.toLocaleString()} of{" "}
@@ -390,7 +390,7 @@ function ActiveRun({ run, onAction }: { run: Run; onAction: () => void }) {
           e.preventDefault();
           if (!note.trim()) return;
           // keep the note when the server refused it — clearing it hid the
-          // fact that nothing was delivered (AUDIT F11-4)
+          // the fact that nothing was delivered
           void act("inject", { message: note.trim() })
             .then((ok) => { if (ok) setNote(""); });
         }}
@@ -418,11 +418,11 @@ export default function AutonomousSurface() {
   // "run is not restartable" renders as "could not load runs".
   const [actErr, setActErr] = useState<string | null>(null);
   const activeId = useRef<string | null>(null);
-  // IMP-10: the empty history's primary action focuses the mission box.
+  // The empty history's primary action focuses the mission box.
   const missionRef = useRef<HTMLTextAreaElement>(null);
 
   const refreshHistory = useCallback(async () => {
-    // IMP-10: a failed fetch must not render as "no runs yet" — keep the last
+    // A failed fetch must not render as "no runs yet" — keep the last
     // list, but say the request failed.
     try {
       const res = await readList<RunSummary>(await fetch("/api/runs"));
@@ -488,7 +488,7 @@ export default function AutonomousSurface() {
             <div className={`font-mono text-[11.5px] font-semibold uppercase mb-1 ${statusTone(active.status)}`}>
               {active.status}
             </div>
-            {/* IMP-8: WHY it stopped, not only that it did — "finished" and
+            {/* WHY it stopped, not only that it did — "finished" and
                 "gave up" used to be the same screen. The server's own
                 halt_reason wins when it wrote one. */}
             <p className="text-[13px] text-secondary">
@@ -534,7 +534,7 @@ export default function AutonomousSurface() {
                           const r = await fetch(
                             `/api/runs/${h.id}/restart`, { method: "POST" });
                           if (!r.ok) {
-                            // AUDIT F11-4: a 409 used to set activeId and poll
+                            // A 409 used to set activeId and poll
                             // anyway, which re-read the old terminal state and
                             // made the resume button vanish with no reason.
                             setActErr(await responseError(r));

@@ -1,8 +1,8 @@
-"""DR6: grep's content `pattern` must not be able to stop the server.
+"""Grep's content `pattern` must not be able to stop the server.
 
-R3-16 removed the glob ReDoS, but the CONTENT pattern stayed a raw
+The glob ReDoS was removed, but the CONTENT pattern stayed a raw
 model-supplied regex run with `rx.search(line)` and no bound. `re` cannot be
-interrupted: MEASURED on this host, `(a+)+$` against `"a"*n + "b"` takes 0.04 s
+interrupted: MEASURED: `(a+)+$` against `"a"*n + "b"` takes 0.04 s
 at n=20, 0.70 s at n=24 and 3.28 s at n=26 — a 4x step per two characters, so
 n=40 is about 15 hours. A SIGINT raised from another thread does NOT stop the
 match, so no in-process deadline can work, and no line cap can bound it either:
@@ -34,7 +34,7 @@ def _slow_line(n: int = 26) -> str:
 def _tiny_budget(monkeypatch, seconds: float) -> None:
     """A budget below the pathological time and far above child startup.
 
-    `raising=False` so the test still RUNS on the pre-DR6 code (where the
+    `raising=False` so the test still RUNS on the pre-fix code (where the
     constants do not exist) instead of erroring on the monkeypatch — that is
     what makes "fails before" an honest assertion failure.
     """
@@ -43,7 +43,7 @@ def _tiny_budget(monkeypatch, seconds: float) -> None:
 
 
 def test_a_catastrophic_pattern_is_stopped_by_the_wall_clock(tmp_path, monkeypatch):
-    """The owner's outcome: a bad pattern comes back as an error, not a hang."""
+    """The user-facing outcome: a bad pattern comes back as an error, not a hang."""
     monkeypatch.setenv("RIGMA_HOME", str(tmp_path))
     (tmp_path / "slow.txt").write_text(_slow_line() + "\n", encoding="utf-8")
     _tiny_budget(monkeypatch, 1.5)
@@ -122,7 +122,7 @@ def test_a_search_that_cannot_start_reports_instead_of_running_unbounded(
     """The bound must not silently degrade to the unbounded in-process search.
 
     If the child cannot be started, running `rx.search` here anyway would
-    reintroduce exactly the hang DR6 is about. The honest answer is an error.
+    reintroduce exactly the hang. The honest answer is an error.
     """
     monkeypatch.setenv("RIGMA_HOME", str(tmp_path))
     (tmp_path / "a.txt").write_text("needle\n", encoding="utf-8")

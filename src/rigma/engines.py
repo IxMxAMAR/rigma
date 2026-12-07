@@ -474,7 +474,7 @@ def vllm_argv(model: str, *, port: int, host: str = "127.0.0.1",
                 f"method needs a draft checkpoint for {spec_mode}: pass "
                 "spec_draft=<a HuggingFace repo id or a local directory>. "
                 "(MTP and the n-gram methods are the ones that do not.)")
-        # (REVIEW-2026-11 specdecode-6) 3 is a default only for the modes with no
+        # 3 is a default only for the modes with no
         # checkpoint to carry a count. For the others an unset count stays unset,
         # as `vllm_count_caveat` tells the user, so a speculators checkpoint's own
         # K (7, 15) is not overridden.

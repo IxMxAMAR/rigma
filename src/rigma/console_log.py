@@ -1,4 +1,4 @@
-"""Live activity on the terminal (owner request 2026-10-23).
+"""Live activity on the terminal.
 
 `rigma up` installed NO log handler. Rigma's own loggers therefore fell through
 to `logging.lastResort`, which prints WARNING and above as a bare message with
@@ -8,7 +8,7 @@ logging: fastembed's loguru (`ERROR ... Could not find the model tar.gz file`)
 and, at `log_level="warning"`, almost nothing from uvicorn.
 
 The result was a terminal that looked broken and told you nothing. On a cold
-start the owner saw four fastembed ERRORs and concluded memory was failing,
+start a user saw four fastembed ERRORs and concluded memory was failing,
 while the turn timings, compaction runs, engine retries and every tool call the
 server actually recorded were invisible. That is also why "is it still working?"
 had to be answered from the UI — where the thinking block is a collapsible

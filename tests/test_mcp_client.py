@@ -598,7 +598,7 @@ def test_editing_a_failed_server_retries_it(tmp_path):
 
 
 def test_a_dead_reader_is_stopped_without_touching_its_neighbours(tmp_path):
-    """A server whose reader exited can never answer again (AUDIT F55), so it is
+    """A server whose reader exited can never answer again, so it is
     stopped and remembered dead — but only it. The old code stopped and rebuilt
     EVERY server because of one dead reader, which is the same over-reaction as
     for a config edit, and just as destructive."""

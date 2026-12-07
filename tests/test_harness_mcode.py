@@ -42,7 +42,7 @@ def _a_different_version(version: str) -> str:
 def _a_recorded_sidecar_answers(monkeypatch):
     """A recorded RAG sidecar counts as LIVE for this file.
 
-    F52 made the record mean "answering" rather than "we once ran Popen", so
+    The record means "answering" rather than "we once ran Popen", so
     `seed_docs` writing `sidecar.json` is no longer enough on its own — the port
     has to answer, and there is no real sidecar in these tests.
 
@@ -183,7 +183,7 @@ def test_a_malformed_nested_object_is_skipped_not_fatal():
     list raised AttributeError out of the read loop. `drive_turn` catches that
     as "mcode stream failed", so a turn that had already streamed half its
     reply ended in an error and the rest of the stream was thrown away — the
-    same shape 09-2 fixed on the MCP client, one level down.
+    same shape as the MCP client's old failure, one level down.
     """
     for bad in ("hot", [1], 7, None):
         for obj in (
@@ -276,7 +276,7 @@ def test_a_build_we_were_not_verified_against_says_so_in_the_turn(fake_cli,
     `harness.conformance` knows how to say that, but it only runs from
     `rigma harness` and the menu's `?check=1`. Nothing on the TURN path
     compared anything, so installing a newer build and chatting produced a
-    normal-looking turn on a build nobody measured. The turn is where the owner
+    normal-looking turn on a build nobody measured. The turn is where the user
     is.
 
     The two versions are derived from `VERIFIED` rather than written out: this
@@ -589,11 +589,11 @@ def fake_cli(tmp_path, monkeypatch):
     monkeypatch.setenv("FAKE_MCODE_LOG", str(log))
     monkeypatch.setenv("FAKE_MCODE_PROVIDERS_FILE", str(store))
     monkeypatch.setenv("FAKE_MCODE_EVENTS", json.dumps(TEXT_TURN))
-    # AUDIT 13-6: the child's environment is an explicit allowlist now, so a
+    # The child's environment is an explicit allowlist now, so a
     # wrapper that needs extra names declares them through the passthrough hook
-    # (this is also the escape hatch a real owner would use).
+    # (this is also the escape hatch a real user would use).
     monkeypatch.setenv("RIGMA_MCODE_ENV_PASSTHROUGH", "FAKE_MCODE_*")
-    # R3-HARN-7: the fake CLI reports 0.5.1 when `FAKE_MCODE_VERSION` is unset —
+    # The fake CLI reports 0.5.1 when `FAKE_MCODE_VERSION` is unset —
     # that was the pinned build when its event lines were captured. It used to
     # inherit a real value from the ambient environment by accident, because the
     # adapter copied the whole environment into the child. Now that the child's
@@ -770,7 +770,7 @@ def test_leftovers_are_cleared_before_adding(fake_cli, tmp_path):
 
 
 def test_the_permission_mode_comes_from_the_chat(fake_cli):
-    """How much the agent may do unasked is the OWNER's call, so the value has
+    """How much the agent may do unasked is the USER's call, so the value has
     to reach the CLI instead of being decided here."""
     for mode in ("full", "smart", "off"):
         list(harness_mcode.drive_turn(
@@ -832,7 +832,7 @@ def test_an_upstream_that_moves_its_provider_config_is_noticed(fake_cli,
 def test_a_provider_that_lost_its_selection_is_configured_again(fake_cli,
                                                                 tmp_path):
     """Present but not selected is precisely the state that makes mcode demand a
-    MiniMax login for a turn that never leaves this machine."""
+    MiniMax login for a turn that never leaves the machine."""
     seed_marker(tmp_path)
     seed_providers(tmp_path, [_prov(active=False)])
     _one_turn()
@@ -893,7 +893,7 @@ def test_a_cancel_stops_a_silent_turn_without_losing_the_session(fake_cli,
     monkeypatch.setenv("FAKE_MCODE_HANG", "1")
     monkeypatch.setenv("FAKE_MCODE_EVENTS", json.dumps([
         {"type": "session.started", "sessionId": "mvs_interrupted"}]))
-    # R3-HARN-7: this asserts the EXACT notice list, so it must not depend on
+    # This asserts the EXACT notice list, so it must not depend on
     # whether an earlier test in the same process already latched the one-shot
     # drift notice. `_DRIFT_SAID` is process-global; without this the test passes
     # alone and fails in a full run.
@@ -956,7 +956,7 @@ def test_no_cancel_means_the_turn_runs_to_the_end(fake_cli):
     usage = [e for e in got if e.kind == "state"]
     assert len(usage) == 1
     assert usage[0].event == "usage"
-    # R5-MCODE-ERR: the envelope also carries `durationMs`/`model`/
+    # The envelope also carries `durationMs`/`model`/
     # `usageIncomplete` as SIBLINGS of `usage`, and all three were discarded while
     # the token count survived. So this asserts the token keys rather than an exact
     # dict — an exact match would now fail for the right reason and make a real
@@ -1022,7 +1022,7 @@ def test_the_provider_is_selected_not_merely_added(fake_cli):
     and mcode then refuses every turn with "Sign in to MiniMax to use Agent
     features" — about the ACTIVE provider's account, even when `--model` names
     the custom provider explicitly. That reads exactly like a hard account
-    prerequisite for a turn that never leaves this machine. `--use` selects it
+    prerequisite for a turn that never leaves the machine. `--use` selects it
     and the gate is gone."""
     list(harness_mcode.drive_turn(
         base_url="http://127.0.0.1:11500/v1", model="local-test", prompt="hi"))
@@ -1512,7 +1512,7 @@ def test_a_line_over_the_bound_is_skipped_not_buffered(monkeypatch):
     """`for line in proc.stdout` held one whole line in memory before parsing,
     and json.loads made a second copy; mcode puts tool results inside those
     lines, so one large result lived twice inside the process that also holds
-    every chat (09-4)."""
+    every chat."""
     monkeypatch.setattr(harness_mcode, "_FRAME_MAX", 200)
     stream = io.StringIO("x" * 400 + "\n" + json.dumps(
         {"type": "exec.completed",
@@ -1536,8 +1536,8 @@ def test_an_unterminated_oversize_line_ends_the_stream(monkeypatch):
 
 
 def test_drive_turn_reads_mcode_with_a_hard_frame_bound(monkeypatch):
-    """The F55 bound was applied to the MCP client and not to mcode's stdout
-    (09-4). Every read must carry it."""
+    """The bound was applied to the MCP client and not to mcode's stdout.
+    Every read must carry it."""
     monkeypatch.setattr(harness_mcode, "_FRAME_MAX", 200)
     fake = _fake_exec(monkeypatch, stdout=(
         "x" * 400 + "\n" + json.dumps(
@@ -1555,7 +1555,7 @@ def test_an_exit_zero_with_no_stream_is_an_error_not_an_empty_success(
     """mcode can exit 0 without ever emitting `exec.completed` (a shim that
     fails silently, an output-format mismatch). The tail checked only stopped/
     killed/exit code/final_status, so the generator ended silently and the
-    caller saved an empty assistant reply as a finished turn (09-7)."""
+    caller saved an empty assistant reply as a finished turn."""
     _fake_exec(monkeypatch, stdout="", stderr="shim said nothing\n", code=0)
     got = list(harness_mcode.drive_turn(base_url=BASE, model="m", prompt="hi"))
     assert [e.kind for e in got] == ["error"], got
@@ -1572,7 +1572,7 @@ def test_a_completed_stream_is_not_reported_as_unfinished(monkeypatch):
     assert [e.kind for e in got] == ["text"], got
 
 
-# --- R4-MCODE-1: the SERVER hop, which had no test at all --------------------
+# --- The SERVER hop, which had no test at all --------------------
 #
 # WHY THIS EXISTS. The adapter has emitted `event="goal"` and `event="todos"`
 # since it was written, and `serve.py`'s state chain matched DSH's slash names
@@ -1662,14 +1662,14 @@ def test_an_unknown_state_event_is_still_dropped(monkeypatch, tmp_path):
     assert "something/from-the-future" not in body, body
 
 
-# --- R5-PERSIST: the agent's durable state must survive the turn -------------
+# --- The agent's durable state must survive the turn -------------
 #
 # Goals, todos and plan mode OUTLIVE the turn that reported them, and the UI drew
 # them from the live turn only — so the whole panel vanished on reload even though
 # the agent's state had not changed. The server now stores them on the session row.
 #
 # These drive a real turn through the real app and then read the session back, so
-# they cover the hop that had no coverage at all before R4: adapter -> server ->
+# they cover the hop that had no coverage at all: adapter -> server ->
 # stored row.
 
 
@@ -1812,7 +1812,7 @@ def test_a_fresh_session_starts_with_an_empty_agent_state(monkeypatch, tmp_path)
     assert s["agent_state"] == {}
 
 
-# --- R5-TOOLID: the call id must reach serve.py ------------------------------
+# --- The call id must reach serve.py ------------------------------
 #
 # serve.py falls back to the tool NAME when no id arrives, and says in its own
 # comment what that costs: "Falling back to the tool NAME collapses two calls to
@@ -1866,7 +1866,7 @@ def test_two_parallel_calls_to_one_tool_stay_distinguishable():
     assert len(set(ids)) == 2
 
 
-# --- R5-MCODE-DEADEND: a blocked chat must say so, and say what works --------
+# --- A blocked chat must say so, and say what works --------
 #
 # `mcode exec` has no interaction host, so a turn that asks the user something
 # cannot be answered — a limitation. The DEAD END is that the question is never
@@ -1951,7 +1951,7 @@ def test_the_detector_does_not_fire_on_ordinary_prose():
         assert harness_mcode._interaction_dead_end(prose) == "", prose
 
 
-# --- R5-MCODE-ERR / CONTENT: fields the projector sends and the adapter dropped
+# --- Fields the projector sends and the adapter dropped
 #
 # The projector's own event construction (run-exec-command-EXGGKYPR.js) spreads
 # more into each envelope than the adapter read back. None of these change what a
@@ -1999,7 +1999,7 @@ def test_a_bare_failure_stays_a_bare_message():
 
 
 def test_a_non_dict_error_is_still_survived():
-    """09-R3-1: `.get` on a string raised straight out of the read loop."""
+    """`.get` on a string raised straight out of the read loop."""
     ev = harness_mcode.map_event({"type": "turn.failed", "error": "plain"}, {})
     assert ev[0].kind == "error"
     assert ev[0].text == "the mcode turn failed", ev[0].text
@@ -2094,7 +2094,7 @@ def test_the_image_payload_is_not_inlined():
     assert "A" * 100 not in text, "the payload must not be inlined"
 
 
-# --- R6-OKOF: the tool-call status enum, resolved from its definition ---------
+# --- The tool-call status enum, resolved from its definition ---------
 #
 # WHY THIS IS SETTLED NOW AND WAS NOT BEFORE. `_ok_of` returned None for every
 # real call, so every mcode tool chip rendered UNKNOWN — never a tick, never a

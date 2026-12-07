@@ -7,8 +7,6 @@ answered "nothing to undo" every single time.
 
 The core is `poll_once()`, which starts no threads and takes no locks, so every
 test here is deterministic: no sleeps, no polling intervals, no timing.
-
-Covers the open item in docs/HANDOFF-harness-rework.md.
 """
 import os
 import time
@@ -127,7 +125,7 @@ def test_a_recorded_change_that_fails_to_store_is_not_reported(ws):
 
 
 def test_a_failed_store_is_retried_and_the_baseline_is_kept(ws):
-    """AUDIT F08-6: advancing the baseline after a FAILED snapshot makes the
+    """Advancing the baseline after a FAILED snapshot makes the
     change permanently un-undoable — the next pass would see the new bytes as
     the known version and never try again."""
     f = ws / "a.txt"
@@ -150,7 +148,7 @@ def test_a_failed_store_is_retried_and_the_baseline_is_kept(ws):
 
 
 def test_an_unchanged_poll_does_not_re_read_file_bytes(ws, monkeypatch):
-    """14-2: change detection is metadata-first. The old watcher re-read every
+    """Change detection is metadata-first. The old watcher re-read every
     file's bytes every 1.5 s (measured 19.7 GB/h on a 2000-file tree); a
     steady-state poll on an unchanged tree must read nothing."""
     files = []
@@ -179,7 +177,7 @@ def test_an_unchanged_poll_does_not_re_read_file_bytes(ws, monkeypatch):
 
 
 def test_a_failed_snapshot_is_retried_on_the_next_pass(ws):
-    """AUDIT F08-6: the baseline used to advance even when the snapshot failed,
+    """The baseline used to advance even when the snapshot failed,
     so the change became permanently un-undoable — the next pass compared
     against the NEW bytes and never offered the old ones again."""
     f = ws / "a.txt"
@@ -312,7 +310,7 @@ def test_the_undo_can_be_swapped_back(home, ws):
 
 
 def test_a_change_outside_the_workspace_is_not_undoable(home, ws, tmp_path):
-    """One undo index covers the whole install (AUDIT F8), so the containment
+    """One undo index covers the whole install, so the containment
     test is what keeps a chat from reverting another project."""
     other = tmp_path / "elsewhere"
     other.mkdir()

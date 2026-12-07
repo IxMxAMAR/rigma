@@ -8,7 +8,7 @@ restrictive branches and therefore behaves exactly like "all", the profile that
 grants the full network and delete surface. A typo, or a registrar that sent
 "read-only", silently produced the MOST permissive roster.
 
-Absent still means "all" (the owner's OD-1 choice, unchanged); a value that is
+Absent still means "all" (unchanged); a value that is
 PRESENT must name one of the four.
 """
 import pytest
@@ -36,7 +36,7 @@ def test_a_valid_profile_is_accepted(good):
 
 
 def test_an_absent_profile_still_defaults_to_all(monkeypatch):
-    """OD-1: the DEFAULT is the owner's and is unchanged. Absent means "all"."""
+    """The DEFAULT is unchanged. Absent means "all"."""
     monkeypatch.delenv("RIGMA_MCP_PROFILE", raising=False)
     assert mcp_server.offered(ws="C:/w") == mcp_server.offered(
         ws="C:/w", prof="all")

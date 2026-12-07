@@ -440,7 +440,7 @@ def test_vllm_argv_carries_the_speculative_config():
 
 
 def test_vllm_argv_leaves_an_unset_count_unset_where_the_caveat_says_so():
-    """REVIEW-2026-11 specdecode-6: the user is told vLLM gets no count, so a
+    """The user is told vLLM gets no count, so a
     speculators checkpoint's own K must not be overridden with 3."""
     argv = engines.vllm_argv("meta-llama/Llama-3-8B", port=8000,
                              spec_mode="draft-dspark",
@@ -624,7 +624,7 @@ class _Rp:
 
 def test_the_gate_hands_the_engine_the_draft_file_it_verified(
         tmp_path, monkeypatch):
-    """REVIEW-2026-11 specdecode-4: a bare name found under the models dir must
+    """A bare name found under the models dir must
     reach `-md` as that file's path, not as the name."""
     from rigma import cli
     monkeypatch.setenv("RIGMA_HOME", str(tmp_path / "home"))
@@ -920,7 +920,7 @@ def test_up_warns_instead_of_refusing_when_no_engine_can_be_asked(
     assert "spec: " in res.output and "unverified" in res.output
 
 
-# --- REVIEW-2026-11 specdecode-1: draft-mtp on a file nobody read -----------
+# --- draft-mtp on a file nobody read -----------
 
 
 def test_the_gate_refuses_mtp_on_a_file_it_could_not_read(
@@ -972,7 +972,7 @@ def test_up_refuses_draft_mtp_on_a_gguf_it_downloaded_and_cannot_verify(
 
 def test_up_carries_a_stored_p_min_default_like_the_ui_does(
         tmp_path, monkeypatch):
-    """REVIEW-2026-11 specdecode-8."""
+    """A stored p_min default reaches the launch, as it does from the UI."""
     from rigma import cli
     from rigma.models import LaunchDefaults
     from rigma.registry import Registry
@@ -988,7 +988,7 @@ def test_up_carries_a_stored_p_min_default_like_the_ui_does(
     assert "--spec-draft-p-min 0.1" in res.output
 
 
-# --- REVIEW-2026-11 specdecode-2 / -7: the gate must not fetch or guess ------
+# --- the gate must not fetch or guess ------
 
 
 def test_up_dry_run_with_a_spec_never_downloads_the_engine(

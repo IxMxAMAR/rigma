@@ -2,7 +2,7 @@
 //
 // The surfaces used to render a failed request as "you have none", which sends
 // the user to fix the wrong thing: the Models page invited a download for a
-// model already on disk, Workflows claimed no workflows existed (AUDIT F11-3).
+// model already on disk, Workflows claimed no workflows existed.
 export default function LoadError({ message, onRetry }: {
   message: string;
   onRetry: () => void;

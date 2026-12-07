@@ -1,22 +1,22 @@
-"""A17d: make the VRAM divergence axis live on the findings routes.
+"""Make the VRAM divergence axis live on the findings routes.
 
-A17c made `engine_log.compare_plan` judge the engine's reported actual against
+`engine_log.compare_plan` judges the engine's reported actual against
 the PLAN'S OWN prediction for the same ctx / cache / slots, and report
 `not_comparable` when it has none. But the live route passed nothing, so the axis
-was inert on the owner's machine — it could never fire.
+was inert in a real run — it could never fire.
 
 `server_ops.planned_vram_mb(state)` rebuilds the running plan from the state the
 launch wrote and returns `memtruth.planned_mb(plan)`, the exact function the fit
 (`memtruth.verify_plan`) compares its oracle against. It is deliberately NOT a
 bare file size: the engine's actual includes the KV cache, so the file size alone
-would read as a divergence that is only the cache (GUIDANCE 5).
+would read as a divergence that is only the cache.
 
 Both `/api/server/findings` and `/api/server` (via `_engine_extras`) pass it; the
-route tests below pin the two outcomes the owner sees: a plan in state gives a
+route tests below pin the two outcomes a caller sees: a plan in state gives a
 real verdict, and no plan gives `not_comparable` (no finding).
 
-DR2-1-res adds the other axis the plan never recorded: its device-side
-PLACEMENT. `planned_vram_mb` used to rebuild the plan with `ComboFlags`'
+The plan also never recorded its device-side PLACEMENT. `planned_vram_mb` used
+to rebuild the plan with `ComboFlags`'
 defaults (`ngl=99, n_cpu_moe=0`), i.e. "fully resident"; for a dense spill or a
 MoE expert offload the whole-file prediction is not comparable to the engine's
 device buffers, so `compare_plan` suppressed the VRAM axis and a real divergence
@@ -41,7 +41,7 @@ SLUG = "qwen3-0.6b"
 QUANT = "Q8_0"
 CTX = 32768
 
-# The owner's 35B MoE — the shape DR2-1-res exists for (expert weights kept in
+# A 35B MoE — the shape the placement axis exists for (expert weights kept in
 # RAM inside GPU layers, `--n-cpu-moe`).
 MOE_SLUG = "qwen3.6-35b-a3b"
 MOE_QUANT = "UD-Q4_K_XL"
@@ -49,7 +49,7 @@ MOE_CTX = 16384
 RESIDENT = {"ngl": 99, "n_cpu_moe": 0}
 MOE_12 = {"ngl": 99, "n_cpu_moe": 12}
 
-# DR21R-n1: a DEEP dense spill — a small DEVICE weight term, so the 15% slack is
+# A DEEP dense spill — a small DEVICE weight term, so the 15% slack is
 # under the 512 MiB floor and the engine's compute buffer alone used to exceed
 # the whole slack. `SPILL_CTX` keeps the KV term modest too, so the pre-fix
 # expected figure really is small.
@@ -120,13 +120,13 @@ def _divergent_log(expected_mb: float = 40000.0) -> str:
 # ---------------------------------------------------------------------------
 
 def test_planned_vram_mb_is_the_plans_own_weights_kv_and_compute_charge():
-    """DR21R-n1: the DEVICE figure is weights + KV + the plan's own compute
+    """The DEVICE figure is weights + KV + the plan's own compute
     charge.
 
     `memtruth.planned_mb` deliberately omits the compute term — the FIT
     comparison needs to SEE an under-count — but the VRAM axis compares against
     the engine's device buffers, which INCLUDE it. So `planned_vram_mb` adds
-    DR2-3's `resolve.compute_buffer_mb` and the two sides share one basis at
+    the `resolve.compute_buffer_mb` charge, so the two sides share one basis at
     every spill depth (before this, a deep spill's small expected figure fell
     below the 512 MiB slack floor and a healthy load reported
     `plan_divergence`)."""
@@ -159,7 +159,7 @@ def test_planned_vram_mb_is_none_when_not_recoverable(bad):
 
 
 # ---------------------------------------------------------------------------
-# DR2-2: ONE registry, and no registry parse per poll.
+# ONE registry, and no registry parse per poll.
 #
 # The weight term follows `plan.gguf.bytes` (the caller's registry) but the KV
 # term used to come from a fresh global `Registry.load()` inside
@@ -191,7 +191,7 @@ def test_planned_vram_mb_takes_its_kv_from_the_registry_it_was_handed(home):
                + swa_kv_bytes(changed, "f16", "f16", CTX)) / 2**20
     global_kv = (CTX * kv_bytes_per_token(spec, "f16", "f16")
                  + swa_kv_bytes(spec, "f16", "f16", CTX)) / 2**20
-    # DR21R-n1: the compute charge follows the same registry's spec (the launch
+    # The compute charge follows the same registry's spec (the launch
     # ubatch is spec data), so it is the caller's registry on both sides too.
     compute = compute_buffer_mb(launch_ubatch(changed))
 
@@ -274,14 +274,13 @@ def test_server_info_carries_the_same_verdict(home):
 
 
 # ---------------------------------------------------------------------------
-# DR2-1-res: the plan PERSISTS the placement it used, and the axis READS it.
+# The plan PERSISTS the placement it used, and the axis READS it.
 #
 # Before this, state.json carried no ngl / n_cpu_moe, so `planned_vram_mb`
 # rebuilt the plan with `ComboFlags`' defaults (ngl=99, n_cpu_moe=0) — the
 # confident "fully resident" assumption. The whole-file prediction is then not
 # comparable to a MoE / spilled load's device buffers, so `compare_plan`
-# suppressed the VRAM axis entirely and a real divergence was blind
-# (deep-review-3.md, DR2-1-res).
+# suppressed the VRAM axis entirely and a real divergence was blind.
 # ---------------------------------------------------------------------------
 
 def test_the_launch_placement_round_trips_through_state(home):
@@ -291,7 +290,7 @@ def test_the_launch_placement_round_trips_through_state(home):
 
     disk = st.read_state()
     assert disk["placement"] == {"ngl": 99, "n_cpu_moe": 12}
-    # DR21RN1-n1: the reader now also reports the recorded ubatch. This record
+    # The reader now also reports the recorded ubatch. This record
     # predates that key, so it reads as None ("unknown") — the on-disk dict is
     # untouched and the placement itself is still a placement.
     assert server_ops.recorded_placement(disk) == {
@@ -393,7 +392,7 @@ def test_a_recorded_placement_compares_the_device_figure_directly(home):
     assert r["vram_why"] is None
     assert "ngl=99, n_cpu_moe=12" in r["detail"]
 
-    # DR2-1 is retained for a caller that has only a whole-file figure: it is
+    # A whole-file figure is still accepted for a caller that has only that: it is
     # still not comparable to a non-resident load, so no false alarm.
     whole_file = server_ops.planned_vram_mb({**_moe_state(),
                                              "placement": dict(RESIDENT)})
@@ -408,7 +407,7 @@ def test_a_recorded_placement_compares_the_device_figure_directly(home):
 
 
 # ---------------------------------------------------------------------------
-# DR21R-n1: the two sides must share ONE basis at EVERY spill depth.
+# The two sides must share ONE basis at EVERY spill depth.
 #
 # The engine's device figure is `device model + KV + RS + device compute`
 # (`compare_plan`); `memtruth.planned_mb` deliberately leaves the compute term
@@ -416,8 +415,8 @@ def test_a_recorded_placement_compares_the_device_figure_directly(home):
 # 512 MiB slack floor absorbed that for a large (resident) plan, but a DEEP
 # spill's device prediction is small — the 15% term is under the floor — so a
 # compute buffer larger than 512 MiB made a HEALTHY load report
-# `plan_divergence`: the same class DR2-1 was fixed for. The plan's own charge
-# for that term (DR2-3's `resolve.compute_buffer_mb`) is now on the plan side at
+# `plan_divergence`: the same class of false alarm as the placement axis. The
+# plan's own charge for that term (`resolve.compute_buffer_mb`) is now on the plan side at
 # every depth, so BOTH directions hold: healthy -> no finding, wrong -> finding.
 # ---------------------------------------------------------------------------
 
@@ -587,10 +586,10 @@ def test_a_device_resident_load_is_judged_exactly_as_before(home):
 
 
 # ---------------------------------------------------------------------------
-# DR21RN1-n1: the compute charge follows the ubatch the LAUNCH used, not the
+# The compute charge follows the ubatch the LAUNCH used, not the
 # spec's launch default.
 #
-# DR21R-n1 put `resolve.compute_buffer_mb(launch_ubatch(spec))` on the plan side,
+# `resolve.compute_buffer_mb(launch_ubatch(spec))` is on the plan side,
 # but an explicit `rigma up --ubatch N` (cli.py) is a REQUEST on the plan flags,
 # not a stored model default: the spec the reader later resolves still says
 # 0/512, while the engine sizes its compute buffer for N. At N=2048 that is

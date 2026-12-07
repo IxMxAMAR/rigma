@@ -38,7 +38,7 @@ def _exec_tools():
     return [t.name for t in tools._REGISTRY.values() if t.kind == "exec"]
 
 
-# --- F30: the confined profile ------------------------------------------------
+# --- The confined profile ------------------------------------------------
 def test_every_execution_tool_is_marked_as_one():
     # the point of kind="exec" is that it lives next to the registration, so
     # pin the three that spawn a process today; a fourth must opt in there
@@ -69,7 +69,7 @@ def test_start_job_still_runs_outside_confined(ctx):
     assert "confined" not in out
 
 
-# --- F31: background jobs must not outlive the run ----------------------------
+# --- Background jobs must not outlive the run ----------------------------
 def _sleep_command() -> str:
     return "Start-Sleep -Seconds 20" if sys.platform == "win32" else "sleep 20"
 
@@ -92,7 +92,7 @@ def test_kill_all_jobs_kills_a_live_background_job(ctx):
         tools._JOBS.pop(jid, None)
 
 
-# --- F8: undo stays inside the workspace it was called from -------------------
+# --- Undo stays inside the workspace it was called from -------------------
 def _two_workspaces(tmp_path):
     a, b = tmp_path / "novel", tmp_path / "code"
     a.mkdir()
@@ -131,7 +131,7 @@ def test_pathless_undo_says_so_when_this_workspace_has_no_entry(tmp_path):
     assert out.startswith("error") and "workspace" in out
 
 
-# --- F9: the undo promise must be honest --------------------------------------
+# --- The undo promise must be honest --------------------------------------
 def test_snapshot_reports_whether_it_landed(tmp_path, monkeypatch):
     f = tmp_path / "a.txt"
     f.write_text("body", encoding="utf-8")
@@ -215,14 +215,14 @@ def test_an_index_written_before_sizes_were_recorded_still_undoes(ctx):
     tools.run_tool("write_file", {"path": "ch.txt", "content": "oops"}, ctx)
     d = tools._undo_dir()
     idx = tools._undo_index(d)
-    idx[str(ws / "ch.txt")].pop("size", None)      # an index from before F9
+    idx[str(ws / "ch.txt")].pop("size", None)      # an index from before the size field
     (d / "index.json").write_text(tools.json.dumps(idx), encoding="utf-8")
     out = tools.run_tool("undo_last_change", {"path": "ch.txt"}, ctx)
     assert out.startswith("restored"), out
     assert (ws / "ch.txt").read_text(encoding="utf-8") == "the draft"
 
 
-# --- F38: a note channel shared between concurrent tool calls -----------------
+# --- A note channel shared between concurrent tool calls -----------------
 def _two_image_folders(tmp_path):
     from PIL import Image
     out = {}
@@ -240,7 +240,7 @@ def test_two_parallel_image_calls_do_not_swap_their_notes(tmp_path, monkeypatch)
     serve.py starts every parsed tool call as its own task under a semaphore of
     8, and the system prompt tells the model to view images "in batches" — so
     two concurrent view_images calls cleared and drained each other's correction
-    notes (AUDIT F38). The note is a return value now; this pins it by holding
+    notes. The note is a return value now; this pins it by holding
     both calls inside the resolver until each has its own answer.
     """
     import threading
@@ -279,7 +279,7 @@ def test_two_parallel_image_calls_do_not_swap_their_notes(tmp_path, monkeypatch)
 
 def test_view_image_alone_reports_its_own_correction(tmp_path):
     """view_image (singular) had no note channel at all, so its correction was
-    written to the shared list and read by nobody (AUDIT F38)."""
+    written to the shared list and read by nobody."""
     from PIL import Image
     Image.new("RGB", (4, 4), (1, 2, 3)).save(tmp_path / "Alpha_001.png")
     out = tools.run_tool("view_image",
@@ -289,13 +289,13 @@ def test_view_image_alone_reports_its_own_correction(tmp_path):
     assert "Alpha_001.png" in out and "Alpha_1.png" in out, out
 
 
-# --- F34: a move must say which file it actually moved ------------------------
+# --- A move must say which file it actually moved ------------------------
 def test_move_files_reports_the_fuzzy_correction(tmp_path):
     """`_transfer_sources` computed the "asked X / used Y" note and dropped it.
 
     The reply listed the real post-fuzzy filenames but never as a pairing, and
     only for the first 10 of up to 50 — so a misfiled chapter arrived with no
-    explanation (AUDIT F34)."""
+    explanation."""
     ws = tmp_path / "ws"
     ws.mkdir()
     (ws / "IMG_0013.png").write_bytes(b"pic")
@@ -304,20 +304,20 @@ def test_move_files_reports_the_fuzzy_correction(tmp_path):
                          {"paths": [str(ws / "IMG_13.png")],
                           "dest": str(dest)},
                          {"workspace": str(ws), "allow_code": True,
-                          # R3-TOOL-4: an absolute destination is its own grant
+                          # an absolute destination is its own grant
                           "allow_absolute_writes": True})
     assert out.startswith("moved 1 file(s)"), out
     assert "IMG_13.png" in out and "IMG_0013.png" in out, out
     assert (dest / "IMG_0013.png").is_file()
 
 
-# --- F37: sentinel tools need the loop, not a handler -------------------------
+# --- Sentinel tools need the loop, not a handler -------------------------
 def test_loop_only_tools_are_refused_outside_the_loop(ctx):
     """`delegate` and `use_tools` are placeholders whose only real
     implementation is serve.py's loop. Any other caller used to receive the raw
     control bytes, which the defuser turned into "[1 unreadable control
     byte(s) — file corruption?]…" and a macro substituted into a note or a
-    written file (AUDIT F37)."""
+    written file."""
     assert tools._LOOP_ONLY_TOOLS == {"delegate", "use_tools"}
     for name, args in (("delegate", {"question": "q"}),
                        ("use_tools", {"names": ["read_file"]})):
@@ -342,12 +342,11 @@ def test_the_loop_only_tools_are_kept_out_of_the_macro_validator():
     assert any("delegate" in e for e in errs), errs
 
 
-# --- F33: a runaway printer must not be buffered whole ------------------------
+# --- A runaway printer must not be buffered whole ------------------------
 def test_runaway_output_is_stopped_at_the_cap(ctx, monkeypatch):
     """`_run_subprocess` piped both streams and called communicate(), holding
     the ENTIRE output in memory before truncating — so a print loop accumulated
-    gigabytes inside the server, on a box whose RAM is committed to the model
-    (AUDIT F33)."""
+    gigabytes inside the server, on a box whose RAM is committed to the model."""
     monkeypatch.setattr(tools, "_SHELL_OUT_CAP", 20_000)
     code = "import sys\nwhile True: sys.stdout.write('x' * 4096)"
     started = time.monotonic()
@@ -366,7 +365,7 @@ def test_ordinary_output_still_comes_back_whole(ctx):
     assert "hello" in out and "world" in out
 
 
-# --- F35: a kill that was never confirmed must not be reported as one ---------
+# --- A kill that was never confirmed must not be reported as one ---------
 def test_kill_tree_reports_whether_the_process_is_actually_gone(ctx):
     proc = tools._launch_killable(
         [sys.executable, "-c", "import time; time.sleep(30)"], False, None)
@@ -430,13 +429,13 @@ def test_kill_tree_killpgs_a_detached_childs_group(monkeypatch):
 
 
 def test_signal_tree_still_reaches_a_reaped_leaders_group(monkeypatch):
-    """DR4: a reaped leader does NOT mean an empty group.
+    """A reaped leader does NOT mean an empty group.
 
     A child spawned with `start_new_session` LEADS its group, so its pgid == its
     pid and the group outlives the leader — which is where mcode's subagents
     live. `getpgid(pid)` raises `ProcessLookupError` once the leader is reaped;
     the old code read that as "nothing left to signal" and returned, which is
-    exactly how the orphans B1b exists to kill survived a graceful exit. The pid
+    exactly how the orphans this kill exists to prevent survived a graceful exit. The pid
     IS the group, and it must be signalled.
     """
     killed, groups = [], []
@@ -472,7 +471,7 @@ def test_signal_tree_ignores_a_group_that_is_already_gone(monkeypatch):
 
 
 def test_signal_tree_signals_only_the_pid_when_our_group_is_unknown(monkeypatch):
-    """The never-take-Rigma-down guard must survive the DR4 change.
+    """The never-take-Rigma-down guard must survive this change.
 
     If `getpgid(0)` itself fails there is no way to prove the target's group is
     not ours, so only the single pid may be signalled — `killpg` is refused.
@@ -492,7 +491,7 @@ def test_signal_tree_signals_only_the_pid_when_our_group_is_unknown(monkeypatch)
 
 def test_kill_job_admits_a_kill_it_could_not_confirm(ctx, monkeypatch):
     """`_kill_tree` swallowed every failure and `kill_job` claimed success with
-    no re-poll, so the model rebound the port it was told was free (F35)."""
+    no re-poll, so the model rebound the port it was told was free."""
     started = tools.run_tool("start_job", {"command": _sleep_command()}, ctx)
     assert started.startswith("started job"), started
     jid = max(tools._JOBS)

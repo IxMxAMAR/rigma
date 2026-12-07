@@ -1,4 +1,4 @@
-"""What a calibration was measured ON (R3-CAL-1).
+"""What a calibration was measured ON.
 
 A calibration entry used to be keyed `model:quant:backend`. On one machine that is
 almost right; across machines, or across a GPU swap, or on a laptop with both an

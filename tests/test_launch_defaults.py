@@ -83,9 +83,8 @@ def test_perform_switch_applies_the_stored_defaults(home, monkeypatch):
     """A plain load — no ctx, no kv, no quant — must land on the model's own
     configuration rather than the resolver's guess.
 
-    AUDIT F60: the body used to build a LaunchDefaults, assert on a local dict
-    it had just written itself, and never call perform_switch at all — so the
-    one thing the test is named for was the one thing it did not check.
+    The test must call perform_switch itself rather than assert on a dict it
+    wrote locally, so that the behaviour it is named for is the one it checks.
     """
     import os
     from types import SimpleNamespace
@@ -124,7 +123,7 @@ def test_perform_switch_applies_the_stored_defaults(home, monkeypatch):
 
 def test_perform_switch_drops_a_stored_conf_min_the_build_does_not_advertise(
         home, monkeypatch):
-    """REVIEW-2026-11 specdecode-3: the UI relaunch sent `--spec-draft-conf-min`
+    """The UI relaunch used to send `--spec-draft-conf-min`
     to a build without it, and every trial then died in argparse."""
     import os
     from types import SimpleNamespace

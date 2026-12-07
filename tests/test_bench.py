@@ -26,7 +26,7 @@ from rigma.models import ComboFlags, GgufFile, RunPlan
 def _free_port() -> int:
     """An ephemeral loopback port the OS just told us was free.
 
-    REC-1: this fixture used to hard-code 11598. It was not the only literal
+    This fixture used to hard-code 11598. It was not the only literal
     port in the suite — 11594/11595/11596 were blocker sockets and 11597/11599
     were the rag and runtime fakes — but it was the one whose readiness poll
     could silently adopt another run's server. Two concurrent `pytest tests`
@@ -36,7 +36,7 @@ def _free_port() -> int:
     and the parent's /health poll could be answered by the FIRST run's server —
     so the fixture reported "ready" and the tests silently measured another
     process, while teardown blocked on a socket to a server that had gone away.
-    That is the frozen-suite / leaked-children failure recorded as REC-1.
+    That is the frozen-suite / leaked-children failure.
     Binding an ephemeral port removes the shared resource.
     """
     with socket.socket() as s:
@@ -45,14 +45,14 @@ def _free_port() -> int:
 
 
 # The fake server echoes this header on /health with the token it was started
-# with, so a bare 200 is never accepted as "ours" (REC-1 verification, r2).
+# with, so a bare 200 is never accepted as "ours".
 _TOKEN_HEADER = "X-Rigma-Fake-Token"
 
 
 def _probe_own_server(proc, port: int, token: str) -> str:
     """Did OUR child answer /health on `port`?
 
-    REC-1: a 200 alone is not proof of readiness. The child does not die
+    A 200 alone is not proof of readiness. The child does not die
     immediately when it loses the bind race (0.6 s in the verifier's probe, up
     to ~3 s against a bare listener here), so `proc.poll()` is still None on the
     first probe and a foreign listener on the port would otherwise be mistaken
@@ -129,7 +129,7 @@ def oai_server():
             proc.wait(timeout=5)  # reap: kill() alone collects nothing
     # the loop used to fall through silently, so a server that never came
     # up surfaced as a confusing connection error inside whichever test
-    # happened to run first (AUDIT F60)
+    # happened to run first
     pytest.fail("fake engine never answered /health on any free port")
 
 
@@ -153,7 +153,7 @@ class _Resp:
 
 
 def test_run_bench_rejects_a_response_without_timings(monkeypatch):
-    """AUDIT F08-7: "the engine answered but reported no timings" used to be
+    """A response where the engine answered but reported no timings used to be
     recorded as a successful 0.0 t/s row, which could then be crowned and
     written to calibration as if it had been measured."""
     monkeypatch.setattr(httpx, "post", lambda *a, **k: _Resp({"choices": []}))

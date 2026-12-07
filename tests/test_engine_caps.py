@@ -1,6 +1,6 @@
 """The build says what it can load: its type table and its architectures.
 
-Measured on the owner's machine (2026-12-07): b13037 takes types 0..43 and knows
+Measured on one machine (2026-12-07): b13037 takes types 0..43 and knows
 qwen4exp; prism-b10743 takes 0..42, 142 and 143 and does not. Choosing by the
 declared types alone sent every ordinary model to the fork, and would have sent
 a Qwen4 file to a build that cannot load it. No engine is launched here.
@@ -123,7 +123,7 @@ def _idx(types, arch):
 
 @pytest.fixture
 def machine(tmp_path, monkeypatch):
-    """The owner's machine: a b13037 pin and a registered prism-b10743, both Vulkan."""
+    """A machine with a b13037 pin and a registered prism-b10743, both Vulkan."""
     home = tmp_path / "home"
     (home / "models").mkdir(parents=True)
     (home / "models" / "m.gguf").write_bytes(b"x")

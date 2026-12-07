@@ -31,9 +31,9 @@ export default function SettingsSurface() {
   const [err, setErr] = useState<string | null>(null);
   const [loadErr, setLoadErr] = useState<string | null>(null);
   const [rowErr, setRowErr] = useState<string | null>(null);
-  // IMP-10: the empty state's action focuses the create form below.
+  // The empty state's action focuses the create form below.
   const nameRef = useRef<HTMLInputElement>(null);
-  // AUDIT F11-6: this card used to hardcode `http://127.0.0.1:11499/v1` and
+  // This card used to hardcode `http://127.0.0.1:11499/v1` and
   // call it Rigma's OpenAI API. 11499 is llama-server's upstream port, so a
   // backend pointed there bypasses the session, the tool-call repair and the
   // idle-unload bookkeeping — and the URL is dead on any non-default launch.
@@ -49,7 +49,7 @@ export default function SettingsSurface() {
   }, []);
 
   const refresh = useCallback(async () => {
-    // AUDIT F11-3: a non-array /api/presets body used to reach .map and blank
+    // A non-array /api/presets body used to reach .map and blank
     // the app; a failed load must not read as "no presets yet".
     try {
       const res = await readList<Preset>(await fetch("/api/presets"));
@@ -72,13 +72,13 @@ export default function SettingsSurface() {
   return (
     <main className="flex-1 overflow-y-auto p-6">
       <div className="max-w-[640px] mx-auto flex flex-col gap-4">
-        {/* D4a: `/api/settings` had no UI anywhere — this is the app's OWN
+        {/* `/api/settings` had no UI anywhere — this is the app's OWN
             settings, so they belong on this page rather than in a chat's ⚙
             panel or a model's card. */}
         <AppSettingsCard />
-        {/* D4c: `/api/backup` + `/api/restore` and the MCP status report.
+        {/* `/api/backup` + `/api/restore` and the MCP status report.
             Restore replaces the whole store — memory, settings and methods
-            (OD-15 option 1) — so it lives behind its own confirmation; the MCP
+            — so it lives behind its own confirmation; the MCP
             report starts servers, so it is manual. */}
         <BackupCard />
         <McpCard />
@@ -128,7 +128,7 @@ export default function SettingsSurface() {
                     onClick={async (e) => {
                       e.stopPropagation();
                       setRowErr(null);
-                      // AUDIT F11-4: this ignored r.ok and refreshed, so a
+                      // This ignored r.ok and refreshed, so a
                       // refused delete looked exactly like one that worked.
                       const r = await fetch(
                         `/api/presets/${encodeURIComponent(p.id)}`,

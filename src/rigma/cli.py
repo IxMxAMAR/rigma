@@ -14,7 +14,7 @@ from .probe import probe_hardware
 from .registry import Registry
 from .resolve import ResolveError, resolve
 
-# A8b-n1: the CLI path needs a log trace for the same reason the server path has
+# The CLI path needs a log trace for the same reason the server path has
 # one. `up` writes to stderr, which is the terminal in the foreground and
 # `~/.rigma/logs/detached-<port>.log` for `--detach` (see `_detached_log_path`),
 # so a WARNING here is diagnosable after the fact on both.
@@ -59,7 +59,7 @@ def _main(ctx: typer.Context,
 def _listening_pid(port: int):
     """The pid LISTENing on `port` on ANY address, or None.
 
-    AUDIT F16-1: the bind probe in `_port_holder` is address-specific. On
+    the bind probe in `_port_holder` is address-specific. On
     Windows a bind to 127.0.0.1:port SUCCEEDS while another process already
     listens on 0.0.0.0:port, because the two addresses do not overlap unless
     SO_EXCLUSIVEADDRUSE is set — so the psutil fallback, which only ran after a
@@ -93,7 +93,7 @@ def _port_holder(port: int) -> str:
         except OSError:
             pass
         except OverflowError:
-            # R3-CLI-2: `bind` raises OverflowError — NOT OSError — for a port
+            # `bind` raises OverflowError — NOT OSError — for a port
             # outside 0..65535. Every call site iterates `(port, port - 1)`, so
             # `--port 0` asked about port -1 and `--port 70000` about 69999, and
             # both escaped as an uncaught traceback instead of this function's
@@ -146,7 +146,7 @@ def session_exec(
 ):
     """Show or change whether one chat may run shell commands and code.
 
-    AUDIT 13-3 made spawning a process its OWN grant: `allow_code` alone no
+    Spawning a process is its OWN grant: `allow_code` alone no
     longer runs anything, because the destructive-command regex is only an
     advisory text check and a wrapper can decode past it. The product default
     is OFF, so this command is the way to grant it from the CLI. The UI toggle
@@ -257,7 +257,7 @@ def _run_action(rid: str, path: str, ok_message: str,
                 payload: dict | None = None) -> None:
     """POST one run-control action and claim success only when it succeeded.
 
-    AUDIT F08-2: stop/pause/resume/steer discarded the response and always
+    stop/pause/resume/steer discarded the response and always
     echoed success, so a 409/500 (the run had already finished, or the id went
     stale between the lookup and the POST) told the user the autonomous run was
     off while it kept iterating and spending budget. In a script, exit 0 was
@@ -459,7 +459,7 @@ def update():
 
 
 def _engine_pin_line(old_v: str, res) -> str:
-    """One line for the engine half of `rigma update` (A6).
+    """One line for the engine half of `rigma update`.
 
     Every failure used to print "(no newer pin published)", so an offline user or a
     failed download was told the pin was current. Each outcome now says what
@@ -726,9 +726,9 @@ def engines(as_json: bool = typer.Option(False, "--json",
                                          help="machine-readable rows")):
     """Which engine BINARY is actually on disk, and what else you have registered.
 
-    R3-ENG-1. Rigma used to identify its engine by the manifest's version STRING,
+    Rigma used to identify its engine by the manifest's version STRING,
     which is a claim about what was downloaded rather than a fact about what is
-    there. On the owner's machine four directories all sat under
+    there. In one install four directories all sat under
     `~/.rigma/engines/b9867/` — all claiming to be the pin — and one of them was a
     third-party fork ~1,800 builds newer. This runs `--version` on each and says
     what it really is.
@@ -821,7 +821,7 @@ def engine_register(
     reference: str = typer.Option("", "--reference",
                                   help="a GGUF to prove it can load, with --types scan"),
 ):
-    """Register an engine build that is not the pin (R3-ENG-3).
+    """Register an engine build that is not the pin.
 
     Some models cannot run on mainline llama.cpp AT ALL, and not because it is old:
     `Ternary-Bonsai-2-27B-PQ2_0` uses `GGML_TYPE_PQ2_0 = 142`, private to
@@ -863,7 +863,7 @@ def engine_register(
             raise typer.Exit(2)
         # A reference model proves the build accepts THAT model's types, not that it
         # accepts only those. A llama.cpp fork is mainline plus additions — verified
-        # on the owner's PrismML build, which loads ordinary mainline models
+        # on a PrismML build, which loads ordinary mainline models
         # (RVN-Q3_K_M, SmolLM2-Q2_K) as well as its own ternary file. Recording the
         # scan alone would therefore mark a perfectly good engine as unable to load
         # every mainline model, so the mainline baseline is included and said out
@@ -940,7 +940,7 @@ def harness(backend: str = typer.Option(None, "--backend", "-b",
         raise typer.Exit(1)
     if as_json:
         typer.echo(json.dumps(rows, indent=2))
-        # R3-CLI-1: the drift exit code applies to the JSON branch too. The
+        # The drift exit code applies to the JSON branch too. The
         # comment below records that this command "used to exit 0 either way —
         # so `rigma harness && ...` was a green light"; the fix landed only in
         # the human branch, because this `return` sits above it. A script that
@@ -974,7 +974,7 @@ def harness(backend: str = typer.Option(None, "--backend", "-b",
 def _exit_on_drift(rows) -> None:
     """Exit 1 when any backend drifted, for BOTH output shapes.
 
-    R3-CLI-1: shared rather than duplicated, because the JSON branch returning
+    Shared rather than duplicated, because the JSON branch returning
     above the human branch's check is exactly how this went wrong the first
     time. `drift is True` only — an unverified backend (`None`) stays a success,
     since "nobody has checked" is not "something changed"."""
@@ -1022,7 +1022,7 @@ def plan(use_case: str = typer.Option("general", "--use-case"),
 def _require_verify_for_refuse(refuse: bool, verify: bool) -> None:
     """`--refuse` is the lever on the `--verify` gate, so it needs the gate.
 
-    A5c: the gate's logic was right and tested, but no tree declared the
+    The gate's logic was right and tested, but no tree declared the
     option, so `refuse=True` had no production caller. Adding the option and
     then letting it sit inert without `--verify` would be the same class of
     bug a second time: a user who types `--refuse` believes a launch is being
@@ -1036,20 +1036,20 @@ def _require_verify_for_refuse(refuse: bool, verify: bool) -> None:
 
 
 class _VerifyRefused(typer.Exit):
-    """`--verify --refuse` said no (A5c).
+    """`--verify --refuse` said no.
 
     A subclass of `typer.Exit` so the CLI still exits 1, but DISTINCT because
     `typer.Exit` is a `RuntimeError` and `up`'s fallback ladder catches
     `RuntimeError` to try the next candidate. Left as a bare `typer.Exit`, the
     refusal was swallowed as a failed launch and the ladder quietly served a
     smaller model — the opposite of "refuse to launch", and the same
-    silently-serve-something-else failure R3-ENG-3 fixed. A refusal is a
-    decision, not a fallback.
+    silently-serve-something-else failure of resolving to the wrong engine. A
+    refusal is a decision, not a fallback.
     """
 
 
 def _verify_plan_or_explain(rp, *, refuse: bool = False) -> None:
-    """R3-MEM-1: check the plan against the engine's own measurement.
+    """Check the plan against the engine's own measurement.
 
     Rigma's VRAM figure is a formula over GGUF metadata that nothing has ever
     validated. The pinned llama.cpp ships `llama-fit-params`, which does a
@@ -1061,7 +1061,7 @@ def _verify_plan_or_explain(rp, *, refuse: bool = False) -> None:
     modelling difference would be worse than starting.
 
     `refuse=True` is the caller opting into a block — the `--refuse` lever
-    (A5c) on the `--verify` gate. It fires only on evidence that is the
+    on the `--verify` gate. It fires only on evidence that is the
     engine's own: a file the engine refuses to load, or a plan that provably
     does not fit. A model-side note is still shown and still never refuses.
     """
@@ -1078,14 +1078,14 @@ def _verify_plan_or_explain(rp, *, refuse: bool = False) -> None:
         typer.echo(f"verify: {rp.gguf.file} is not downloaded yet "
                    "(`rigma up` fetches it first)")
         return
-    # R3-ENG-2/4: can this engine load this model AT ALL? Asked before the memory
+    # can this engine load this model AT ALL? Asked before the memory
     # oracle, because a file the engine cannot open makes the memory question moot —
     # and the oracle would report it as a load failure after doing real work, which is
-    # how the owner met this: an opaque `invalid ggml type 142. should be in [0, 42)`.
+    # how users met this: an opaque `invalid ggml type 142. should be in [0, 42)`.
     #
     # The engine's own `[0, N)` bound is measured, not assumed, so the verdict is for
     # THIS build rather than for mainline in general. Only the ENGINE's refusal may
-    # refuse (A5): a model-side note is printed for the user but never blocks a launch,
+    # refuse: a model-side note is printed for the user but never blocks a launch,
     # because it is a heuristic known to be wrong for fork quant types.
     _compat_note = _engine_compat_note(model_path, server_exe, rp.backend)
     if _compat_note:
@@ -1134,7 +1134,7 @@ class _Unasked:
 
 _ENGINE_UNASKED = _Unasked()
 
-# The engine's own refusal is the only compat note that may trip `--refuse` (A5). A
+# The engine's own refusal is the only compat note that may trip `--refuse`. A
 # model-side note is shown to the user but must NOT refuse: the model-side heuristic is
 # known to be wrong for fork quant types, and an engine that cannot be asked (a fork
 # build shipping no `llama-fit-params`) is exactly the case where refusing would block
@@ -1150,7 +1150,7 @@ def _compat_note_refuses(note: str) -> bool:
 
 
 def _engine_compat_note(model_path, server_exe, backend: str) -> str:
-    """Whether this engine can load this model, as a printable note (R3-ENG-2/4).
+    """Whether this engine can load this model, as a printable note.
 
     Returns "" when it can, or when the answer is not knowable — an unknown is never
     printed as a problem, because a false warning about a model that loads fine is
@@ -1170,7 +1170,7 @@ def _engine_compat_note(model_path, server_exe, backend: str) -> str:
     fork quant types and an unaskable engine (a static build with no ggml-base library)
     is exactly the case where refusing would block a model the fork loads.
 
-    What A5 actually fixed, honestly: a model the engine CAN load was never reported
+    What this fixes, honestly: a model the engine CAN load was never reported
     unloadable on the ordinary path — a non-None `_engine_type_count` means the engine
     really did refuse (`memtruth.load_error` is set only on a load failure). The real
     defects were (1) the stale model-side `c` printed under the engine's banner when
@@ -1331,7 +1331,7 @@ def _detached_argv() -> list[str]:
 def _detached_log_path(port: int):
     """Where a detached child's stdout/stderr goes.
 
-    AUDIT F08-5: it used to be DEVNULL, so the child's "port already in use",
+    it used to be DEVNULL, so the child's "port already in use",
     resolve or download error was written nowhere while the parent had already
     claimed success.
     """
@@ -1512,7 +1512,7 @@ def _stream_chat(port: int, history: list[dict], params: dict | None = None) -> 
     with httpx.stream("POST", f"http://127.0.0.1:{port}/v1/chat/completions",
                       json={"messages": history, "stream": True, **(params or {})},
                       timeout=600) as r:
-        # AUDIT F08-2: the status was never checked and every non-chunk line was
+        # The status was never checked and every non-chunk line was
         # skipped, so an error body ("context overflow") and a mid-stream
         # `data: {"error": ...}` chunk ("slot released") both looked exactly like
         # an empty reply — and `chat` saved that empty turn as the answer.
@@ -1550,7 +1550,7 @@ def _save_chat_turn(sid: str, turn: list, stored: int, first_line: str,
                     tries: int = 3):
     """Graft this turn onto whatever is stored NOW and write it under the guard.
 
-    AUDIT F2: docs/audit-2026-09-04-full.md — `sessions.save` replaces the whole
+    `sessions.save` replaces the whole
     row, so writing back a list this terminal read before the generation started
     destroys everything that landed during it. `reload_and_extend` re-reads and
     appends only this turn's own messages; `base_rev` makes a write that lost
@@ -1587,7 +1587,7 @@ def chat(session: str = typer.Option(None, "--session",
     if s is None:
         typer.echo("not running — start with: rigma up")
         raise typer.Exit(1)
-    # AUDIT F15-2: the UI-only record (`rigma up` with no model) has model=""
+    # The UI-only record (`rigma up` with no model) has model=""
     # and unloaded=True; without this it looked like a running model, so chat
     # opened a session and the first send died with "model unreachable".
     if s.get("unloaded") and not s.get("model"):
@@ -1632,7 +1632,7 @@ def chat(session: str = typer.Option(None, "--session",
             break
         if q.strip().lower() in ("exit", "quit"):
             break
-        # AUDIT F2: docs/audit-2026-09-04-full.md — re-read at the top of every
+        # Re-read at the top of every
         # turn. This prompt can sit open for hours while the browser writes into
         # the same session, and the loaded-once snapshot took title, system
         # prompt, notes, params, digest and archive down with the messages. The
@@ -1665,10 +1665,10 @@ def chat(session: str = typer.Option(None, "--session",
         if saved is None:
             break
         sess = saved
-    # AUDIT F2: docs/audit-2026-09-04-full.md — tidying away an unused new chat
+    # Tidying away an unused new chat
     # has to ask the STORE, not `sess`. On the lost-race break above, `sess` is
     # the snapshot this loop read before the turn; deleting on it destroys what
-    # the writer that won had just put there — the prose F2 exists to protect.
+    # the writer that won had just put there.
     if created:
         final = sessions.load(sid)
         if final is not None and not final.get("messages"):
@@ -1683,7 +1683,7 @@ def status():
     if s is None:
         typer.echo("not running  (start with: rigma up)")
         raise typer.Exit(0)
-    # AUDIT F15-2: "a state record exists" is not "a model is loaded". The
+    # "a state record exists" is not "a model is loaded". The
     # UI-only record has model="" and unloaded=True, and printing
     # "running:  ()" for it read as a broken install.
     if s.get("unloaded") and not s.get("model"):
@@ -1692,7 +1692,7 @@ def status():
         typer.echo("stop with: rigma stop")
         raise typer.Exit(0)
     up_min = (time.time() - s["started_at"]) / 60
-    # R3-VLLM-4: a vLLM launch has NO quant — it serves HF safetensors, not a
+    # A vLLM launch has NO quant — it serves HF safetensors, not a
     # quantised GGUF — so the old line printed `running: Qwen/Qwen3-8B ()  up 3
     # min`, an empty pair of brackets where the one fact that explains why they
     # are empty belongs. Name the engine instead.
@@ -1734,7 +1734,7 @@ def bench(prompt_tokens: int = typer.Option(2048, "--prompt-tokens"),
         typer.echo("not running — start with: rigma up")
         raise typer.Exit(1)
     typer.echo(f"benchmarking {s['model']} ({s['quant']}) ...")
-    # AUDIT F08-8: run_bench raises HTTPStatusError/ConnectError, and
+    # run_bench raises HTTPStatusError/ConnectError, and
     # server_running() returns the UI-only record (unloaded=True) for a Rigma
     # with no engine at all — so this reached the user as a multi-frame httpx
     # traceback instead of "the engine is not answering". RuntimeError covers
@@ -1745,7 +1745,7 @@ def bench(prompt_tokens: int = typer.Option(2048, "--prompt-tokens"),
     except (httpx.HTTPError, RuntimeError) as e:
         typer.echo(f"benchmark failed: {e}")
         raise typer.Exit(1) from e
-    # D1/S3: say how deep the window actually was — a number taken at depth 0
+    # Say how deep the window actually was — a number taken at depth 0
     # says nothing about a filled window, and llama.cpp only attends over
     # occupied cells.
     window = f", window {r.depth:,} deep" if r.depth else ""
@@ -1767,7 +1767,7 @@ def bench(prompt_tokens: int = typer.Option(2048, "--prompt-tokens"),
     save_calibration(calibration_key(s["model"], s["quant"], _be),
                      r.as_measured(), identity=current_identity(_be),
                      engine=engine_identity_of(_bin) if _bin else "")
-    # AUDIT F15-7: `~` is POSIX shorthand — Explorer and cmd do not expand it.
+    # `~` is POSIX shorthand — Explorer and cmd do not expand it.
     # Print the path the file was actually written to.
     typer.echo(f"recorded to {calibration_path()}")
     if evidence:
@@ -1817,8 +1817,8 @@ def sweep(use_case: str = typer.Option("general", "--use-case"),
                "Darwin": "darwin"}[platform.system()]
     typer.echo(f"sweeping {rp.model_slug} {rp.gguf.quant} on {rp.backend} "
                f"(scratch engine on :{port}, live server untouched)")
-    # R3-ENG-3: the sweep must measure the engine that would actually serve this model,
-    # or it reports throughput for a binary the user will never run. C3: it must also
+    # The sweep must measure the engine that would actually serve this model,
+    # or it reports throughput for a binary the user will never run. It must also
     # freeze that binary's fork identity onto the plan HERE, so the argv built inside
     # the sweep carries a fork-only flag only when the swept binary really is the fork.
     from .server_ops import engine_binary_for_plan as _engine_binary_for_plan
@@ -1828,7 +1828,7 @@ def sweep(use_case: str = typer.Option("general", "--use-case"),
                      prompt_tokens=prompt_tokens, gen_tokens=gen_tokens,
                      depth=depth,
                      progress=lambda label: typer.echo(f"  trying {label} ..."))
-    # D1/S3: the window the rows describe. Without a depth the rows measure a
+    # The window the rows describe. Without a depth the rows measure a
     # near-empty window at whatever ctx was resolved, which is not the same
     # machine state as a filled one.
     typer.echo(f"\n  window: {prompt_tokens:,} tokens"
@@ -1891,7 +1891,7 @@ def recalibrate(model: str = typer.Option(None, "--model",
     from .atomicio import atomic_write_json
     from .bench import calibration_path, load_calibration, reset_all_calibration
     if all:
-        # R3-CLI-3: `--all` destroyed every measurement on the machine with no
+        # `--all` destroyed every measurement on the machine with no
         # confirmation and no way back. The tunes are not reconstructible from
         # anything else — each one is the result of a sweep that takes minutes per
         # model — and `--all` is the same shape of command that wipes a store, so
@@ -1911,7 +1911,7 @@ def recalibrate(model: str = typer.Option(None, "--model",
         gone = [k for k in list(cal) if k.startswith(model + ":")]
         for k in gone:
             del cal[k]
-        # R3-CLI-4: this was a bare `write_text`, so a crash mid-write left a
+        # This was a bare `write_text`, so a crash mid-write left a
         # truncated calibration.json — which loads as {} and destroys every other
         # model's measurement on the next save. Same store the atomic writer was
         # added for; this call site was missed.
@@ -1941,7 +1941,7 @@ def stop():
     from . import state as st
     s = st.read_state()
     if s is None:
-        # R3-ORPHAN: "not running" was not always true. When `rigma up` is
+        # "not running" was not always true. When `rigma up` is
         # killed hard its `finally` never runs, so the engine it started keeps
         # the port while the record it would have been stopped by is gone. The
         # user is then told "not running" while a model sits in VRAM, and the
@@ -1985,7 +1985,7 @@ def stop():
     from . import rag as _rag
     _rag.stop_sidecar()
     st.clear_state()
-    # AUDIT F08-1: this used to print "stopped" unconditionally, so a record
+    # This used to print "stopped" unconditionally, so a record
     # whose pid had been recycled read as a successful stop while the process
     # it now named was left running — or, before the identity check, killed.
     if killed:
@@ -2001,7 +2001,7 @@ def stop():
 def _adopt_or_refuse(port: int, reattach: bool, dry_run: bool) -> None:
     """The port check, plus the one case the old sentence got wrong.
 
-    R3-ORPHAN: when `rigma up`'s `finally` is skipped — terminal closed, crash,
+    when `rigma up`'s `finally` is skipped — terminal closed, crash,
     power event — the llama-server it started keeps the INFERENCE port (`port - 1`)
     and `state.json`, which that same process writes, can be gone. The next
     `rigma up` then sees a listener it does not recognise and says "free it or pass
@@ -2085,7 +2085,7 @@ def _adopt_or_refuse(port: int, reattach: bool, dry_run: bool) -> None:
 def _serve_or_exit(port: int, host: str = "127.0.0.1") -> None:
     """Serve the UI, turning a lost bind race into the pre-check's own message.
 
-    AUDIT F16-3: `_port_holder` is a check-then-bind (TOCTOU). If another
+    `_port_holder` is a check-then-bind (TOCTOU). If another
     process takes the port between that check and uvicorn's bind, `uvicorn.run`
     raises OSError ("address already in use") or SystemExit, and neither the
     command nor the `finally` blocks caught it — typer's default handler printed
@@ -2104,14 +2104,14 @@ def _serve_or_exit(port: int, host: str = "127.0.0.1") -> None:
 def _open_when_listening(port: int, url: str, timeout: float = 180.0):
     """Open `url` in a browser once 127.0.0.1:port accepts a connection.
 
-    AUDIT F16-2: `webbrowser.open` ran BEFORE `serve.run_ui`, so on a cold start
+    `webbrowser.open` ran BEFORE `serve.run_ui`, so on a cold start
     (uvicorn imports FastAPI, builds the app and binds after the browser already
     had the URL) the first navigation could race the bind and show "can't reach
     this site" — on the very first impression. The wait runs in a daemon thread
     so the caller can start the server immediately; `--no-browser` still skips
     this entirely.
 
-    R3 09-7: the deadline was 15 s and reaching it was SILENT — no browser, no
+    The deadline used to be 15 s and reaching it was SILENT — no browser, no
     message, no retry. Measured: it returned after 0.62 s for a 0.5 s deadline
     with nothing printed, while `up` had already told the user "chat UI: http://…".
     15 s is also shorter than the case this helper exists for: a cold start is
@@ -2161,7 +2161,7 @@ def _wants_vision(spec) -> bool:
 def _launch_extra(cand, reg: Registry, mmproj_path=None) -> list[str]:
     """The flags a launch adds on top of the plan's own args.
 
-    AUDIT F15-3: the vision projector and a repaired chat template used to be
+    the vision projector and a repaired chat template used to be
     built inline in the launch loop, so `--dry-run` (which printed only
     `plan.server_args`) omitted them. `mmproj_path` is the downloaded projector
     when the caller already has it; the dry-run preview passes nothing and gets
@@ -2306,7 +2306,7 @@ def up(use_case: str = typer.Option("general", "--use-case"),
     from . import runtime
     from . import state as st
 
-    # R3-CLI-2: refuse an unusable port up front, with a sentence that names the
+    # Refuse an unusable port up front, with a sentence that names the
     # range. The conflict check below iterates `(port, port - 1)`, so 0 and
     # >65535 asked about port -1 / 69999 and died on an uncaught OverflowError
     # from `bind` — a traceback where every neighbouring option gets a message.
@@ -2314,11 +2314,11 @@ def up(use_case: str = typer.Option("general", "--use-case"),
         typer.echo(f"--port {port} is not a usable port number (1-65535).")
         raise typer.Exit(2)
 
-    # A5c: the refuse lever is checked HERE, before any download or probe, so a
+    # The refuse lever is checked HERE, before any download or probe, so a
     # `--refuse` that cannot do anything fails fast rather than after work.
     _require_verify_for_refuse(refuse, verify)
 
-    # R3-VLLM-4: THE ENGINE RUNTIME IS CHOSEN HERE, and refused rather than
+    # THE ENGINE RUNTIME IS CHOSEN HERE, and refused rather than
     # fallen back from.
     #
     # `detect_engine_runtime` already knew the answer but nothing called it, so
@@ -2364,7 +2364,7 @@ def up(use_case: str = typer.Option("general", "--use-case"),
             typer.echo(f"would start Rigma (no model) on :{port}")
             raise typer.Exit(0)
         _adopt_or_refuse(port, reattach, dry_run)
-        # AUDIT F08-5: detaching used to happen ABOVE the port check, so the
+        # Detaching used to happen ABOVE the port check, so the
         # parent claimed success (and exited 0) before the child could discover
         # the port was taken — and the child's error went to DEVNULL.
         if detach:
@@ -2380,7 +2380,7 @@ def up(use_case: str = typer.Option("general", "--use-case"),
         from . import orphan as _orphan
         _adopted = _orphan.adopt(port)
         if reattach and not _adopted:
-            # R3-CTX-1: asking to reattach to nothing must FAIL, not quietly start
+            # Asking to reattach to nothing must FAIL, not quietly start
             # a UI with no model. That is the state that produces "no model loaded"
             # and then a harness turn dying with "no model" from the adapter — the
             # failure surfaces two screens away from its cause, and the user has no
@@ -2412,11 +2412,11 @@ def up(use_case: str = typer.Option("general", "--use-case"),
         finally:
             s_end = st.read_state()
             if s_end:
-                st.kill_recorded(s_end, "engine_pid")   # AUDIT F08-1: identity-checked
+                st.kill_recorded(s_end, "engine_pid")   # identity-checked
             st.clear_state()
         return
 
-    # R3-VLLM-4: vLLM takes a different launch path, and it has to be entered
+    # vLLM takes a different launch path, and it has to be entered
     # BEFORE `resolve()`: that resolves a GGUF against the hardware plan, and a
     # vLLM model is a HuggingFace repo id or a safetensors directory with no GGUF
     # and no llama.cpp fit arithmetic at all. `--model` keeps its meaning — for
@@ -2505,7 +2505,7 @@ def up(use_case: str = typer.Option("general", "--use-case"),
             st.clear_state()
         return
 
-    # AUDIT F15-1: the hardware probe used to run ABOVE the UI-only branch and
+    # The hardware probe used to run ABOVE the UI-only branch and
     # be discarded, so the README's "no probing" first command spent up to 20s
     # in a PowerShell GPU query (probe.py) before the UI appeared. It is only
     # needed for the resolve path below.
@@ -2570,7 +2570,7 @@ def up(use_case: str = typer.Option("general", "--use-case"),
                     _upd["spec_draft"] = _d["spec_draft"]
                 if _d.get("spec_conf_min"):
                     _upd["spec_conf_min"] = _d["spec_conf_min"]
-                # (REVIEW-2026-11 specdecode-8) `perform_switch` carries this
+                # `perform_switch` carries this
                 # one; without it a CLI and a UI launch of one model differed.
                 if _d.get("spec_p_min"):
                     _upd["spec_p_min"] = _d["spec_p_min"]
@@ -2581,7 +2581,7 @@ def up(use_case: str = typer.Option("general", "--use-case"),
         if _upd:
             rp.flags = rp.flags.model_copy(update=_upd)
             rp.origin += "+model-default"
-    # C10-cli: the three levers C10 made storable per model, as a per-invocation
+    # The three levers that can be stored per model, as a per-invocation
     # override. They are a REQUEST, not a placement, and they carry the SAME fit
     # obligations as a stored default: the pair must be launchable (`n_ubatch <=
     # n_batch`) and the ubatch must reach the FIT, because llama.cpp sizes its
@@ -2629,9 +2629,8 @@ def up(use_case: str = typer.Option("general", "--use-case"),
             # `n_batch` (src/llama-context.cpp:207, quoted at
             # models.batch_pair_error), so the launch is healthy at 1024 while
             # the plan charged 2048 — a +820.56 MiB over-charge that reports a
-            # healthy load as `plan_divergence` (UBATCH-n1, the DR21RN1-n1
-            # class). Re-validate the flags that will actually launch, through
-            # the same owner (`ComboFlags` -> `batch_pair_error`) every other
+            # healthy load as `plan_divergence`. Re-validate the flags that will actually launch, through
+            # the same validator (`ComboFlags` -> `batch_pair_error`) every other
             # construction uses.
             _merged_flags = rp.flags.model_copy(update=_cli_upd)
             try:
@@ -2730,7 +2729,7 @@ def up(use_case: str = typer.Option("general", "--use-case"),
     os_name = {"Windows": "windows", "Linux": "linux",
                "Darwin": "darwin"}[platform.system()]
     if rp.flags.spec_type and rp.flags.spec_type != "none":
-        # (REVIEW-2026-11 specdecode-2, -7) Only an engine already on disk, and
+        # Only an engine already on disk, and
         # only when the model is too: this runs before --dry-run exits and before
         # the download prompt, so it must not fetch, and an absent model has not
         # chosen its engine yet. The launch loop asks again with the real one.
@@ -2746,7 +2745,7 @@ def up(use_case: str = typer.Option("general", "--use-case"),
     # off, plus the draft cache when speculation is on. Otherwise the plan
     # reserves 600MB for a projector it will not load and nothing for a draft
     # cache it will, and lands on a needless offload.
-    # AUDIT F18: docs/audit-2026-09-04-full.md — this sits BELOW the overrides
+    # This sits BELOW the overrides
     # now. --ctx and --spec both move the answer, and running it above them
     # meant `rigma up --spec ...` budgeted a draft cache of the wrong size, or
     # none at all.
@@ -2771,7 +2770,7 @@ def up(use_case: str = typer.Option("general", "--use-case"),
                     "ngl": _fl.ngl, "n_cpu_moe": _fl.n_cpu_moe,
                     "cache_type_k": _fl.cache_type_k,
                     "cache_type_v": _fl.cache_type_v})
-                # (REVIEW-2026-11 placement-3) the re-fit moved the placement;
+                # The re-fit moved the placement;
                 # redraw the receipt resolve drew from the earlier flags.
                 from .resolve import _note_tier_plan as _note_tier
                 _note_tier(rp, _spec_r, p)
@@ -2780,7 +2779,7 @@ def up(use_case: str = typer.Option("general", "--use-case"),
                                         rp.flags.cache_type_k, rp.flags.ctx))
     typer.echo(f"plan: {rp.model_slug} {rp.gguf.quant} on {rp.backend} "
                f"({rp.origin})")
-    # C10-nits N3: `explain` is where the resolver records what it actually did
+    # `explain` is where the resolver records what it actually did
     # when a request could not be honoured — "launch default ngl 999 exceeds
     # what fits at ctx ...: using 57", a calibration override, a cache
     # step-down. The launch path never showed any of it, so `rigma up` could run
@@ -2788,7 +2787,7 @@ def up(use_case: str = typer.Option("general", "--use-case"),
     # note. Surface the same lines at launch.
     for _why in rp.explain:
         typer.echo(f"  {_why}")
-    # AUDIT F15-3: this prints the SAME argv the launch below passes to
+    # This prints the SAME argv the launch below passes to
     # launch_server, including --mmproj/--chat-template-file/--slot-save-path.
     typer.echo("argv: " + " ".join(_launch_argv(rp, reg, port - 1)))
     if dry_run:
@@ -2799,7 +2798,7 @@ def up(use_case: str = typer.Option("general", "--use-case"),
             typer.echo(f"port {needed} is already in use{holder} — "
                        f"free it or pass a different --port")
             raise typer.Exit(1)
-    # AUDIT F08-5: below the port check, so the parent only claims success once
+    # Below the port check, so the parent only claims success once
     # the port it is about to use has been validated.
     if detach:
         _spawn_detached(port)
@@ -2809,7 +2808,7 @@ def up(use_case: str = typer.Option("general", "--use-case"),
             f"download engine + model ({rp.gguf.bytes / 2**30:.1f} GB)?", abort=True)
     from .resolve import fallback_plans
     candidates = [rp, *fallback_plans(rp, reg, p)]
-    # A8b: the fingerprint is computed HERE, once, for the candidate that
+    # The fingerprint is computed HERE, once, for the candidate that
     # actually launches, and the SAME value is what `write_state` records below
     # and what the restore is asked for. Re-deriving it after the launch would
     # let the offered slot and the recorded key disagree.
@@ -2819,11 +2818,11 @@ def up(use_case: str = typer.Option("general", "--use-case"),
     sp = None
     for i, cand in enumerate(candidates):
         try:
-            # R3-ENG-3: the same seam `perform_switch` uses. Calling `ensure_engine`
+            # The same seam `perform_switch` uses. Calling `ensure_engine`
             # directly here meant a registered engine was bypassed on the CLI path, so
             # `rigma up --model <pq2_0 model>` launched the pin, the pin refused type 142,
             # and the fallback ladder below quietly served SmolLM2 instead.
-            # C3: `engine_binary_for_plan` also FREEZES the chosen binary's fork identity
+            # `engine_binary_for_plan` also FREEZES the chosen binary's fork identity
             # onto `cand`, BEFORE `ensure_model` on the next line can put the model on
             # disk. Re-deriving it later — at argv-build time — named the fork for a model
             # that was absent when the pinned binary was chosen, so the pin was launched
@@ -2831,11 +2830,11 @@ def up(use_case: str = typer.Option("general", "--use-case"),
             from .server_ops import engine_binary_for_plan as _engine_binary_for_plan
             exe, _eb = _engine_binary_for_plan(cand, os_name)
             model_path = runtime.ensure_model(cand.gguf)
-            # (REVIEW-2026-11 specdecode-1) The gate above could not read a gguf
+            # The gate above could not read a gguf
             # that was not on disk yet; now it is, so the head check it deferred
             # happens here, before calibration or the launch can ask for it.
             if cand.flags.spec_type and str(exe) != _eng_exe:
-                # (specdecode-7) The binary the gate did not ask: asked now, with
+                # The binary the gate did not ask: asked now, with
                 # the one this loop actually chose.
                 _refuse, _warn = _spec_verdict(cand, engine_exe=str(exe))
                 if _refuse:
@@ -2853,11 +2852,11 @@ def up(use_case: str = typer.Option("general", "--use-case"),
                 raise typer.Exit(2)
             extra = []
             spec_c = reg.models.get(cand.model_slug)
-            # AUDIT F18: docs/audit-2026-09-04-full.md — the plan frees the
+            # The plan frees the
             # projector's memory and hands it to more GPU layers, so attaching
             # it here anyway overcommits the card (and `ensure_model` DOWNLOADS
             # it first). Asked per candidate: a fallback is a different model
-            # with its own opinion. AUDIT F15-3: the flag list itself is built by
+            # with its own opinion. The flag list itself is built by
             # the shared `_launch_extra`, the same helper the preview uses.
             mm_path = None
             if (spec_c is not None and spec_c.mmproj is not None
@@ -2876,7 +2875,7 @@ def up(use_case: str = typer.Option("general", "--use-case"),
                     progress=lambda lbl: typer.echo(f"  trying {lbl} ..."))
             typer.echo(f"starting llama-server: {cand.model_slug} "
                        f"{cand.gguf.quant} (first load can take minutes)...")
-            # R3-MEM-1: the pre-flight check, HERE because this is the first point
+            # The pre-flight check, HERE because this is the first point
             # where both the engine binary and the model file exist — the oracle
             # needs the real GGUF and cannot run before `ensure_model` fetched it.
             # Deliberately placed BEFORE launch_server and deliberately never
@@ -2887,16 +2886,16 @@ def up(use_case: str = typer.Option("general", "--use-case"),
             sp = runtime.launch_server(exe, cand, model_path, port=port - 1,
                                        extra_args=extra or None)
             rp = cand
-            # A8b (BACKLOG follow-up to A8): the server path offers the saved
+            # The server path offers the saved
             # slot to the engine it just started; the CLI path recorded the
             # fingerprint and never did, so every `rigma up` paid the full
             # prefill even when the exact cache sat on disk. Mirror it here.
             # `restore` does NOT raise on the ordinary refusal — it returns
             # `(False, reason)` — so the reason has to be read from the tuple,
-            # exactly as A8 fixed in server_ops.perform_switch. `kv_fp` is
+            # exactly as server_ops.perform_switch does. `kv_fp` is
             # still recorded below on failure, deliberately: it keys the unload
             # save that overwrites the blob the engine could not read (see the
-            # A8 note in server_ops.py).
+            # note in server_ops.py).
             kv_fp = _kvcache.launch_fingerprint(rp, exe)
             kv_err: str | None = None
             try:
@@ -2905,7 +2904,7 @@ def up(use_case: str = typer.Option("general", "--use-case"),
             except Exception as e:      # restore() reports, it does not raise
                 kv_err = str(e)[:200]
             if kv_err:
-                # A8b-n1: the server path logs the refusal at WARNING
+                # The server path logs the refusal at WARNING
                 # (server_ops.perform_switch); this path echoed it and left no
                 # trace, so a refusal on the launch path a CLI user actually
                 # runs was the one with nothing to diagnose afterwards. Same
@@ -2914,20 +2913,20 @@ def up(use_case: str = typer.Option("general", "--use-case"),
                 _log.warning("kv-cache restore failed for %s [%s]: %s — "
                              "re-prefilling from zero", rp.model_slug, kv_fp,
                              kv_err)
-                # The note is the user-facing half, echoed exactly once. A8b-n2:
-                # the old `rp.explain.append(cold)` was inert here — the explain
+                # The note is the user-facing half, echoed exactly once.
+                # The old `rp.explain.append(cold)` was inert here — the explain
                 # loop at the top of `up` had already run, nothing after this
                 # reads `rp.explain`, and `write_state` does not persist it — so
                 # it was removed rather than left looking like a report.
                 typer.echo(_kvcache.restore_failure_note(kv_err))
             break
         except typer.Exit:
-            # A refusal above (specdecode-1) is a decision, not a failed launch
+            # A refusal above is a decision, not a failed launch
             # to fall back from; `typer.Exit` is a `RuntimeError` (see the
             # `_VerifyRefused` note), so it has to be let through first.
             raise
         except _VerifyRefused:
-            # A5c: `--verify --refuse` said no. `typer.Exit` is a RuntimeError,
+            # `--verify --refuse` said no. `typer.Exit` is a RuntimeError,
             # so without this clause the ladder below would read the refusal as
             # a failed launch and quietly serve the NEXT model — the opposite of
             # what was asked. A refusal is a decision, not a fallback.
@@ -2939,7 +2938,7 @@ def up(use_case: str = typer.Option("general", "--use-case"),
                 typer.echo(f"falling back -> {nxt.model_slug} {nxt.gguf.quant} "
                            f"({nxt.origin})")
     if sp is None:
-        # AUDIT F15-7: `~` is POSIX shorthand — Explorer and cmd do not expand
+        # `~` is POSIX shorthand — Explorer and cmd do not expand
         # it, so the one message that says where the failure was logged named a
         # path the user could not open. Print the directory actually written.
         typer.echo(f"all fallbacks failed — see logs in "
@@ -2952,9 +2951,9 @@ def up(use_case: str = typer.Option("general", "--use-case"),
     # omitting this turned off prefix reuse AND restore-on-unload for every
     # CLI-started run — the whole reason a long conversation re-prefilled from
     # zero. `write_state` reverts unnamed fields to their defaults by design, so
-    # the launch path has to name it. A8b: this is the SAME `kv_fp` the restore
+    # the launch path has to name it. This is the SAME `kv_fp` the restore
     # above was asked for, computed once in the launch loop.
-    # DR2-1-res: record the placement this launch applied (`rp` is the launched
+    # Record the placement this launch applied (`rp` is the launched
     # candidate, set just above), so the VRAM axis can rebuild a device-side
     # prediction instead of assuming "fully resident".
     from .server_ops import plan_placement as _plan_placement
@@ -2984,7 +2983,7 @@ def up(use_case: str = typer.Option("general", "--use-case"),
     finally:
         s_end = st.read_state()
         if s_end:
-            # AUDIT F08-1: identity-checked — the engine may have been switched
+            # Identity-checked — the engine may have been switched
             st.kill_recorded(s_end, "engine_pid")
         try:
             sp.stop()

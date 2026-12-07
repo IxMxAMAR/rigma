@@ -1,4 +1,4 @@
-// The inverted-L shell (docs/design/UI-REWORK-PLAN.md): left sidebar =
+// The inverted-L shell: left sidebar =
 // navigation, top header = context + telemetry, main canvas = the surface.
 // Phase 1 ships the chrome; each later phase fills one canvas.
 import { useEffect, useRef, useState } from "react";
@@ -106,7 +106,7 @@ function Sidebar() {
   );
 }
 
-/** A10: the server's reason a workspace path was not saved.
+/** The server's reason a workspace path was not saved.
  *
  *  Its own component, and exported, because the header holds the refusal as
  *  local state — so `renderToStaticMarkup(<Header/>)` can never reach it (it
@@ -135,7 +135,7 @@ export function Header() {
   const [editingWs, setEditingWs] = useState(false);
   const [wsErr, setWsErr] = useState<string | null>(null);
   const setWorkspacePath = useApp((s) => s.setWorkspacePath);
-  // (REVIEW-2026-11 frontend-3) the picker dialog blurs the input; that blur must
+  // The picker dialog blurs the input; that blur must
   // not save the half-typed path while the dialog is open.
   const pickingWs = useRef(false);
   const saveWs = async (raw: string) => {
@@ -145,14 +145,14 @@ export function Header() {
     if (v === workspacePath || !currentId) return;
     // The path is written to the store ONLY when the server accepted it.
     // Setting it optimistically is how the header came to show a working
-    // directory the session was not using, with the failure swallowed (A10).
+    // directory the session was not using, with the failure swallowed.
     const res = await saveWorkspace(currentId, v);
-    // (REVIEW-2026-11 frontend-5) the answer may outlive the chat it was for
+    // The answer may outlive the chat it was for
     if (useChat.getState().currentId !== currentId) return;
     if (res.ok) setWorkspacePath(v);
     else setWsErr(res.error);
   };
-  // Same picker as the sidebar (owner request 2026-10-05): Explorer instead of
+  // Same picker as the sidebar: Explorer instead of
   // typing a path from memory. A cancel changes nothing.
   const browseWs = async () => {
     if (!currentId) return;
@@ -238,7 +238,7 @@ export function Header() {
             </>
           )}
           {/* The server's reason the path was not saved. Without it a refused
-              save was indistinguishable from a saved one (A10). */}
+              save was indistinguishable from a saved one. */}
           {wsErr && <WsAlert error={wsErr} />}
         </span>
       )}
@@ -293,7 +293,7 @@ function Canvas() {
   if (surface === "workflows") return <WorkflowsSurface />;
   if (surface === "settings") return <SettingsSurface />;
   // Remaining surfaces: a deliberate, designed empty state each —
-  // CONSTITUTION §7: "an empty screen is an invitation to act", never blank.
+  // An empty screen is an invitation to act, so never blank.
   return (
     <main className="flex-1 overflow-y-auto bg-canvas flex items-center justify-center">
       <div className="text-center max-w-[380px] px-6">
@@ -349,7 +349,7 @@ export default function App() {
       <Sidebar />
       <div className="flex-1 flex flex-col min-w-0 min-h-0">
         <Header />
-        {/* AUDIT F11-3: keyed by surface, so switching screens clears a crash
+        {/* Keyed by surface, so switching screens clears a crash
             and one bad surface can never take the whole shell down. */}
         <ErrorBoundary
           key={surface}

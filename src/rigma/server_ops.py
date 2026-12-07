@@ -26,12 +26,12 @@ def ram_snapshot() -> dict:
 def engine_version(backend: str = "") -> str:
     """Which engine build is actually installed — measured, not the manifest claim.
 
-    R3-ENG-6. This used to return the MANIFEST's version string, which is a claim
+    This used to return the MANIFEST's version string, which is a claim
     about what was downloaded rather than a fact about what is on disk. That broke
     calibration in a way nothing could detect: `bench.save_calibration` stamps every
     entry with this value, and `bench.calibration_stale` compares a stored entry
     against this same value — so an engine change compared the manifest to itself and
-    could never invalidate anything. On the owner's machine the pinned directory
+    could never invalidate anything. Here the pinned directory
     `~/.rigma/engines/b9867/rocm/` held a THIRD-PARTY FORK, build 10709, and every
     calibration measured on it was labelled `b9867`.
 
@@ -175,7 +175,7 @@ def log_text(max_bytes: int = _LOG_MAX_BYTES) -> str:
     `log_tail` hard-caps at 1000 lines, and the load-time warnings
     `engine_log.findings` exists for land in the first few hundred lines of a
     launch — so on any session whose log has grown past the cap the feature
-    reports nothing at all (AUDIT F51).
+    reports nothing at all.
 
     Raises OSError when there is no readable log, so a caller can tell "nothing
     found" from "could not look": the endpoint used to answer `{"findings": []}`
@@ -201,9 +201,8 @@ def _registered_engine_for(gguf, backend: str):
     `engine_registry` could already describe, verify and select a non-pinned engine, but
     nothing in the launch path ever called `select` — so a model that only a registered
     fork can load still went to the pin and died with `invalid ggml type 142. should be in
-    [0, 42)`, which is exactly the failure registration was added to prevent. The owner
-    installed PrismML's fork and registered it, and `rigma up` still picked the pinned
-    b9867 build.
+    [0, 42)`, which is exactly the failure registration was added to prevent. A registered
+    PrismML fork was still passed over for the pinned b9867 build.
 
     The decision is made on the model's ACTUAL header — its tensor types and its
     architecture — against what each build says it can load (`engine_caps`), so this
@@ -223,7 +222,7 @@ def _registered_engine_for(gguf, backend: str):
         if not idx.types_complete or not idx.type_counts:
             return None
         # A fork carries mainline's table too, so choosing by types alone handed
-        # it every ordinary model: on the owner's machine prism-b10743 served all
+        # it every ordinary model: a registered fork (prism-b10743) then served all
         # of them, the pin never ran, and a Qwen4 file would have gone to a build
         # that predates qwen4exp. The pin serves every file it can load — asked of
         # the installed build, else judged by Rigma's copy of mainline's table
@@ -246,14 +245,14 @@ def _registered_engine_for(gguf, backend: str):
 
 
 def _own_engine(backend: str, os_name: str):
-    """The owner's registered build for a backend the pin ships no build for, or None.
+    """The user's registered build for a backend the pin ships no build for, or None.
 
-    (REVIEW-2026-11) A backend with no pinned build is only ever chosen because
-    the owner registered an engine for it (`resolve._backend`). The type-matched
+    A backend with no pinned build is only ever chosen because
+    the user registered an engine for it (`resolve._backend`). The type-matched
     pick in `_registered_engine_for` declines before the model is downloaded, or
     for an engine whose types were never scanned - and asking `ensure_engine` for
     a pin that does not exist then failed every launch on that backend. The
-    owner's own build for that backend is the only engine that can serve it.
+    registered build for that backend is the only engine that can serve it.
     Windows ROCm has been such a backend since b13037, whose only HIP asset needs
     a separately installed ROCm 10 runtime.
     """
@@ -325,7 +324,7 @@ def installed_engine_for_plan(plan, os_name: str) -> str:
     disk; "" when picking it would mean a download or when the choice is not yet
     knowable. Never downloads and never freezes anything onto `plan`.
 
-    (REVIEW-2026-11 specdecode-2, -7) The speculative gate runs before `--dry-run`
+    The speculative gate runs before `--dry-run`
     exits and before the download-consent prompt, so it may only ask an engine
     that is already here. And `_registered_engine_for` needs the model on disk:
     for an absent model the pin is a placeholder, not the binary that will run,
@@ -389,7 +388,7 @@ def spec_verdict(rp, *, engine_exe: str = "") -> tuple[str, str]:
     if mode in spec_decode.TARGET_HEAD:
         has = hangar.file_has_mtp(rp.gguf)
         if has is None and hangar.gguf_on_disk(rp.gguf):
-            # (REVIEW-2026-11 specdecode-1) On disk but unreadable is not "not
+            # On disk but unreadable is not "not
             # downloaded yet": there is nothing left to wait for, and launching
             # draft-mtp on a file whose tensors were never read is the Vulkan
             # driver reset this gate exists to prevent.
@@ -418,7 +417,7 @@ def spec_verdict(rp, *, engine_exe: str = "") -> tuple[str, str]:
                 return (f"the draft file {rp.flags.spec_draft} is not on disk "
                         "(checked as given and under Rigma's models directory)"), warn
         else:
-            # (REVIEW-2026-11 specdecode-4) Launch the file that was checked: a
+            # Launch the file that was checked: a
             # bare name resolved under the models directory would otherwise reach
             # `-md` raw and be looked up against Rigma's cwd by the engine.
             rp.flags = rp.flags.model_copy(update={"spec_draft": str(path.resolve())})
@@ -485,7 +484,7 @@ def read_calib_marker() -> dict | None:
 
 def _write_calib_marker(model: str, step: str) -> None:
     p = _calib_marker_path()
-    # R3-STORE-10: fixed temp name -> unique temp + retried replace.
+    # Fixed temp name -> unique temp + retried replace.
     atomic_write_json(p, {"model": model, "step": step})
 
 
@@ -508,7 +507,7 @@ def _free_current(profile, state: dict, reg):
     desktop actually holds (2026-08-21). Without it the outgoing engine's own
     13GB would count as "someone else's", and a ctx change on the running model
     would plan against a card that looks entirely full."""
-    # R3-CTX-1: a record that cannot name the model is not proof that nothing is
+    # A record that cannot name the model is not proof that nothing is
     # running. A hard kill leaves the engine holding the card with no record, and
     # a UI-only `up` used to write an empty one on top of a live engine. Either
     # way this returned the profile UNCHANGED, so the engine's own VRAM counted
@@ -593,12 +592,12 @@ def _measured_placement(rp, ctx: int) -> dict:
     256K — the KV cache is most of what moved — so a near miss falls back to the
     calculator rather than guessing.
 
-    AUDIT 06R3-1: the two values are TYPED here, before they leave. The caller
+    The two values are TYPED here, before they leave. The caller
     merges them with `ComboFlags.model_copy(update=...)`, which by design does
     not validate, so a string in the user-editable calibration.json reached
     `RunPlan.server_args` and killed the launch with `TypeError: '>' not
-    supported between instances of 'str' and 'int'` — the same bypass AUDIT
-    06-4 closed in `resolve._apply_calibration`, in the sibling merge site it
+    supported between instances of 'str' and 'int'` — the same bypass
+    closed in `resolve._apply_calibration`, in the sibling merge site it
     did not cover. JSON has no integer type, so a whole-number float is a
     legitimate way for a row to read back and is coerced; anything else is a
     corrupt row, and a corrupt row is dropped rather than half-applied.
@@ -632,7 +631,7 @@ def _measured_placement(rp, ctx: int) -> dict:
 def launch_fit_spec(spec, flags, *, vision: bool, ctx: int = 0):
     """The spec to run the fit against, plus whether it differs from `spec`.
 
-    AUDIT F18: docs/audit-2026-09-04-full.md — the plan and the launch have to
+    The plan and the launch have to
     agree about what sits on the card. `resolve.with_launch_overheads` folds
     both disagreements into the one mmproj slot `fit_gguf` already treats as
     non-offloadable memory: the projector comes OUT when vision is off (717-888
@@ -677,7 +676,7 @@ def _resolve_for(slug: str, state: dict, registry, profile,
 def plan_placement(plan) -> dict:
     """The device-side placement a plan will actually apply, for state.json.
 
-    DR2-1-res. `resolve._spilled` decides what fraction of a model's weights
+    `resolve._spilled` decides what fraction of a model's weights
     stays in system RAM from exactly two plan fields: `ngl` (dense) and
     `n_cpu_moe` (MoE expert offload). Recording them at launch is what lets
     `planned_vram_mb` rebuild a DEVICE-SIDE prediction later — the plan object
@@ -688,7 +687,7 @@ def plan_placement(plan) -> dict:
     and a fully-resident record (`n_cpu_moe` 0) stay distinguishable: absent
     must read as unknown, never as the confident zero.
 
-    DR21RN1-n1: the dict also carries `ubatch`, the `-ub` THIS launch emitted
+    The dict also carries `ubatch`, the `-ub` THIS launch emitted
     (`RunPlan.server_args`, from `plan.flags.ubatch`; 0 = no `-ub`, i.e. the
     engine's own 512). That value is the ACTUAL physical batch the engine sizes
     its compute buffer from, and it is not otherwise recoverable after the
@@ -707,11 +706,11 @@ def plan_placement(plan) -> dict:
 def _recorded_ubatch(value) -> int | None:
     """The `-ub` a placement records, or None when the record does not say.
 
-    DR21RN1-n1. Absent is UNKNOWN, never 0: 0 is a real launch value (no `-ub`,
+    Absent is UNKNOWN, never 0: 0 is a real launch value (no `-ub`,
     engine default 512), so reading a missing key as 0 would be a confident
     default about a launch nobody recorded — exactly the failure mode
-    DR2-1-residual closed for `ngl` / `n_cpu_moe`. Typed the same way as
-    `_measured_placement` (AUDIT 06R3-1): JSON has no integer type, so a
+    already closed for `ngl` / `n_cpu_moe`. Typed the same way as
+    `_measured_placement`: JSON has no integer type, so a
     whole-number float is a legitimate way for a row to read back and is
     coerced; a string, a bool, a fractional float or a negative is a corrupt
     row, and a corrupt row is dropped rather than half-applied.
@@ -728,15 +727,15 @@ def _recorded_ubatch(value) -> int | None:
 def recorded_placement(state: dict) -> dict | None:
     """The device-side placement the record's launch used, or None if unknown.
 
-    Tolerant reader (DR2-1-res): a record written before `placement` existed,
+    Tolerant reader: a record written before `placement` existed,
     an adopted/orphan engine, a hand-edited file, or a partially-written dict
     all return None. None means UNKNOWN, never "fully resident" — the caller
     must not fall back to `ngl=99 / n_cpu_moe=0`, which is the assumption that
-    made the VRAM axis unusable for the owner's MoE (deep-review-3.md). Both
+    made the VRAM axis unusable for MoE models. Both
     `ngl` and `n_cpu_moe` are required; a placement missing one is not a
     placement.
 
-    DR21RN1-n1: `ubatch` is OPTIONAL and read separately from those two. A
+    `ubatch` is OPTIONAL and read separately from those two. A
     record written before the ubatch was persisted has no such key and reads as
     None ("unknown") — the whole placement is still a placement, because
     `ngl`/`n_cpu_moe` are what scale the weight term, so an OLD record keeps its
@@ -766,7 +765,7 @@ def planned_vram_mb(state: dict, registry=None) -> float | None:
     `not_comparable`. This rebuilds the plan from the state the launch wrote and
     hands it to that same function; it is not a second estimate.
 
-    DR2-1-res: the prediction is DEVICE-SIDE. `memtruth.planned_mb`'s weight
+    The prediction is DEVICE-SIDE. `memtruth.planned_mb`'s weight
     term is the whole GGUF file, which is the device figure only when the engine
     put the whole file on the device; for a dense spill (`ngl < n_layers`) or an
     expert offload (`n_cpu_moe > 0`) it overstates the device figure by the
@@ -774,16 +773,16 @@ def planned_vram_mb(state: dict, registry=None) -> float | None:
     state.json, via `recorded_placement`) is what `resolve._spilled` needs to
     scale that term, so the number returned here already excludes the weights
     the plan itself left in system RAM. It is therefore comparable to
-    `compare_plan`'s device-buffer `actual` without the DR2-1 suppression.
+    `compare_plan`'s device-buffer `actual` without the suppression.
 
-    DR21R-n1: the engine's DEVICE figure also carries its compute/reserve
+    the engine's DEVICE figure also carries its compute/reserve
     scratch, which `memtruth.planned_mb` excludes by design. The plan's own
-    charge for that term (`resolve.compute_buffer_mb`, DR2-3) is added here too,
+    charge for that term (`resolve.compute_buffer_mb`) is added here too,
     so the two sides are on ONE basis at every spill depth. Without it a deep
     spill's small expected figure fell below the 512 MiB slack floor and a
     healthy load reported `plan_divergence`; see `_planned_vram_mb`.
 
-    DR21RN1-n1: that charge is priced from the ubatch the LAUNCH recorded
+    That charge is priced from the ubatch the LAUNCH recorded
     (`placement["ubatch"]`, written by `plan_placement`), not the spec's launch
     default, because an explicit `rigma up --ubatch N` is not a stored model
     default and is otherwise invisible to this reader. A placement from before
@@ -796,7 +795,7 @@ def planned_vram_mb(state: dict, registry=None) -> float | None:
     confident "fully resident" assumption (GUIDANCE 5); "cannot compute" must
     stay None and let the axis say `not_comparable`.
 
-    DR2-2: ONE registry, and no re-parse per poll. The spec is resolved once from
+    ONE registry, and no re-parse per poll. The spec is resolved once from
     the registry the caller handed (or one `Registry.load()` when it handed
     none) and passed into `memtruth.planned_mb`, so the weight term and the KV
     term can no longer come from two different registries — and no hidden second
@@ -818,7 +817,7 @@ def planned_vram_mb(state: dict, registry=None) -> float | None:
     return mb
 
 
-# DR2-2: the prediction for a RUNNING plan is a pure function of the running
+# The prediction for a RUNNING plan is a pure function of the running
 # model's spec, its ctx and its cache types — none of which moves while the
 # engine is up — so it is memoised rather than rebuilt on every poll. Measured
 # on this machine before the fix: `Registry.load()` 6.3 ms and
@@ -842,9 +841,9 @@ def _plan_cache_key(state: dict, registry) -> tuple:
         ctx = int(state.get("ctx") or 0)
     except (TypeError, ValueError):
         ctx = str(state.get("ctx"))
-    # DR2-1-res: the placement is part of the prediction (it scales the weight
+    # The placement is part of the prediction (it scales the weight
     # term), so it must be part of the key — otherwise two states that differ
-    # only in ngl / n_cpu_moe would serve each other's number. DR21RN1-n1: the
+    # only in ngl / n_cpu_moe would serve each other's number. The
     # recorded ubatch is part of the prediction too (it prices the compute
     # charge), so it is in the key for the same reason.
     p = recorded_placement(state)
@@ -867,7 +866,7 @@ def _planned_vram_mb(state: dict, registry) -> float | None:
     ctx = int(state.get("ctx") or 0)
     if not slug or not quant or ctx <= 0:
         return None
-    # DR2-1-res: no recorded placement means the plan-side basis is unknown. The
+    # No recorded placement means the plan-side basis is unknown. The
     # whole-file weight term would then be a confident "fully resident" guess,
     # so refuse a prediction rather than hand back one the axis would trust.
     placement = recorded_placement(state)
@@ -888,31 +887,31 @@ def _planned_vram_mb(state: dict, registry) -> float | None:
         plan = RunPlan(model_slug=slug, gguf=gguf,
                        backend=str(state.get("backend") or "unknown"),
                        flags=flags, origin="state")
-        # DR2-2: pass the spec resolved from THIS registry, so the KV geometry
+        # Pass the spec resolved from THIS registry, so the KV geometry
         # cannot come from a different (process-global) one.
         whole_plus_kv = float(memtruth.planned_mb(plan, spec))
-        # DR2-1-res: `planned_mb` charges the WHOLE file; the plan's recorded
+        # `planned_mb` charges the WHOLE file; the plan's recorded
         # placement says what share it left in system RAM (`_spilled`, the one
         # implementation the page and the fit already share). Subtract that share
         # so the figure is the DEVICE-side one `compare_plan` measures against.
         whole_weights_mb = (gguf.bytes - gguf.lazy_bytes) / 2**20
         device_side_mb = whole_plus_kv - whole_weights_mb * _spilled(spec, flags)
-        # DR21R-n1: the engine's device figure is `device model + KV + RS +
+        # The engine's device figure is `device model + KV + RS +
         # device compute` (engine_log.compare_plan), and `memtruth.planned_mb`
         # deliberately leaves the compute term out so the FIT comparison can see
         # an under-count. The VRAM axis needs BOTH sides on the SAME basis, and
-        # the plan already knows its own charge for that term: DR2-3's
+        # the plan already knows its own charge for that term:
         # `resolve.compute_buffer_mb`, the exact function `_budgets` reserves
         # against. Add it here, uniformly — at every spill depth including fully
         # resident — because otherwise the gap is left to the 15% / 512 MiB
         # slack, and a DEEP spill's small expected figure cannot absorb it: a
         # healthy load would report `plan_divergence`, the same
-        # false-positive-on-a-healthy-load class DR2-1 was fixed for. Scoping
+        # false-positive-on-a-healthy-load class fixed for the placement. Scoping
         # this to `_spilled > 0` would only move the window to the resident case
         # (a small model at a large `-ub`).
         #
         # The ubatch that prices this charge is the one the LAUNCH actually
-        # used, recorded in the placement by `plan_placement` (DR21RN1-n1) —
+        # used, recorded in the placement by `plan_placement` —
         # NOT the spec's launch default. `rigma up --ubatch 2048` reaches the
         # argv (cli.py) but is not a stored model default, so the spec this
         # reader resolves still says 0/512 while the engine sizes its compute
@@ -985,8 +984,8 @@ def switch_options(state: dict, registry=None, profile=None) -> list[dict]:
     return out
 
 
-# AUDIT 06R3-3: this used to be a THIRD, narrower cache-type vocabulary
-# ("f16", "q8_0", "q5_1", "q4_0"). AUDIT 06-3 added bf16/q4_1/q5_0 to
+# This used to be a THIRD, narrower cache-type vocabulary
+# ("f16", "q8_0", "q5_1", "q4_0"). bf16/q4_1/q5_0 were later added to
 # models.CACHE_BYTES so the fit math prices them and quant_quality publishes a
 # reference loss figure for each — but every HTTP boundary kept rejecting them
 # with `400 kv must be one of f16, q8_0, q5_1, q4_0`, so the Models-page
@@ -1016,8 +1015,8 @@ def vram_snapshot(registry=None) -> dict | None:
     # Credit back the model we are already running. The adapter counter reports
     # everything held on the card, which INCLUDES our own engine — so with a
     # 15.7GB model loaded the panel said "other apps hold 15.7 GB of VRAM,
-    # leaving 0.1 GB for the model" and advised closing a browser (owner,
-    # 2026-08-25). The resolver has credited this back since 2026-08-21; this
+    # leaving 0.1 GB for the model" and advised closing a browser
+    # (reported 2026-08-25). The resolver has credited this back since 2026-08-21; this
     # read never did, so the number the user saw and the number rigma planned
     # against disagreed. "Other apps" has to mean other apps.
     s = st.read_state() or {}
@@ -1065,7 +1064,7 @@ def available_backends(registry=None) -> list[dict]:
             rows.append({"name": n, "buildable": True,
                          "ready": (root / n / ".ready").exists()})
         else:
-            # no pinned asset: only a build the owner registered can serve it
+            # no pinned asset: only a build the user registered can serve it
             own = _own_engine(n, os_name) is not None
             rows.append({"name": n, "buildable": own, "ready": own})
     return rows
@@ -1171,7 +1170,7 @@ def perform_switch(model: str, registry=None, profile=None,
     # while a perfectly usable quant sat on disk)
     # An explicit quant narrows the choice to exactly one file. Without this the
     # resolver picked, so a user with two quants on disk could not ask for the
-    # smaller one — the trade you make when you want more context (owner,
+    # smaller one — the trade you make when you want more context
     # 2026-08-19). Matched leniently: the label shown in the UI carries the
     # quanter's decoration, e.g. "Q3_K_M (RVN)".
     if quant:
@@ -1193,7 +1192,7 @@ def perform_switch(model: str, registry=None, profile=None,
     rp, _, p = _resolve_for(model, s, trimmed, profile, backend)
     if rp.model_slug != model or not _model_on_disk(rp.gguf):
         raise RuntimeError(f"{model} does not fit this machine right now")
-    # AUDIT F18: docs/audit-2026-09-04-full.md — speculation and vision are
+    # Speculation and vision are
     # settled BEFORE the fit. Both change what the card will actually hold, and
     # resolving them 30 lines after the arithmetic is what made this call charge
     # itself for a projector it then omitted from the command line.
@@ -1243,7 +1242,7 @@ def perform_switch(model: str, registry=None, profile=None,
         # The requested cache type — an explicit `kv`, or the model's stored
         # launch default — is a CEILING, fitted in BEFORE the placement is
         # chosen. Applying it AFTER the fit (the old order, below) let a stored
-        # `kv: q8_0` re-impose a cache the fit had just rejected: on the owner's
+        # `kv: q8_0` re-impose a cache the fit had just rejected: on a
         # 16GB card, ctx 262144 + q8_0 is 15,576MB against a 14,954MB budget, so
         # the resolver's fully-resident q5_1 was overwritten by q8_0 and
         # `-ngl 99` paged 622MB to system RAM with no error printed (WDDM).
@@ -1289,12 +1288,12 @@ def perform_switch(model: str, registry=None, profile=None,
                 update = {"ngl": got.ngl, "n_cpu_moe": got.n_cpu_moe,
                           "cache_type_k": got.cache_type_k,
                           "cache_type_v": got.cache_type_v}
-                # AUDIT F17/F18: docs/audit-2026-09-04-full.md — same rule as the
+                # Same rule as the
                 # ctx branch above. `resolve` may already have written a measured
                 # placement into these two keys; the calculator must not overwrite
                 # a stopwatch. Reached on the ordinary path — a text-only vision
                 # model that idle-unloads and reloads comes through here — and
-                # that is the 37.59 -> 9.95 tok/s collapse the audit measured.
+                # that is the 37.59 -> 9.95 tok/s collapse measured.
                 update.update(_measured_placement(rp, rp.flags.ctx))
                 rp.flags = rp.flags.model_copy(update=update)
                 if stepped:
@@ -1320,7 +1319,7 @@ def perform_switch(model: str, registry=None, profile=None,
     os_name = {"Windows": "windows", "Linux": "linux",
                "Darwin": "darwin"}[platform.system()]
     model_path = rigma_home() / "models" / rp.gguf.file
-    # R3-ENG-3, the missing half: a registered engine that can load THIS model beats the
+    # A registered engine that can load THIS model beats the
     # pin. Capability is decided by the file's own tensor types, not by a version guess,
     # and falls back to the pin whenever nothing registered fits — so a machine that never
     # registered anything behaves exactly as before.
@@ -1340,7 +1339,7 @@ def perform_switch(model: str, registry=None, profile=None,
     # and a `spec_type` the build cannot serve is an argparse exit minutes later
     # — after calibration has already spent its time and after the user has been
     # told the model is loading. An unprobed binary refuses nothing.
-    # (REVIEW-2026-11 specdecode-3) The whole gate, not just the mode: a stored
+    # The whole gate, not just the mode: a stored
     # `spec_conf_min` reached this argv on a build without the flag, and the
     # DSpark lineage check was skipped. It also drops what the build does not
     # advertise from `rp.flags`, exactly as `rigma up` does.
@@ -1350,9 +1349,9 @@ def perform_switch(model: str, registry=None, profile=None,
     if warn:
         _log.info("spec: %s", warn)
     port = int(s["public_port"]) - 1
-    st.kill_recorded(s, "engine_pid")   # AUDIT F08-1: identity-checked
+    st.kill_recorded(s, "engine_pid")   # identity-checked
     if not _await_port_free(port):      # Windows TIME_WAIT grace
-        # R3-SRV-1: this used to be a no-op on Windows (see the docstring), so a
+        # This used to be a no-op on Windows (see the docstring), so a
         # port held by something we did not kill was never noticed here. The
         # auto-calibration below spends minutes; failing now is better than
         # failing after it.
@@ -1380,7 +1379,7 @@ def perform_switch(model: str, registry=None, profile=None,
         finally:
             _clear_calib_marker()
         if not _await_port_free(port):   # last trial engine released the port
-            # R3-SRV-1: say WHICH port and why, here, rather than letting the
+            # Say WHICH port and why, here, rather than letting the
             # launch fail below with a message about the engine. The old code
             # returned silently whether or not the port came free.
             raise RuntimeError(
@@ -1394,7 +1393,7 @@ def perform_switch(model: str, registry=None, profile=None,
     except Exception:
         # old engine is gone but the UI is still up — record an unloaded
         # state (not clear) so the UI stays manageable and can retry a load
-        # AUDIT F22: docs/audit-2026-09-04-full.md — merge, never rebuild. The
+        # Merge, never rebuild. The
         # whole-record form dropped kv_fp here, orphaning a prompt cache that
         # costs four minutes of prefill to rebuild, plus no_vision and kv_cache.
         st.update_state(engine_pid=-1,
@@ -1405,7 +1404,7 @@ def perform_switch(model: str, registry=None, profile=None,
     # configuration. A 120K window costs about four minutes of prefill to
     # rebuild and a couple of seconds to read off disk.
     #
-    # A8 (docs/review/findings-r3 row 7): the result used to be discarded —
+    # The result used to be discarded —
     # `kvcache.restore(...)` under `except Exception: pass`. That `except` never
     # saw the ordinary failure, because `restore` does not raise when the engine
     # refuses a slot load: it RETURNS `(False, reason)`. So the reason was lost
@@ -1454,7 +1453,7 @@ def perform_switch(model: str, registry=None, profile=None,
         # Carried through so `rigma status` can say which binary is serving. Set above
         # from the selection that actually ran, so it cannot drift from the exe used.
         engine_binary=_engine_binary,
-        # DR2-1-res: the placement THIS launch applied, so the VRAM axis can make
+        # The placement THIS launch applied, so the VRAM axis can make
         # the plan's prediction device-side instead of assuming "fully resident".
         # `rp` is the final plan (post auto-calibration), so this is what ran.
         placement=plan_placement(rp))
@@ -1473,7 +1472,7 @@ def _await_port_free(port: int, tries: int = 10, delay: float = 0.3) -> None:
     """After killing the old engine, its port lingers briefly on Windows; wait
     for it to free before relaunching to avoid a bind crash.
 
-    R3-SRV-1: this set SO_REUSEADDR on the probe socket, which defeats the probe
+    This set SO_REUSEADDR on the probe socket, which defeats the probe
     it is used for on Windows. There the flag means "allow binding a port another
     socket is already bound to" (the BSD meaning is the narrower "skip TIME_WAIT"),
     so the bind SUCCEEDED while the old engine still held the port and the wait
@@ -1519,23 +1518,23 @@ def perform_unload() -> dict:
         sessions = runtime.rigma_home() / "sessions"
         who = kvcache.resident(sessions, kvcache.generation(s))
         try:
-            # slot 0 may hold a chat the owner deleted (its erase failed, or a
+            # slot 0 may hold a chat the user deleted (its erase failed, or a
             # reply was still running): a dump of it would outlive the delete
-            # (review 2026-11), and it is nothing worth restoring anyway
+            # and it is nothing worth restoring anyway
             if not who or db.is_live(who):
                 kvcache.save(int(s["public_port"]) - 1, sessions, s["kv_fp"],
                              meta={**{k: s.get(k) for k in ("model", "quant",
                                                             "gguf", "backend",
                                                             "ctx")},
                                    # whose conversation slot 0 holds, so
-                                   # deleting that chat finds this dump (owner
-                                   # request 2026-11-02, permanent delete)
+                                   # deleting that chat finds this dump
+                                   # (2026-11-02, permanent delete)
                                    "chat": who})
                 kvcache.prune(sessions)
         except Exception:
             pass      # never let a cache write block freeing the GPU
-    st.kill_recorded(s, "engine_pid")   # AUDIT F08-1: identity-checked
-    # AUDIT F22: docs/audit-2026-09-04-full.md — an unload changes exactly two
+    st.kill_recorded(s, "engine_pid")   # identity-checked
+    # An unload changes exactly two
     # things: the engine is gone, and the record says so. Everything else is the
     # configuration the user chose and must survive. Rebuilding the record from
     # write_state's defaults reverted no_vision to False, so the next load

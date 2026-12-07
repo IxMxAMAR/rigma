@@ -59,7 +59,7 @@ def test_rag_add_source_indexes_in_background(client, tmp_path):
 
 def test_grounded_chat_streams_from_the_engine(client, oai_upstream,
                                                tmp_path, monkeypatch):
-    # THE rework (owner 2026-07-21): "use in this chat" used to swap the whole
+    # THE rework (2026-07-21): "use in this chat" used to swap the whole
     # pipeline for a single-shot sidecar Q&A box — last message only, no
     # history, no tools, no follow-ups. Grounded search now means a NORMAL
     # conversation where the sidecar is up and the model can call
@@ -134,9 +134,9 @@ def test_remove_source(client, tmp_path):
     assert client.get("/api/rag/status").json()["sources"] == []
 
 
-# --- OD-3 option 2: POST /api/rag/reindex ------------------------------------
+# --- POST /api/rag/reindex ------------------------------------
 #
-# The owner accepted option 2: a "rebuild index" button, never an automatic
+# Option 2: a "rebuild index" button, never an automatic
 # reindex. The route mirrors POST /api/rag/sources — 202 immediately, the work
 # on a worker thread, busy/error in the shared ingest_state.
 

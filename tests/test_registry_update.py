@@ -53,7 +53,7 @@ def test_update_is_atomic_on_bad_zip(tmp_path, monkeypatch):
 
 
 def test_update_refuses_a_zip_with_no_top_level_directory(tmp_path, monkeypatch):
-    """AUDIT 06R3-5. `next(p for p in tmp.iterdir() if p.is_dir())` raised a
+    """`next(p for p in tmp.iterdir() if p.is_dir())` raised a
     bare StopIteration — which no caller catches (cli.py catches ResolveError)
     — and escaped before the rmtree, leaving registry.tmp behind. A registry
     re-packaged flat, with no `rigma-registry-master/` wrapper, hits this: the

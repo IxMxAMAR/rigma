@@ -37,7 +37,7 @@ FAKE = Path(__file__).parent / "fake_oai_server.py"
 # when DSH is installed — and DSH is installed on the development machine — so without a
 # marker `pytest -m "not hardware"` (the documented command, and what CI runs) collected
 # two tests that spawn the real `dsh` CLI and run a REAL agent turn. Only the model is
-# fake; the turn is not. The standing order for this work forbids live harness turns, and
+# fake; the turn is not. Live harness turns are not allowed in the default test run, and
 # the guard alone was quietly running them.
 #
 # `hardware` is this project's existing marker for "needs the real thing", and every

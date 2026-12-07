@@ -6,7 +6,7 @@ from rigma import runs, tools
 
 @pytest.fixture(autouse=True)
 def home(tmp_path, monkeypatch):
-    # AUDIT 13-2: RIGMA_HOME is Rigma's own state dir and reads of it are
+    # RIGMA_HOME is Rigma's own state dir and reads of it are
     # denied, so it must not be the same directory a test uses as a workspace.
     d = tmp_path / "rigma-home"
     d.mkdir()
@@ -111,7 +111,7 @@ def test_read_only_tools_accept_absolute_paths(tmp_path):
     # refusing absolute paths didn't make anything safer (run_shell reaches the
     # whole disk anyway) — it pushed the model into `run_shell dir`, which
     # dumped thousands of filenames into context and blew the run up.
-    # AUDIT 13-2: that capability is now an explicit grant, not the default, so
+    # That capability is now an explicit grant, not the default, so
     # a prompt-injected page cannot aim a read at a credential file.
     outside = tmp_path / "outside"
     outside.mkdir()
@@ -153,7 +153,7 @@ def test_confined_profile_still_refuses_absolute_paths(tmp_path):
 
 
 def test_large_folder_is_summarised_not_dumped(tmp_path):
-    # 2287 raw filenames is what ballooned the owner's context
+    # 2287 raw filenames is what ballooned the context
     big = tmp_path / "big"
     big.mkdir()
     for i in range(450):

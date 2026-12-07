@@ -1,4 +1,4 @@
-"""R6-ACP-TURN: selecting the ACP wire, and what happens when it is not there.
+"""Selecting the ACP wire, and what happens when it is not there.
 
 WHY THIS FILE EXISTS. `drive_turn_acp` is only useful if a chat can choose it, and
 the choice crosses a boundary where a silent fallback would be the worst outcome: if
@@ -70,9 +70,9 @@ def test_the_acp_driver_declares_what_it_does_not_do():
     must say so — a menu that implies the chat turn already uses ACP would be describing a
     turn that is not happening.
 
-    THIS ASSERTED THE WRONG THING UNTIL R7. It required the literal sentence "does not use
-    it yet", which was true when the ACP client landed and stopped being true at
-    R6-ACP-SEAM, when the transport selector arrived. A test that pins a SENTENCE rather
+    This used to assert the wrong thing: it required the literal sentence "does not use
+    it yet", which was true when the ACP client landed and stopped being true once
+    the transport selector arrived. A test that pins a SENTENCE rather
     than a FACT keeps a stale disclosure in place by failing the fix, which is the same
     defect as the stale claim itself — so this now asserts the fact.
     """

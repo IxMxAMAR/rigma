@@ -18,7 +18,7 @@ _SIMPLE = {0: ("<B", 1), 1: ("<b", 1), 2: ("<H", 2), 3: ("<h", 2),
 _MAX_STR = 10_000_000      # metadata strings top out ~100KB (chat templates)
 _MAX_KEPT_ARRAY = 4096     # per-layer arrays are tiny; vocab arrays are not
 
-# AUDIT 06R3-8: the layouts this reader implements, exactly. The check used to
+# The layouts this reader implements, exactly. The check used to
 # be `version < 2` — a floor — so a header declaring v4, v5 or 4294967295 was
 # parsed as if it were v2/v3 and every field (n_layers, kv_heads,
 # context_length) was silently wrong, which is how a wrong number becomes "a
@@ -46,7 +46,7 @@ def split_parts(name: str) -> list[str]:
     return [f"{prefix}-{i:05d}-of-{total}{ext}"
             for i in range(1, int(total) + 1)]
 
-# AUDIT 06R3-9: an upper bound for the tensor table's own arithmetic. Every
+# An upper bound for the tensor table's own arithmetic. Every
 # other count the parser reads has one (`n_kv`, `n_tensors`, `n_dims`, string
 # lengths); the product of a tensor's dims did not. The largest real model is
 # ~1e12 parameters, so a file declaring more than 1e15 cannot be real.
@@ -101,7 +101,7 @@ def _read_value(f, t: int, keep: bool, depth: int = 0):
 def _as_int(value, key: str) -> int:
     """A header integer, or a GgufParseError naming the key it came from.
 
-    AUDIT F06-6: every other malformed-header path in this module raises
+    Every other malformed-header path in this module raises
     GgufParseError and callers catch that type, but the numeric conversions used
     a raw int()/max() — so a header whose `attention.head_count` was an empty
     array, or whose `block_count` was declared as a string, crashed with a bare
@@ -277,7 +277,7 @@ class TensorIndex:
     draft_head_tensors: dict = field(default_factory=dict)
     max_block: int = -1
     truncated: bool = False   # ranged read ended mid-table: absence proves nothing
-    # R3-ENG-2: ggml type id -> how many tensors use it.
+    # ggml type id -> how many tensors use it.
     #
     # The type id was ALREADY being read and thrown away (it sits between the dims
     # and the offset, so skipping it is unavoidable to reach the offset). Capturing
@@ -309,7 +309,7 @@ class TensorIndex:
     expert_bytes: int = 0
     mtp_bytes: int = 0
     other_bytes: int = 0
-    # (REVIEW-2026-11 placement-2) Expert bytes per block index. `--n-cpu-moe N`
+    # Expert bytes per block index. `--n-cpu-moe N`
     # moves the experts of blocks 0..N-1, so a family with leading dense blocks
     # (DeepSeek, Kimi-K2, GLM-4.5) frees nothing for those; the total alone
     # cannot say so. Only meaningful when `bytes_complete`.
@@ -439,7 +439,7 @@ def _read_tensors(f, n_tensors: int, file_size: int | None = None) -> TensorInde
         except GgufParseError:
             idx.truncated = True
             return idx
-        # AUDIT 06R3-9: the dims are multiplied with no plausibility bound, and
+        # The dims are multiplied with no plausibility bound, and
         # Python has no overflow — rank 8 with every dim 2**64-1 is not an
         # error, it is a silently 3.4e153-element tensor. That count then
         # survives every downstream ratio: moe_from_probe keeps a
@@ -637,7 +637,7 @@ def _inspect(f, fallback: str, file_size: int | None = None,
     # makes long contexts read as "won't fit" (live repro 2026-07-18: Gemma4
     # 26B-A4B capped at 8K when it runs at 256K).
     swa = g("attention.sliding_window_pattern")   # True = windowed, False = global
-    # AUDIT F19: docs/audit-2026-09-04-full.md — the windowed layers were
+    # The windowed layers were
     # identified only to be EXCLUDED, and the geometry thrown away. llama.cpp
     # allocates them a second, window-sized KV cache (~400 MiB on a 27B-class
     # SWA model), which nothing downstream could budget because nothing carried
@@ -686,7 +686,7 @@ def _inspect(f, fallback: str, file_size: int | None = None,
                                 if _as_int(h, f"{arch}.attention.head_count_kv") > 0)
                 kv_heads = max((_as_int(h, f"{arch}.attention.head_count_kv")
                                 for h in kv), default=0)
-                # AUDIT F19: with no global layers, `full_attn` above already
+                # With no global layers, `full_attn` above already
                 # charges every layer at the full context. Reporting the same
                 # layers as windowed too would bill them twice. Drop the
                 # windowed term rather than the full one: over-charging is the
@@ -711,8 +711,8 @@ def _inspect(f, fallback: str, file_size: int | None = None,
         # Only every Nth layer keeps a cache that grows with context; an SSM
         # layer's state is a fixed size. Reading the scalar as "all 65 layers
         # are full attention" overestimated KV by 4x and pinned Qwen3.8-27B at
-        # 8K on a 16GB card when its real appetite allows far more (owner
-        # report 2026-07-30 — the same failure Gemma's sliding-window pattern
+        # 8K on a 16GB card when its real appetite allows far more (reported
+        # 2026-07-30 — the same failure Gemma's sliding-window pattern
         # got fixed for above, arriving in a different shape).
         interval = _as_int(g("full_attention_interval", 0) or 0,
                            f"{arch}.full_attention_interval")
@@ -895,7 +895,7 @@ def _capabilities(meta: dict, tx: TensorIndex) -> tuple[list[str], bool]:
     thinking — which is indistinguishable, in a list of capabilities, from a
     model that genuinely has neither. jaromer's Qwen3.8-27B re-quant ships no
     template and so listed nothing at all, while unsloth's build of the same
-    base model listed tools, thinking and vision (owner report, 2026-08-18).
+    base model listed tools, thinking and vision (reported 2026-08-18).
     The empty list was not a finding about the model; it was the absence of the
     evidence. Callers get `has_template` so they can say so instead of
     presenting silence as an answer.

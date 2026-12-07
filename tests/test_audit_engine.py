@@ -1,9 +1,9 @@
 """Engine bootstrap: pin upgrades, manifest provenance, archive extraction.
 
-Covers the three findings that make `ensure_engine` unsafe or unusable:
-F25 (a pin bump could never install), F26 (a fetched manifest could point the
-downloader anywhere) and the runtime half of F29 (the tarfile `data` filter
-does not exist before 3.11.4).
+Covers the three defects that make `ensure_engine` unsafe or unusable:
+a pin bump could never install, a fetched manifest could point the
+downloader anywhere, and the tarfile `data` filter does not exist before
+3.11.4.
 """
 import io
 import json
@@ -22,7 +22,7 @@ def _manifest(version: str) -> dict:
 
     The build id appears in `url_base` *and* in every asset filename, so
     bumping it always changes the bytes stored under an unchanged os/backend
-    key — which is the whole mechanism behind F25. Derived from the packaged
+    key — which is the whole mechanism behind the pin-bump bug. Derived from the packaged
     manifest rather than hand-written so the shape can never drift from it.
     """
     packaged = runtime._engines_manifest()
@@ -61,7 +61,7 @@ def _response(payload) -> httpx.Response:
         request=httpx.Request("GET", runtime.ENGINES_MANIFEST_URL))
 
 
-# --- F25 -------------------------------------------------------------------
+# --- pin bump -------------------------------------------------------------------
 
 def test_a_pin_bump_installs_the_new_engine(tmp_path, monkeypatch):
     home = tmp_path / "home"
@@ -104,7 +104,7 @@ def test_the_same_pin_serving_different_bytes_is_still_refused(tmp_path, monkeyp
     assert not list(root.glob("*.zip")), "the rejected archive must be removed"
 
 
-# --- F26 -------------------------------------------------------------------
+# --- manifest provenance -------------------------------------------------------------------
 
 def test_update_refuses_a_manifest_that_downloads_from_an_unlisted_host(
         tmp_path, monkeypatch):
@@ -158,7 +158,7 @@ def test_ensure_engine_never_fetches_outside_the_allowlist(tmp_path, monkeypatch
         runtime.ensure_engine("vulkan", "windows")
 
 
-# --- F29 (runtime.py half) -------------------------------------------------
+# --- archive extraction -------------------------------------------------
 
 @pytest.mark.filterwarnings("ignore::DeprecationWarning")
 def test_a_tarball_extracts_without_the_data_filter(tmp_path, monkeypatch):

@@ -41,10 +41,10 @@ MAIN_SLOT = 0
 AUX_SLOT = 1
 
 # Which chat slot 0 holds, for the engine process named by `generation`. A
-# permanent delete (owner request 2026-11-02) must erase the deleted chat from
-# the live engine, but erasing slot 0 when ANOTHER chat sits there costs the
-# owner a multi-minute re-prefill for nothing — so the delete needs to know.
-# A file beside the dumps, not process memory: `rigma unload` names the owner
+# permanent delete must erase the deleted chat from
+# the live engine, but erasing slot 0 when ANOTHER chat sits there costs a
+# multi-minute re-prefill for nothing — so the delete needs to know.
+# A file beside the dumps, not process memory: `rigma unload` names the chat
 # in the dump's meta from another process, and so can a CLI delete.
 RESIDENT_FILE = "slot0.json"
 
@@ -64,7 +64,7 @@ FINGERPRINT_FIELDS = (
     # identical. Both default to "" and 0.0, which is what every record written
     # before this existed already means.
     "spec_draft", "spec_conf_min", "spec_p_min",
-    # AUDIT 02-3: the calibration sweep always trials `flash_attn: off`
+    # The calibration sweep always trials `flash_attn: off`
     # (bench.quick_configs/sweep_configs) and the winner is applied on a later
     # launch, so two engines that differ only in `-fa` used to name the SAME
     # kv-<fp>.bin. llama.cpp selects the KV layout with flash attention
@@ -77,7 +77,7 @@ FINGERPRINT_FIELDS = (
     "flash_attn",
 )
 
-# VLLM-1 (docs/review/findings-r3/17-vllm-engine.md): `engine` is the binary
+# `engine` is the binary
 # PATH, and a path is not a build. Replacing the binary in place — which is
 # exactly how a hand-installed fork arrives — left the name unchanged, so a
 # cache taken under the old build was restorable under the new one. The finding
@@ -192,7 +192,7 @@ def slot_action(port: int, slot: int, action: str, filename: str,
 def engine_identity(backend: str = "") -> str:
     """The measured identity of the engine build a launch on `backend` will use.
 
-    VLLM-1. Deliberately delegates to `server_ops.engine_version`, which is the
+    Deliberately delegates to `server_ops.engine_version`, which is the
     single answer the rest of the code already uses to "which build is this"
     (`resolve._engine_now`, `bench._engine_version`): it runs the binary's own
     `--version` and returns `engine_build`'s build+commit identity, falling back
@@ -224,7 +224,7 @@ def config_of(plan, engine: str = "", engine_version: str | None = None) -> dict
     configuration" means.
 
     `engine` is the binary PATH; `engine_version` is the measured identity of
-    the build at that path (VLLM-1). When the caller does not supply one it is
+    the build at that path. When the caller does not supply one it is
     read from `engine_identity(plan.backend)`, the same source the rest of the
     code uses, so both launch paths get it without repeating the expression.
     """
@@ -245,7 +245,7 @@ def config_of(plan, engine: str = "", engine_version: str | None = None) -> dict
 
 
 def launched_engine_identity(rp, exe) -> str:
-    """The measured identity of the binary that WILL run (A13b).
+    """The measured identity of the binary that WILL run.
 
     `config_of`'s default — `engine_identity(plan.backend)` — answers for the
     PIN's directory: it looks under `~/.rigma/engines/<manifest version>/<backend>`.
@@ -258,7 +258,7 @@ def launched_engine_identity(rp, exe) -> str:
 
     `launch_fingerprint` already receives the exe that will actually run, so the
     identity is measured from THAT file. When the file cannot be measured the
-    identity is still the file's — see `_unmeasured_engine_identity` (DR7); it is
+    identity is still the file's — see `_unmeasured_engine_identity`; it is
     never a guess and never silently the pin's.
     """
     from . import engine_build
@@ -272,24 +272,24 @@ def launched_engine_identity(rp, exe) -> str:
 
 
 def _unmeasured_engine_identity(rp, exe) -> str:
-    """The identity of a binary whose own `--version` could not be read (DR7).
+    """The identity of a binary whose own `--version` could not be read.
 
-    A13b made the identity the binary that will run, but only while that binary
-    could be measured. `--version` can time out or fail on a perfectly good file
+    The launch fingerprint uses the identity of the binary that will run, but
+    only while that binary could be measured. `--version` can time out or fail on a perfectly good file
     (a slow cold read, an antivirus scan, a missing runtime), and the fallback
     was `engine_identity(backend)` — the PIN directory's identity. A REGISTERED
     engine swapped in place for another unmeasurable build then hashed to the
     same `(path, pin identity)`, so the old build's KV cache was restored under
-    the new one. That is A13b one measurement failure later.
+    the new one. That is the same stale-restore defect one measurement failure later.
 
     `engine_build._file_key` is the (path, size, nanosecond mtime) key the build
-    memo is already built on (A13d), so folding its size and mtime in is the
+    memo is already built on, so folding its size and mtime in uses the
     same notion of "this file" the rest of the code trusts. The path is left
     out on purpose: the fingerprint's `engine` field already carries it, and the
     path cannot distinguish two builds at one path — which is the whole defect.
 
     A pinned launch is untouched while its `--version` answers (that path
-    returns `got.identity` above, byte-identical to the pre-A13b expression).
+    returns `got.identity` above, byte-identical to the previous expression).
     When the pin ITSELF cannot be measured the value changes from the manifest
     string to manifest+file:<size>:<mtime_ns> — but that is not an orphaning
     storm: a normal pin launch recorded the MEASURED identity, so a cache keyed
@@ -337,7 +337,7 @@ def save(port: int, save_dir: Path, fp: str, *, meta: dict | None = None,
         _meta_path(save_dir, fp).write_text(
             json.dumps({**{k: (meta or {}).get(k) for k in FINGERPRINT_FIELDS},
                         # whose conversation this is, so a permanent delete
-                        # can find it (owner request 2026-11-02); None when
+                        # can find it; None when
                         # slot 0's occupant was not known at unload
                         "chat": (meta or {}).get("chat"),
                         "saved_at": time.time()}, indent=2), encoding="utf-8")
@@ -361,7 +361,7 @@ def restore(port: int, save_dir: Path, fp: str, *, slot: int = MAIN_SLOT,
 
 
 def restore_failure_note(kv_err: str) -> str:
-    """The user-facing line for a slot the engine would not load (A8/A8b).
+    """The user-facing line for a slot the engine would not load.
 
     ONE definition on purpose, for the same reason `launch_fingerprint` is: both
     launch paths offer the saved slot — `rigma up` in cli.py and the UI's switch
@@ -414,7 +414,7 @@ def purge(save_dir: Path, chat: str) -> tuple[int, int, list[str]]:
     """Delete the dumps that may hold `chat`; (dumps removed, bytes freed,
     files that could not be deleted).
 
-    Owner request 2026-11-02, permanent delete. A dump whose meta names this
+    Used by permanent delete. A dump whose meta names this
     chat goes, and so does one that names NO chat — written before owners were
     recorded, or at an unload when slot 0's occupant was unknown — because an
     unknown owner could be this chat. A dump naming another chat stays.
@@ -460,6 +460,6 @@ def dump_owner(save_dir: Path, fp: str) -> str | None:
 def note_restored(save_dir: Path, fp: str, state: dict) -> None:
     """After a launch restored the dump for `fp`, slot 0 of the NEW engine
     holds that dump's chat. Recording it means a delete of some other chat does
-    not erase the slot the restore just spent seconds filling (review
-    2026-11); a dump with no owner recorded leaves the occupant unknown."""
+    not erase the slot the restore just spent seconds filling. A dump with no owner recorded leaves the occupant
+    unknown."""
     note_resident(save_dir, generation(state), dump_owner(save_dir, fp))

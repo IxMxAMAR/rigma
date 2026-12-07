@@ -1,7 +1,7 @@
 """Trigger rules fire, and cannot run away (spec §4.3).
 
 The loop guard is the load-bearing part. A rule whose action causes the very
-event it watches is an infinite loop that costs the owner tokens and, worse,
+event it watches is an infinite loop that costs the user tokens and, worse,
 writes to their files unattended -- so all three guards get their own test.
 """
 from rigma import triggers
@@ -245,7 +245,7 @@ def _fire_app(tmp_path, monkeypatch):
 def test_applying_a_method_fires_its_method_applied_rule(tmp_path, monkeypatch):
     """`method_applied` was declared in TRIGGER_EVENTS, accepted by validate()
     and matched by triggers._matches — and produced by NOTHING, so a rule
-    watching it validated cleanly and was silently dead (AUDIT F46)."""
+    watching it validated cleanly and was silently dead."""
     from rigma import methods, sessions
     fire = _fire_app(tmp_path, monkeypatch)
     base = methods.get("book")
@@ -268,7 +268,7 @@ def test_the_method_applied_stamp_never_survives_a_ruleless_turn(
         tmp_path, monkeypatch):
     """The stamp must be consumed even when the method has no trigger rules,
     or a LATER method's rules would fire on an application that happened
-    before they existed (AUDIT F46)."""
+    before they existed."""
     from rigma import methods, sessions
     fire = _fire_app(tmp_path, monkeypatch)
     s = sessions.create("t")
@@ -277,7 +277,7 @@ def test_the_method_applied_stamp_never_survives_a_ruleless_turn(
     assert "_method_applied" not in s, s.get("_method_applied")
 
 
-# --- loop guard 1 through the real wiring (AUDIT 03-1) ----------------------
+# --- loop guard 1 through the real wiring ----------------------
 
 def _self_loop_fire(tmp_path, monkeypatch):
     from rigma import methods, sessions
@@ -301,7 +301,7 @@ def test_a_triggered_turn_does_not_fire_its_own_trigger(
     `_fire_triggers` hardcoded `by_trigger: False` on every event and
     `_llm_turn` consumed `pending_nudges` before the loop, so the flag that
     says "this turn was started by a nudge" never reached triggers.evaluate
-    and the guard was unreachable in production (AUDIT 03-1)."""
+    and the guard was unreachable in production."""
     fire, s = _self_loop_fire(tmp_path, monkeypatch)
     trace = [{"name": "write_file", "args": {"path": "a.md"}, "result": "ok"}]
 

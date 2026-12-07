@@ -80,7 +80,7 @@ def test_saving_the_same_name_replaces_rather_than_duplicates(client):
     client.post("/api/skills", json={"name": "s", "content": "two"})
     listed = client.get("/api/skills").json()
     assert len(listed) == 1
-    # R4-SKILL-2: the stored text now carries the frontmatter DeepSeek Harness's
+    # The stored text now carries the frontmatter DeepSeek Harness's
     # skill provider REQUIRES (it warns "missing YAML frontmatter" and skips a
     # file without it). What this test is about is that the second save REPLACES
     # the first, so the assertion is that the old body is gone and the new one is
@@ -100,7 +100,7 @@ def test_get_skill_is_case_insensitive():
     assert skills.get_skill("nope") is None
 
 
-# --- R4-SKILL-2: the frontmatter DeepSeek Harness requires -------------------
+# --- the frontmatter DeepSeek Harness requires -------------------
 
 def test_a_saved_skill_carries_the_frontmatter_dsh_requires():
     """Both fields, or DSH's provider discards the file.

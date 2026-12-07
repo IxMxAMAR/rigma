@@ -1,4 +1,4 @@
-"""R3-VLLM-4: vLLM was specified, documented and diagnosable — but UNREACHABLE.
+"""vLLM was specified, documented and diagnosable — but UNREACHABLE.
 
 `engines.detect_engine_runtime` existed and was correct, `vllm_argv` built the
 command line, `launch_vllm_server` polled `/health`, and `rigma engine-runtimes`
@@ -38,8 +38,8 @@ def test_engine_is_a_documented_option_on_up(help_text):
 
 
 def test_an_unknown_engine_name_is_refused_by_name(home):
-    """A typo must not silently run llama.cpp — that is the failure mode the whole
-    finding is about. It must name the valid values."""
+    """A typo must not silently run llama.cpp — that is the failure mode.
+    It must name the valid values."""
     res = runner.invoke(cli.app, ["up", "--engine", "tensorrt", "--dry-run"])
     assert res.exit_code != 0
     out = res.output

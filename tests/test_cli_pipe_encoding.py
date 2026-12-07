@@ -31,7 +31,7 @@ def test_a_piped_cli_degrades_an_unencodable_glyph_instead_of_crashing():
 
 
 def test_without_it_the_same_print_crashes():
-    # the control: proves the environment above reproduces the owner's failure
+    # the control: proves the environment above reproduces the failure
     r = _run("print('qwen  \u2190 running')")
     assert r.returncode != 0
     assert b"UnicodeEncodeError" in r.stderr

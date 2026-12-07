@@ -40,12 +40,12 @@ def test_await_port_free_returns_when_free(home):
     assert _await_port_free(0, tries=1, delay=5.0) is True  # port 0 is bindable
     # it must return on the FIRST try, not sleep through its retries: the
     # assertion is the elapsed time, since a silent 5s stall per launch is
-    # exactly the bug (AUDIT F60)
+    # exactly the bug
     assert _t.monotonic() - t0 < 1.0
 
 
 def test_await_port_free_reports_a_port_someone_else_holds(home):
-    """R3-SRV-1: the probe set SO_REUSEADDR, which on Windows means "allow binding
+    """The probe set SO_REUSEADDR, which on Windows means "allow binding
     a port another socket is already bound to" — so the bind SUCCEEDED while the
     port was held and the wait returned immediately, defeating the wait it exists
     for. Measured against HEAD: a held port returned None (no signal at all)."""

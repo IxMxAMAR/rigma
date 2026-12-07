@@ -126,7 +126,7 @@ class Harness:
     # `verified == ""`, because empty means UNKNOWN for every other backend and
     # conflating the two would hide a real unknown.
     built_in: bool = False
-    # R3-HARN-1: whether this backend actually APPLIES the chat's `permission`
+    # Whether this backend actually APPLIES the chat's `permission`
     # setting. The field is part of the adapter contract, but a backend with no
     # such notion ignores it — DSH's confinement is its own bundle's business and
     # its sandbox is pinned. The value was accepted, stored, sent to the adapter
@@ -160,10 +160,10 @@ class Harness:
                 "capabilities": list(self.capabilities)}
 
 
-# AUDIT 13-6 / R3-HARN-6: an external agent is a third-party process with its own
+# An external agent is a third-party process with its own
 # shell and network tools, so `{**os.environ}` handed it HF_TOKEN,
-# GEMINI_API_KEY, TAVILY_API_KEY, DEEPSEEK_API_KEY and every other secret the
-# owner had exported — readable by `printenv` and by anything the agent spawns.
+# GEMINI_API_KEY, TAVILY_API_KEY, DEEPSEEK_API_KEY and every other secret
+# the user had exported — readable by `printenv` and by anything the agent spawns.
 # Only what a CLI needs to START and find its own caches is passed. A setup that
 # genuinely needs one more name opts it in explicitly with
 # RIGMA_HARNESS_ENV_PASSTHROUGH (comma-separated names; a trailing `*` passes a
@@ -182,7 +182,7 @@ HARNESS_ENV_ALLOWLIST = (
     "APPDATA", "LOCALAPPDATA", "PROGRAMDATA",
     # locale / terminal, so it does not render mojibake
     "LANG", "LC_ALL", "LC_CTYPE", "TERM",
-    # TLS + proxy knobs the owner may need behind a corporate proxy
+    # TLS + proxy knobs a user may need behind a corporate proxy
     "NODE_EXTRA_CA_CERTS", "NODE_OPTIONS", "NODE_PATH",
     "HTTP_PROXY", "HTTPS_PROXY", "NO_PROXY",
     "http_proxy", "https_proxy", "no_proxy",
@@ -196,7 +196,7 @@ _ENV_PASSTHROUGH_VARS = ("RIGMA_HARNESS_ENV_PASSTHROUGH",
 
 
 def harness_env(base: dict | None = None, *, also: tuple = ()) -> dict:
-    """A launch environment for an external agent, minus the owner's secrets.
+    """A launch environment for an external agent, minus the user's secrets.
 
     `base` defaults to `os.environ`. The allowlist above is the floor; anything
     named by `RIGMA_HARNESS_ENV_PASSTHROUGH` (or the older
@@ -244,7 +244,7 @@ def rigma_import_root() -> str:
 # The repair and verification machinery is the reason a strong local-model
 # agent works at all here, and no external harness inherits it.
 #
-# R6-MCP: the first entry used to read "Rigma's tools (image-by-reference, undo,
+# The first entry used to read "Rigma's tools (image-by-reference, undo,
 # sample_files, RAG, methods)" and named RAG and undo as left behind. They are
 # not — both reach BOTH backends now, as MCP tools (`search_my_documents`,
 # `remember`, `recall`, `undo_last_change`) rather than as native ones. The
@@ -339,7 +339,7 @@ BACKENDS: dict[str, Harness] = {
             "the sandbox: sdk-minimal pins danger-full-access with its "
             "workspace at the process cwd, so a confined profile does not "
             "survive the seam",
-            # R5-PLANMODE: plan mode was CLAIMED under `capabilities` below and is
+            # Plan mode was CLAIMED under `capabilities` below and is
             # not available. It was also MOUNTED, which was worse than a wrong
             # sentence — the plugin registers `exit_plan_mode` unconditionally
             # while `/plan`, the only way in, lives inside `inject(['commands'])`,
@@ -354,12 +354,12 @@ BACKENDS: dict[str, Harness] = {
             "not mounted at all",
             "asking you a question mid-turn: `ask_user_question` needs the same "
             "missing `dsh-user-questions` channel",
-            # R6-WEBFETCH: the OTHER half of the old web decision. Named rather than
+            # The OTHER half of the old web decision. Named rather than
             # left implied, because the absence of a search tool is otherwise
             # indistinguishable from an oversight — and because a reader who sees
             # `web_fetch` in the capability list will reasonably ask where
             # `web_search` went.
-            # F6: named because the capability EXISTS upstream and is off here, which
+            # Named because the capability EXISTS upstream and is off here, which
             # is exactly the case a capability menu is for. Left unsaid it would read
             # as an oversight, and a reader comparing against DSH's docs would file it
             # as a gap.
@@ -371,7 +371,7 @@ BACKENDS: dict[str, Harness] = {
             "(`dsh-web-search-deepseek` wants DEEPSEEK_API_KEY), and Rigma's premise "
             "is a local model — so `web_fetch` is mounted and `web_search` is not",
         ),
-        # R3-HARN-1: `harness_dsh.run_turn` accepts `permission` and ignores it
+        # `harness_dsh.run_turn` accepts `permission` and ignores it
         # by design — DSH's confinement is its own bundle's business. Declared so
         # the UI can say that instead of rendering a selector that does nothing.
         honours_permission=False,
@@ -389,13 +389,13 @@ BACKENDS: dict[str, Harness] = {
             "(read from ~/.rigma/skills, the directory the Skills page writes)",
             "filesystem tools: read, write, edit, glob and grep",
             "agent instructions from AGENTS.md, and context compaction",
-            # R6-MCP: mounted by a generated patch, so the row is not in the
+            # Mounted by a generated patch, so the row is not in the
             # shipped capability file and this sentence is the only place the
             # capability is declared. Named as the model sees them.
             "Rigma's own tools, as an MCP server: `mcp__rigma__search_my_documents`, "
             "`mcp__rigma__remember`, `mcp__rigma__recall` and "
             "`mcp__rigma__undo_last_change`, mounted through `dsh-mcp-client`",
-            # R6-WEBFETCH: mounted, and it is keyless — which is why it is here and
+            # Mounted, and it is keyless — which is why it is here and
             # search is not. `web_search` is declared under `unsupported` below, so the
             # two halves of the old single decision are now visible separately.
             "`web_fetch`, to read a public HTTP(S) page",
@@ -404,7 +404,7 @@ BACKENDS: dict[str, Harness] = {
     MCODE: Harness(
         name=MCODE,
         label="MiniMax Code",
-        # R6-ACP: this comment used to read "use exec's versioned NDJSON stream,
+        # This comment used to read "use exec's versioned NDJSON stream,
         # and treat ACP as a later upgrade — ACP would additionally mean
         # implementing the ACP *client* side." The client now EXISTS
         # (`harness_mcode_acp.py`), so the upgrade is built rather than pending.
@@ -438,7 +438,7 @@ BACKENDS: dict[str, Harness] = {
             "its own system prompt: Rigma's is not passed through",
             "the sandbox: a headless turn needs `--permission full`, so a "
             "confined profile does not survive the seam",
-            # R5-MCODE-DEADEND: the cost of `smart`, which is otherwise the
+            # The cost of `smart`, which is otherwise the
             # reasonable middle. `mcode exec` has no interaction host, so when
             # `smart` decides to ask, nobody can answer — and mcode's guard refuses
             # to start a session that still has a pending question, so the chat is
@@ -463,11 +463,11 @@ BACKENDS: dict[str, Harness] = {
             "the chat's workspace and its AGENTS.md, written in before a turn",
             "a session that survives the process, so its plan, subagents and "
             "goals continue across turns instead of restarting each one",
-            # R6-ACP: what the ACP client adds. These are capabilities mcode has
+            # What the ACP client adds. These are capabilities mcode has
             # ALWAYS had and Rigma could not reach, because `exec` is a projection
             # of one turn and these are all session-scoped. Disclosed because the
             # menu's job is to say what is reachable, and "unreachable with no line
-            # saying so" is the defect this whole round is about.
+            # saying so" is the defect the menu exists to prevent.
             "over ACP, its session control plane — goals, a prompt queue, "
             "steering, delegation of a turn to a child session, plan mode, and "
             "switching the model or the permission policy mid-session — and the "
@@ -587,8 +587,7 @@ def resolve(name: str | None, *, port: int | None = None) -> Harness:
     if not h.runnable:
         raise HarnessError(
             f"{h.label} cannot run a turn yet: {h.pending}. "
-            f"Use the built-in harness, or see docs/superpowers/specs/"
-            f"2026-09-20-harness-rework-design.md for what wiring it needs.")
+            f"Use the built-in harness.")
     if not installed(h):
         raise HarnessError(
             f"{h.label} needs {h.needs!r} on this machine and it is not "
@@ -656,7 +655,7 @@ def kill_tree(proc) -> KillResult:
     child agents of its own, and a stop that leaves them running is not a stop.
 
     The kill is delegated to `tools._kill_tree`, the ONE tree-kill in this
-    codebase (AUDIT F35). It uses `killpg` on POSIX, where `proc.kill()` reaches
+    codebase. It uses `killpg` on POSIX, where `proc.kill()` reaches
     only the direct child, and on Windows it polls the process rather than
     trusting `taskkill`'s exit code — which is 0 even when the tree walk misses a
     re-parented grandchild. Calling `taskkill` here AND inside that helper (as an
@@ -729,7 +728,7 @@ def adapter(name: str):
     next turn continues instead of starting over.
 
     `permission` is how much the backend may do without being asked, as the
-    owner chose it for this chat. It is a HINT the backend translates into its
+    user chose it for this chat. It is a HINT the backend translates into its
     own vocabulary, not a policy Rigma enforces: mcode maps it to
     `--permission`, and an adapter whose backend has no such notion ignores it.
     The default is "full" because headless has nobody to ask, so a mode that

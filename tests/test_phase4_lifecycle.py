@@ -1,4 +1,4 @@
-"""Phase 4 of the field-parity audit: the run lifecycle grows up.
+"""Phase 4: the run lifecycle grows up.
 
 A crashed/stopped run can be restarted from disk; content_check steps are
 judged on substance, not just existence; an impossible step gets blocked and
@@ -226,7 +226,7 @@ def test_orphaned_run_marked_interrupted(engine, tmp_path):
 
 
 def test_restart_reattaches_and_finishes(engine, tmp_path):
-    # R3-RUN-1: the first life must do something the completion gate counts as
+    # The first life must do something the completion gate counts as
     # work. It used to be `manage_plan add` and then nothing, which the evidence
     # gate now correctly refuses to call a finished run — so the run reached
     # `stalled` before the test stopped it, and the restart assertion below was
@@ -260,8 +260,8 @@ def test_restart_grants_a_step_budget_grace(engine, tmp_path):
     {"restarted": true} — and the loop's first budget check halted it again,
     forever, because nothing resets `iteration`. Every press also re-persisted
     plan reconciliation, appended another never-consumed RESUMED steer and
-    re-ran the memory harvest over an unchanged action trace (AUDIT F45)."""
-    # R3-RUN-1: same reason as the restart test above — the first life needs a
+    re-ran the memory harvest over an unchanged action trace."""
+    # Same reason as the restart test above — the first life needs a
     # turn the completion gate counts as work, or the run stalls before the test
     # has arranged the iteration cap it means to exercise.
     _E4.script = [("manage_plan", {"action": "add", "task": "step one"}),
@@ -294,7 +294,7 @@ def test_a_pause_does_not_burn_the_clock(engine, tmp_path):
     running while nothing happened: an 8-hour run started at 23:00, paused at
     23:20 by ask_user, was still holding the run slot at 08:00 with nothing
     done — and answering it resumed straight into budget_exhausted, discarding
-    the answer (AUDIT F44).
+    the answer.
 
     `entered` is what makes this deterministic. The fabricated `_paused_at`
     below is deliberately two hours old, which is EXACTLY the state the
@@ -337,10 +337,10 @@ def test_a_pause_does_not_burn_the_clock(engine, tmp_path):
 
 def test_a_model_pause_that_is_never_answered_releases_the_slot(engine,
                                                               tmp_path):
-    """A model-initiated pause is the run asking a question, not the owner
+    """A model-initiated pause is the run asking a question, not the user
     choosing to stop, and it otherwise holds the one run slot forever:
     active.json still points at it, so every subsequent POST /api/runs is
-    refused with 409 (AUDIT F44)."""
+    refused with 409."""
     hold = threading.Event()
     entered = threading.Event()
     _E4.hold = hold
@@ -368,7 +368,7 @@ def test_a_model_pause_that_is_never_answered_releases_the_slot(engine,
 
 def test_an_owner_pause_is_never_expired(engine, tmp_path):
     """The pause BUTTON is a deliberate choice — only a pending question is
-    bounded (AUDIT F44)."""
+    bounded."""
     hold = threading.Event()
     entered = threading.Event()
     _E4.hold = hold

@@ -1,6 +1,6 @@
 """The engine says these things once and then never again.
 
-The cache_reuse line below is copied verbatim from this machine's own
+The cache_reuse line below is copied verbatim from a real
 server log, where it had appeared fifteen times across past launches and had
 never been surfaced to anyone.
 """
@@ -44,7 +44,7 @@ def test_the_example_is_the_most_recent_occurrence():
     # describing the engine that is up now. The marker has to be ON the matched
     # line: the loading-model line is not what this finding quotes, so putting
     # the model name there let the old assertion pass whichever occurrence
-    # `findings` picked (AUDIT 02-7).
+    # `findings` picked.
     text = (REAL.replace("it will be disabled",
                          "it will be disabled (OLD-MODEL)")
             + REAL.replace("it will be disabled",
@@ -58,12 +58,12 @@ def test_the_example_is_the_most_recent_occurrence():
 
 
 # A new engine PROCESS starts at its parameter dump — the first line of every
-# one of this machine's 16 `server-*.log` files.
+# one of 16 sampled `server-*.log` files.
 BANNER = "0.00.038 I cmn common_param: common_params_print_info: verbosity = 3\n"
 
 
 def test_a_warning_from_a_previous_launch_is_not_attributed_to_this_one():
-    """06R3-10: `findings` scanned the whole log and quoted the last matching
+    """`findings` scanned the whole log and quoted the last matching
     line, so a launch that came up clean still reported the PREVIOUS launch's
     warning as a fact about the engine that is up now. The engine's own
     parameter dump marks where each process starts; only the last process's
@@ -112,7 +112,7 @@ def test_empty_and_none_are_not_errors():
 
 
 def test_a_bare_n_swa_parameter_dump_is_not_a_warning():
-    """AUDIT 02-6: the pattern used to match `n_swa = 0` on its own.
+    """The pattern used to match `n_swa = 0` on its own.
 
     That is a parameter dump, not a diagnostic, so every non-SWA model's
     hparams line reported a `--swa-full` no-op for a flag Rigma never passes —
@@ -135,7 +135,7 @@ def test_a_full_context_shift_is_reported():
                               "shifting context\n")
 
     assert [f["id"] for f in got] == ["kv_cache_full"]
-    # not confirmed on this machine, and the field says so rather than implying
+    # Not confirmed on a real machine, and the field says so rather than implying
     # the pattern has ever been seen to fire here
     assert got[0]["confirmed_here"] is False
 

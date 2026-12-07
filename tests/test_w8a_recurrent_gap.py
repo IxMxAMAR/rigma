@@ -136,7 +136,7 @@ def test_the_both_present_shape_is_labelled_unknown_not_a_confident_number(tmp_p
 
 
 def test_a_fully_declared_uniform_hybrid_still_reports_a_confident_number(tmp_path):
-    """Negative control: the owner's real shape — the interval with NO explicit
+    """Negative control: the user's real shape — the interval with NO explicit
     array — must keep its confident charge, or every hybrid loses it."""
     spec = _spec(tmp_path, declared=False)
     assert spec.recurrent_layers == BLOCKS - BLOCKS // INTERVAL
@@ -215,7 +215,7 @@ def test_a_zero_recurrent_charge_with_no_geometry_is_marked_unknown(tmp_path):
 
 
 def test_a_fully_declared_uniform_hybrid_is_not_marked_unknown(tmp_path):
-    """Negative control: the owner's real shape keeps its confident charge and
+    """Negative control: the user's real shape keeps its confident charge and
     must NOT be labelled — a flag that fires on every hybrid is noise."""
     spec = _spec(tmp_path, declared=False)
     assert not recurrent_state_unknown(spec)

@@ -13,7 +13,7 @@ permissions:
   contents: read
 
 jobs:
-  # AUDIT 12-6: a GitHub Release can be published from any commit, and
+  # A GitHub Release can be published from any commit, and
   # `release: published` fires immediately — in parallel with, or before, the
   # `ci` workflow for the tag. Without this job the artifact that reached PyPI
   # was never required to have passed a single test. Verify the tag names the
@@ -45,7 +45,7 @@ jobs:
       - run: pip install -e .[dev]
       - run: ruff check src tests
       - run: pytest -m "not hardware"
-      # AUDIT 14-1: `release: published` fires WITHOUT waiting for the `ci`
+      # `release: published` fires WITHOUT waiting for the `ci`
       # workflow, and GitHub's `needs:` cannot cross workflows — so the only
       # freshness check for `src/rigma/data/ui_v2/` lived in a workflow this one
       # never runs, and `tests/test_repo_invariants.py` only greps ci.yml for

@@ -24,7 +24,7 @@ RAM_RESERVE_MB = 2048
 # real residency — a 32K MTP plan that measured 14,298 MiB was refused against
 # a budget that had 360 MiB of imaginary scratch in it.
 #
-# DR2-3: this is a FLOOR for the measured point, NOT "~2x the largest
+# This is a FLOOR for the measured point, NOT "~2x the largest
 # observation at 512". The only `sched_reserve ... compute buffer size` line
 # this repository has for a real load at ubatch 512 is 410.28 MiB
 # (`.scratch/prism-v.log:4669`, second load, `n_ubatch = 512` at :4499; the
@@ -62,10 +62,10 @@ def compute_buffer_mb(ubatch: int = 0) -> float:
     essentially independent of -b" — multigrid.ai/learn/llamacpp-batch-ubatch)
     — so a requested ubatch is charged proportionally.
 
-    DR2-3: the previous base of 150 charged 600 MiB at ubatch 2048 where this
+    The previous base of 150 charged 600 MiB at ubatch 2048 where this
     same machine's own data point implies ~1641 MiB, i.e. it UNDER-reserved by
     ~1 GB on the single lever whose stated purpose is that the fit still rules.
-    The C10 verifier called that direction "safe"; the engine's own log says
+    That direction might look "safe", but the engine's own log says
     otherwise, and the engine's own log wins: an under-reserve is exactly the
     silent WDDM paging the fit exists to prevent.
 
@@ -112,7 +112,7 @@ CTX_DEFAULT = {"coding": 32768}
 # whose own window is at least this big. It is NOT `models.MIN_LAUNCH_CTX`
 # (2048), which is the smallest context a LAUNCH will ask the engine for — the
 # two are different quantities, so they are named apart (this was `CTX_FLOOR`,
-# which the UI also spells `CTX_FLOOR` for the 2048 launch floor; W5F5B-N3).
+# which the UI also spells `CTX_FLOOR` for the 2048 launch floor).
 # `_ctx_floor` clamps it down to the model's own window when that is smaller.
 PLAN_CTX_FLOOR = 8192
 
@@ -146,7 +146,7 @@ def _desktop_vram_mb(profile: HardwareProfile | None) -> float | None:
     adapter counter would count our own 12GB model as desktop pressure and
     call every calibration stale mid-switch.
     """
-    # AUDIT F17: docs/audit-2026-09-04-full.md — apply the same sanity clamp
+    # Apply the same sanity clamp
     # `_budgets` uses. A reading at or above the card's own capacity is a broken
     # counter, not a busy desktop (Windows once reported 359,777MB on a 16GB
     # card). Unclamped, one bogus read is an enormous apparent drift that
@@ -167,7 +167,7 @@ def _desktop_vram_mb(profile: HardwareProfile | None) -> float | None:
         return None
 
 
-# C10-nits N2: the placement keys a calibration row may move. Reported by
+# The placement keys a calibration row may move. Reported by
 # `_apply_calibration` so an explicit stored value it overrode is visible in
 # `explain` rather than silently contradicted by an earlier fit note.
 _CALIBRATION_PLACEMENT_KEYS = ("ngl", "n_cpu_moe", "cache_type_k",
@@ -177,15 +177,14 @@ _CALIBRATION_PLACEMENT_KEYS = ("ngl", "n_cpu_moe", "cache_type_k",
 def _without_quality_env_levers(flags: dict) -> tuple[dict, list[str]]:
     """`flags` with any quality-degrading engine env lever removed, and their names.
 
-    C11-read: C11 closed the WRITE path — `bench.crowned_row` no longer crowns a
+    The WRITE path is closed — `bench.crowned_row` does not crown a
     trial that turns off a quality-preserving engine default, so `run_sweep`
-    cannot persist one. But a `calibration.json` written BEFORE that fix, or
+    cannot persist one. But a `calibration.json` written by an older version, or
     hand-edited, is still merged by `_apply_calibration` and reaches the child's
     environment on every later launch. A sweep scores tokens/sec only, so the
     read path must refuse the same lever the write path refuses to crown.
 
-    `bench._QUALITY_ENV_LEVERS` is the ONE list of such levers (the C11 verifier
-    found `LLAMA_ATTN_ROT_DISABLE` applied end to end), and this reuses it
+    `bench._QUALITY_ENV_LEVERS` is the ONE list of such levers, and this reuses it
     rather than inventing a second one. The match is case-insensitive, exactly
     as `bench._quality_env_levers_in` is, because the engine's `getenv` ignores
     case on Windows — a lowercase hand-edited key must not slip through. The
@@ -219,7 +218,6 @@ def _apply_calibration(plan: RunPlan,
     key, entry = calibration_entry(load_calibration(), plan.model_slug,
                                    plan.gguf.quant, plan.backend)
     if entry and entry.get("flags"):
-        # AUDIT F17: docs/audit-2026-09-04-full.md
         # The key is model:quant:backend and nothing else, so a stored
         # placement was replayed onto a machine in a different state. The
         # reachable flags are the ones that decide whether the weights fit at
@@ -237,11 +235,11 @@ def _apply_calibration(plan: RunPlan,
         if reason:
             plan.explain.append(f"calibration override skipped: {reason}")
             return plan
-        # C11-read: re-gate the quality-degrading env levers at MERGE time too.
+        # Re-gate the quality-degrading env levers at MERGE time too.
         # The write path (bench.crowned_row) cannot crown one, but a row
         # written before that fix — or hand-edited — is still applied here.
         stored, dropped = _without_quality_env_levers(entry["flags"])
-        # AUDIT F06-4: model_copy(update=...) does not validate, so a stored
+        # `model_copy(update=...)` does not validate, so a stored
         # entry replayed the flash_attn enum, the spec_type whitelist, the
         # cache-type table and _symmetric_kv straight onto the plan — `-fa
         # sideways` and `--cache-type-k q3_k_bogus` reached llama.cpp. The
@@ -267,13 +265,13 @@ def _apply_calibration(plan: RunPlan,
         plan.origin += "+calibrated"
         plan.explain.append(f"calibration override applied: {stored} "
                             f"(measured {entry.get('date', '?')})")
-        # C10-nits N2: a measured placement silently beat an explicit stored
+        # A measured placement silently beat an explicit stored
         # `ngl` (and could leave the fit's own note, "launch default ngl 40 (the
         # fit allows 59)", standing while the plan carried the measured 63).
         # Name every placement key the measurement moved, so the override is
         # visible and the earlier fit note is plainly superseded. The
         # measurement WINS rather than being clamped: it came from a stopwatch
-        # on this machine (AUDIT F17), and the merge above is all-or-nothing.
+        # on this machine, and the merge above is all-or-nothing.
         moved = [f"{k} {getattr(before, k)} -> {getattr(merged, k)}"
                  for k in _CALIBRATION_PLACEMENT_KEYS
                  if getattr(before, k) != getattr(merged, k)]
@@ -291,7 +289,6 @@ def _apply_calibration(plan: RunPlan,
     return plan
 
 
-# AUDIT F21: docs/audit-2026-09-04-full.md
 def _ctx_floor(spec: ModelSpec) -> int:
     """The smallest context worth trying for THIS model.
 
@@ -309,7 +306,6 @@ def _ctx_floor(spec: ModelSpec) -> int:
             else PLAN_CTX_FLOOR)
 
 
-# AUDIT F06-5
 def _next_ctx_rung(ctx: int, floor: int) -> int:
     """The next smaller context to try, never stepping PAST the floor.
 
@@ -406,10 +402,10 @@ def recurrent_state_unknown(spec: ModelSpec) -> bool:
     its explain line instead of silently reading the model as dense.
 
     Two ways to know that, and both are the same statement:
-      * `recurrent_layers > 0` with no usable `ssm.*` geometry (A2);
+      * `recurrent_layers > 0` with no usable `ssm.*` geometry;
       * the probe could not derive the count or the buffer at all — a pure-Mamba
         header, an explicit `attention.recurrent_layers` array, or a partial
-        `ssm.*` set (A2d). Before the flag existed those shapes charged 0 with no
+        `ssm.*` set. Before the flag existed those shapes charged 0 with no
         note, which is a confident wrong number.
     """
     if getattr(spec, "rs_geometry_unknown", False):
@@ -433,7 +429,7 @@ def kv_geometry_unknown(spec: ModelSpec) -> bool:
     layer falls through to full attention) with `head_dim == 0`, and that spec
     genuinely has no KV cache; its missing count is what `rs_unknown` already
     reports. Without the head_dim guard this clause flagged every Mamba file
-    `kv=unknown` (A2d-kv verifier FAIL, 2026-09-30).
+    `kv=unknown`.
     """
     if getattr(spec, "kv_geometry_unknown", False):
         return True
@@ -474,7 +470,7 @@ def draft_cache_mb(spec: ModelSpec, ctx: int,
     which is the same class of error as the projector that was charged after the
     fit.
 
-    AUDIT F06-7: this took a `kv` argument and never used it. DELETED rather
+    This took a `kv` argument and never used it. DELETED rather
     than scaled, because the two constants below are a MEASURED TOTAL obtained
     by differencing, not a KV term: 6.25 KiB/token is ~5.7x the geometry-derived
     KV size for one draft block, so most of it is the head's own four nextn
@@ -620,7 +616,7 @@ def fit_gguf(spec: ModelSpec, gguf: GgufFile, profile: HardwareProfile,
             # were q4_0") is allowed to spill — that is the question it was
             # asked. Say so when a rung the pin removed would have fit fully,
             # because the alternative is a silent slowdown. The measured size of
-            # that slowdown is model-specific and lives in the findings doc, not
+            # that slowdown is model-specific and does not belong
             # in this string: this line reports the CPU layer count and lets the
             # number speak for the plan in front of the user.
             if spec.cache_type_policy.pinned and spec.moe is None \
@@ -798,7 +794,7 @@ def _fit_with_cache(spec: ModelSpec, gguf: GgufFile, profile: HardwareProfile,
     # vision projector loads alongside the weights and can't be offloaded;
     # it counts against VRAM but not the MoE expert math below
     mm_mb = spec.mmproj.bytes / 2**20 if spec.mmproj else 0.0
-    # AUDIT F19: docs/audit-2026-09-04-full.md — the windowed layers' own cache
+    # The windowed layers' own cache
     # is resident too, and until now was budgeted as zero.
     swa_mb = swa_kv_bytes(spec, k, v, ctx) / 2**20
     kv_mb = ctx * kv_bytes_per_token(spec, k, v) / 2**20 + swa_mb
@@ -806,7 +802,7 @@ def _fit_with_cache(spec: ModelSpec, gguf: GgufFile, profile: HardwareProfile,
     # LAUNCH_PARALLEL sequences. --kv-unified keeps the KV pool at ctx, so only
     # this term multiplies. Zero for every dense model.
     #
-    # A2d-gap: `recurrent_state_unknown` is tested FIRST, not as the fallback
+    # `recurrent_state_unknown` is tested FIRST, not as the fallback
     # for a zero. An unrecognised geometry can still yield a nonzero
     # interval-derived count AND a size — the upstream header that carries BOTH
     # an explicit `attention.recurrent_layers` array and a complete `ssm.*` set
@@ -823,7 +819,7 @@ def _fit_with_cache(spec: ModelSpec, gguf: GgufFile, profile: HardwareProfile,
         rs_txt = f"rs={rs_mb:.0f}MB "
     else:
         rs_txt = ""
-    # A2d-kv: the KV charge gets the same provenance label the RS charge has.
+    # The KV charge gets the same provenance label the RS charge has.
     # `kv_geometry_unknown` means the cache's width or layer split could not be
     # derived, so the number is a guess — and for a missing
     # `attention.head_count_kv` it is exactly 0. The charge is NOT dropped:
@@ -864,7 +860,7 @@ def _fit_with_cache(spec: ModelSpec, gguf: GgufFile, profile: HardwareProfile,
         return ComboFlags(ctx=ctx, ngl=n_gpu, cache_type_k=k, cache_type_v=v)
     if strict and file_mb + mm_mb + kv_mb + rs_mb > usable_vram:
         return None                # ditto for MoE expert offload
-    # AUDIT F06-1: a MoE header that omits block_count reports n_layers = 0, and
+    # A MoE header that omits block_count reports n_layers = 0, and
     # this divide ran before the `if need_off` test, so even a fully-resident
     # model raised ZeroDivisionError out of resolve(). The dense branch above
     # guards the same case; without a layer count there is nothing to place.
@@ -992,7 +988,7 @@ def fit_for_launch(spec: ModelSpec, gguf: GgufFile, profile: HardwareProfile,
     the requested type whenever it fits FULLY on the GPU and step DOWN the
     ladder (q8_0 -> q5_1 -> q4_0) rather than spilling weights when it does
     not. That is the whole point of the ladder, and the launch paths used to
-    defeat it by applying the type AFTER the fit: on the owner's 16GB card,
+    defeat it by applying the type AFTER the fit: on a 16GB card,
     ctx 262144 with a stored `kv: q8_0` is 15,576MB against a 14,954MB budget,
     so the resolver fitted q5_1 (fully resident), the post-fit force put q8_0
     back, and `-ngl 99` paged 622MB to system RAM with no error printed
@@ -1045,8 +1041,7 @@ def _backend(profile: HardwareProfile, override: str | None = None) -> str:
     the whole selection policy — so an RX 9070 XT, whose row has read
     ["vulkan", "rocm"] since it was added, could never run ROCm. ROCm 7 brought
     rocWMMA flash-attention to RDNA4 and the answer for dense models is now an
-    open question, which cannot be measured without being selectable first
-    (owner request, 2026-08-21).
+    open question, which cannot be measured without being selectable first.
 
     An override the card does not list is an ERROR, never a quiet fallback:
     launching Vulkan while the UI says ROCm would file the resulting benchmark
@@ -1056,7 +1051,7 @@ def _backend(profile: HardwareProfile, override: str | None = None) -> str:
     if not gpu or not gpu.backends:
         return "cpu"
     if not override:
-        # AUDIT (Runpod, 2026-10-07): a card's list says what it CAN run, in
+        # Seen on Runpod, 2026-10-07: a card's list says what it CAN run, in
         # preference order; the manifest says what this project has PINNED, and
         # on Linux they disagree. `data/engines.json` (b9867) ships
         # linux/vulkan and linux/cpu and NO cuda, while every NVIDIA row in
@@ -1070,7 +1065,7 @@ def _backend(profile: HardwareProfile, override: str | None = None) -> str:
         # serve NONE of them, answer exactly as before: the failure should name
         # the missing engine rather than the plan quietly changing shape.
         #
-        # (REVIEW-2026-11 placement-5) A build the owner REGISTERED for that
+        # A build registered for that
         # backend counts too: `engine_registry.select` picks it at launch, but
         # only if the plan asks for its backend.
         from . import engine_registry, runtime
@@ -1091,7 +1086,7 @@ def _grow_ctx(spec: ModelSpec, gguf: GgufFile, profile: HardwareProfile,
               layer_budget: float = 0.0, backend: str = "") -> ComboFlags:
     """Calculator plans only: double ctx while it still fits, up to native.
 
-    CTX_DEFAULT is a starting probe, not a ceiling (owner finding 2026-07-16:
+    CTX_DEFAULT is a starting probe, not a ceiling (seen 2026-07-16:
     the old cap silently wasted VRAM that could hold 4-8x more context)."""
     best = start = flags
     ctx = best.ctx * 2
@@ -1104,12 +1099,12 @@ def _grow_ctx(spec: ModelSpec, gguf: GgufFile, profile: HardwareProfile,
         # cheap (sparse activation) and users want the context — grow to native
         # as long as it still fits (the 35B is verified healthy at 262K ctx
         # with expert offload: 56.7 t/s). Guarding MoE here capped qwen3.6 at
-        # 32K when it runs fine at 256K (owner, 2026-07-18).
+        # 32K when it runs fine at 256K.
         # layer_budget > 0 buys the doubling anyway, up to that share of the
         # layers. The default 0.0 is the historical rule: never trade a layer.
         # It was set when a KV cache cost 4x what a hybrid-attention model's
         # actually does, and it silently reports the smaller window — UD-Q3_K_XL
-        # missed 16K by 46MB and simply displayed 8K (owner, 2026-07-30).
+        # missed 16K by 46MB and simply displayed 8K.
         #
         # Measured against `start`, not the previous step: a per-doubling budget
         # is spent again at every rung, so 8K->64K quietly offloaded 26 layers
@@ -1125,9 +1120,9 @@ def _grow_ctx(spec: ModelSpec, gguf: GgufFile, profile: HardwareProfile,
                            f"(ctx {ctx} would push weights off the GPU)")
             break
         if lost:
-            # Price it. "15% of the layers" reads as a small number; on the
-            # owner's 27B PQ2_0 hybrid a CPU-resident layer measured ~9 ms/token
-            # against ~0.3 ms on the GPU (R3-ENG-13, findings-r3/37), so 7 of 64
+            # Price it. "15% of the layers" reads as a small number; on a
+            # 27B PQ2_0 hybrid a CPU-resident layer measured ~9 ms/token
+            # against ~0.3 ms on the GPU so 7 of 64
             # layers cost 4.3x. The constants are that measurement, not a
             # universal law — the line says so.
             explain.append(
@@ -1150,7 +1145,7 @@ def quant_verdicts(spec: ModelSpec, profile: HardwareProfile, *,
     the spec's own cache policy, the vision projector always resident, and a
     growth rule that never trades a GPU layer for context. Each of those is a
     real choice with a real cost, and presenting one of them as the answer made
-    the page read as a wall (owner, 2026-07-30).
+    the page read as a wall.
 
       kv      "" keeps the spec's policy ladder; or force f16/q8_0/q5_1/q4_0,
               or "k,v" for an asymmetric pair such as "q8_0,q4_0".
@@ -1173,17 +1168,17 @@ def quant_verdicts(spec: ModelSpec, profile: HardwareProfile, *,
     be = backend or _backend(profile)
     # Price the SAME physical batch the fit below will price, or the row's
     # "headroom / OVER by" arithmetic would describe a launch this model is not
-    # going to run (the A2b/A2d failure mode, one term over).
+    # going to run (the same failure mode, one term over).
     usable_vram, _ = _budgets(profile, ubatch=launch_ubatch(spec))
     mm_mb = spec.mmproj.bytes / 2**20 if spec.mmproj else 0.0
     out = []
-    # AUDIT F21: docs/audit-2026-09-04-full.md — the probe ladder is capped by
+    # The probe ladder is capped by
     # the model's own window. It used to report a 2048-token model as fitting
     # "at 8192", a window it was never trained on, while the resolver refused
     # the same model outright: the two screens disagreed about one model
     # because only one of them had a floor. The bottom rung IS the launch floor
     # (`models.MIN_LAUNCH_CTX`), so the page cannot price a context below the
-    # one a launch would ask the engine for (W5F5B-N3).
+    # one a launch would ask the engine for.
     ladder = ([c for c in (8192, 4096, MIN_LAUNCH_CTX) if c <= spec.native_ctx]
               or [spec.native_ctx or MIN_LAUNCH_CTX])
     for g in spec.ggufs:
@@ -1216,7 +1211,7 @@ def quant_verdicts(spec: ModelSpec, profile: HardwareProfile, *,
         # the answer — but if a rung the pin removed would have been fully
         # resident, the page must say so rather than showing "offload" with no
         # reason. Same fact as the explain line in fit_gguf, on the surface the
-        # owner actually reads.
+        # user actually reads.
         note = ""
         # A requested type this backend cannot fuse is answered with the rung it
         # stepped to, and said out loud — otherwise the page shows a q8_0
@@ -1253,7 +1248,7 @@ def quant_verdicts(spec: ModelSpec, profile: HardwareProfile, *,
 # MEASURED, and much more expensive than "15% of the layers" sounds. On a
 # 64-layer dense hybrid (Qwen3.5-family, 48 SSM + 16 attention,
 # full_attention_interval=4) with a 6872 MB PQ2_0 file on a 16 GB card, at a
-# FIXED ctx 131072 (findings-r3/36, re-derived in findings-r3/37):
+# FIXED ctx 131072:
 #
 #     -ngl 99 (0 CPU layers)   54.5 t/s    18.3 ms/token
 #     -ngl 58 (7 CPU layers)   12.6 t/s    79.4 ms   (mean of six, sd 1.0)
@@ -1327,15 +1322,15 @@ def _budget_rows(spec: ModelSpec, gguf: GgufFile, mm_mb: float, ctx: int,
     that a single "8K" tells you nothing about WHY — this is the arithmetic
     behind it, so a 46MB near-miss reads as a near-miss.
 
-    A2b: the RS term was missing here. `_fit_with_cache` charges it (A2) and the
-    explorer's `offload_pct` follows the fit (A3), but this table did not — so a
+    The RS term must be charged here too. `_fit_with_cache` charges it and the
+    explorer's `offload_pct` follows the fit, so this table has to, or a
     row could read "fits" (`over_mb` <= 0) while the fit it describes offloaded a
     layer. Same term, same multiplier, one source: `recurrent_state_mb` times
     `LAUNCH_PARALLEL`, exactly as the fit computes it. Zero for a dense model and
     for a hybrid whose geometry is unknown (the fit says `rs=unknown` there).
 
-    A2d-budget: `rs_unknown` rides BESIDE the charge. The fit's explain line has
-    said `rs=unknown(est N MB)` since A2d-gap (e29396f), but this row — the
+    `rs_unknown` rides BESIDE the charge. The fit's explain line has
+    said `rs=unknown(est N MB)` since e29396f, but this row — the
     arithmetic behind the Models page's "OVER by / headroom" line — still
     reported a bare number for the same shape, and a number with no provenance
     reads as a measured one. The flag never replaces the charge: dropping the
@@ -1344,7 +1339,7 @@ def _budget_rows(spec: ModelSpec, gguf: GgufFile, mm_mb: float, ctx: int,
     every existing numeric consumer of the row is untouched (nothing indexes the
     row positionally; the row is JSON over the API and a new key is additive).
 
-    A2d-kv: `kv_unknown` rides beside `kv_mb` for the same reason, for the KV
+    `kv_unknown` rides beside `kv_mb` for the same reason, for the KV
     cache this time — a missing `attention.head_count_kv` or a partial
     sliding-window geometry produced a confident 0 here with nothing to say it
     was an absence of evidence. Same shape: additive boolean, charge unchanged.
@@ -1493,7 +1488,7 @@ def _combo_rejection(combo, spec: ModelSpec, gguf: GgufFile,
                      profile: HardwareProfile) -> str:
     """("" | why the curated combo must not be used as-is).
 
-    AUDIT F23: the combo path returned its stored flags with NO fit check at
+    The combo path returned its stored flags with NO fit check at
     all — `_budgets` was never called and the combo's own declared `budget`
     field was read nowhere in the codebase. That is the DEFAULT path for exactly
     the hardware the README's verified table advertises, so on a pressured
@@ -1528,7 +1523,7 @@ def _tier_plan(spec: ModelSpec, gguf: GgufFile, profile: HardwareProfile,
     """
     if spec.n_layers <= 0:
         return None
-    # (REVIEW-2026-11 placement-3) Price the launch that RUNS, the way
+    # Price the launch that RUNS, the way
     # `fit_for_launch` does: no projector for a model pinned text-only, the
     # draft cache of the speculation the plan carries, and the compute buffer of
     # the plan's own ubatch (calibration can crown one the spec never stored).
@@ -1575,7 +1570,7 @@ def _fits_with_slack(tier: placement.TierPlan) -> bool:
     finding — and re-deriving a plan on that reading would throw away verified
     tuning for noise.
     """
-    # (REVIEW-2026-11 placement-4) The RAM half counts too: the calculator
+    # The RAM half counts too: the calculator
     # refuses a split whose host share exceeds usable RAM, and a combo that
     # needs more than the machine has free pages its experts from disk on
     # every token.
@@ -1630,7 +1625,7 @@ def _note_tier_plan(plan: RunPlan, spec: ModelSpec,
 def _tier_note(rel: str, profile: HardwareProfile) -> list[str]:
     """Say when the matched combo is keyed to a different RAM tier.
 
-    AUDIT F15-4: `find_combo` falls back to the nearest lower RAM tier, so the
+    `find_combo` falls back to the nearest lower RAM tier, so the
     reference box (31.4 GB, tier 32) now gets the verified ram-16 combo. A silent
     fallback would hide that the numbers came from a machine with less RAM.
     """
@@ -1661,7 +1656,7 @@ def resolve(profile: HardwareProfile, registry: Registry,
         if hit:
             combo, rel = hit
             kind = "class" if rel.startswith("_class/") else "combo"
-            # AUDIT F24: an unguarded subscript and a bare `next()` meant a
+            # An unguarded subscript and a bare `next()` meant a
             # registry snapshot that dropped a model or a quant killed
             # up/plan/sweep with a raw KeyError/StopIteration, where every other
             # failure in this module raises ResolveError — and cli.py catches
@@ -1683,8 +1678,8 @@ def resolve(profile: HardwareProfile, registry: Registry,
                 # w13b2 NIT 2: a registry combo is hand-authored, and its `env`
                 # used to be copied straight onto the plan — so a combo carrying
                 # `LLAMA_ATTN_ROT_DISABLE` (or a lowercase variant) reached a
-                # plain launch, the silent quality regression C11 closed for the
-                # calibration merge. Route the copy through the SAME gate, so a
+                # plain launch, the silent quality regression the
+                # calibration merge already guards against. Route the copy through the SAME gate, so a
                 # hand-edited combo cannot reopen the path. No in-tree combo
                 # carries a lever today; this is the read-path guard.
                 combo_flags, dropped_levers = _without_quality_env_levers(

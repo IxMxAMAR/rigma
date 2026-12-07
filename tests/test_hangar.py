@@ -10,7 +10,7 @@ from rigma.registry import Registry
 T_U32, T_STR, T_ARR = 4, 8, 9
 
 
-# --- AUDIT F07-1: a slug is not a path ---------------------------------------
+# --- A slug is not a path ---------------------------------------
 def test_a_normal_slug_resolves_inside_custom_dir(tmp_path, monkeypatch):
     monkeypatch.setenv("RIGMA_HOME", str(tmp_path))
     p = hangar.custom_spec_path("qwen3.6-35b-a3b")
@@ -295,7 +295,7 @@ def test_download_file_streams_with_progress_and_resume(home, tmp_path,
 
     # fresh download: 200 with 3 x 1MB chunks. The origin declares its length,
     # as a real one does — without it the transfer is unverifiable and
-    # _install_download refuses it (AUDIT 06R3-2).
+    # _install_download refuses it.
     seen = []
     total = 3 * 2**20
     monkeypatch.setattr(hangar.httpx if hasattr(hangar, "httpx") else httpx,
@@ -317,7 +317,7 @@ def test_download_file_streams_with_progress_and_resume(home, tmp_path,
     (tmp_path / "r.gguf.part").write_bytes(b"y" * 2**20)
     # A partial is only a resume point for the (repo, file) that wrote it —
     # otherwise it is another model's bytes under a shared basename, and gets
-    # discarded instead of appended to (F27, tests/test_audit_hangar.py).
+    # discarded instead of appended to (tests/test_audit_hangar.py).
     H._claim_partial(dest2, "r/x", "r.gguf")
     ranged = {}
     def _stream(method, url, headers=None, **k):
@@ -396,7 +396,7 @@ def _stale_spec(home, fname, **over):
 def test_heal_reprobes_a_spec_written_before_the_probe_improved(home, tmp_path):
     """Quant labels already healed on read; geometry did not, so a model added
     before a fix kept the wrong numbers forever and the only cure was to delete
-    and re-add it. The APEX 35B on the owner's machine was stored as 41-of-41
+    and re-add it. The APEX 35B on the user's machine was stored as 41-of-41
     full-attention layers when the file says 10-of-40 — a 4x overstatement of
     its KV cache that had been capping its context since the day it was added."""
     (home / "models").mkdir(parents=True, exist_ok=True)
@@ -471,7 +471,7 @@ def _mamba_gguf(path):
 
 
 def test_heal_carries_an_unknown_recurrent_geometry(home):
-    """A2d: a pure-Mamba spec stored by the old probe has kv_heads = 0, which the
+    """A pure-Mamba spec stored by the old probe has kv_heads = 0, which the
     heal gate used to reject — so its silent zero would have survived the fix and
     the model would still have been read as dense. PROBE_VERSION 5 re-probes it,
     the gate accepts the positive answer about recurrence, and the flag reaches
@@ -489,7 +489,7 @@ def test_heal_carries_an_unknown_recurrent_geometry(home):
 def _nokv_gguf(path):
     """A dense header that declares attention heads but NO
     `attention.head_count_kv`: the probe derives kv_heads = 0 and reports the KV
-    geometry unknown (A2d-kv)."""
+    geometry unknown."""
     kvs = [
         _kv_str(b"general.architecture", b"qwen3"),
         _kv_str(b"general.name", b"No-KV Tune"),
@@ -505,7 +505,7 @@ def _nokv_gguf(path):
 
 
 def test_heal_carries_an_unknown_kv_geometry(home):
-    """A2d-kv: a spec for a header that omitted `attention.head_count_kv` has
+    """A spec for a header that omitted `attention.head_count_kv` has
     kv_heads = 0 and no rs flag, so the OLD heal gate rejected it — its confident
     `kv=0MB` would have survived the fix. PROBE_VERSION 6 re-probes it, the new
     `kv_geometry_unknown` branch of the gate accepts it, and the flag reaches the
@@ -729,7 +729,7 @@ def test_a_qwen3_vl_fine_tune_inherits_despite_the_registrys_short_window():
 
 
 def test_healing_repairs_a_stored_spec_that_has_no_defaults(home):
-    """The two models already in the owner's library were added before this
+    """The two models already in the user's library were added before this
     and carry {}. The repair must not need the multi-GB gguf on disk — one of
     them has no quant downloaded at all."""
     _stale_spec(home, "never-downloaded.gguf", probe_version=hangar.PROBE_VERSION)
@@ -757,7 +757,7 @@ def test_dry_baseline_covers_more_than_the_repeat_window(home):
 # it — but Rigma already supports dropping a repaired template at
 # templates/<slug>.jinja, and both cli.up and server_ops.switch_model pass it to
 # llama-server with --chat-template-file. The page did not look there, so after
-# a template was installed for the owner's model the warning kept saying the
+# a template was installed for the user's model the warning kept saying the
 # model ran on a fallback it no longer used (live 2026-08-19).
 
 def test_a_model_reports_its_installed_template_override(home, tmp_path):
@@ -794,7 +794,7 @@ def test_a_model_whose_gguf_has_a_template_says_so_either_way(home):
 # two tokens. A filename is 8-12 tokens, so once Chapter_02_Shubhashini.txt was
 # in context, re-typing it was punished and the model emitted a MUTATION
 # instead: Shubhash -> Shabhash -> Shaubha, and .txt -> .ttf. Tool calling fell
-# apart, and the owner reasonably asked whether something had been downgraded.
+# apart, and the user reasonably asked whether something had been downgraded.
 #
 # The loop DRY was added to stop was a ~70-token stanza repeated ~200 times.
 # A far larger allowed_length still catches that by a wide margin while leaving
@@ -822,7 +822,7 @@ def test_the_dry_baseline_still_catches_a_stanza_loop():
 
 def test_a_quant_row_says_whether_it_is_the_one_running(home, monkeypatch):
     """The card showed RUNNING but not WHICH quant, and with two on disk there
-    was no way to tell them apart (owner, 2026-08-19)."""
+    was no way to tell them apart (2026-08-19)."""
     (home / "models").mkdir(parents=True, exist_ok=True)
     _hybrid_gguf(home / "models" / "h-Q4_K_M.gguf")
     _stale_spec(home, "h-Q4_K_M.gguf")
@@ -956,7 +956,7 @@ def test_refresh_picks_up_an_mmproj_the_repo_gained():
 
 def test_reprobe_refreshes_the_file_list_even_when_geometry_is_current(
         home, monkeypatch):
-    """The owner's exact case. The geometry was already current, so the old
+    """The user's exact case. The geometry was already current, so the old
     reprobe returned at the freshness check and never looked at the repo —
     while 76 new ggufs sat there unreachable. Freshness of the GEOMETRY must
     not gate refreshing the INVENTORY; they are separate questions."""
@@ -1019,7 +1019,7 @@ def test_reprobe_offline_does_not_touch_the_repo_listing(home, monkeypatch):
 # the last-resort branch, whose [-24:] slices the FRONT off every label in the
 # repo: "RVN-IQ3_M-multilingual-mtp" rendered as "N-IQ3_M-MULTILINGUAL-MTP".
 def _ara_names():
-    """The real shape of the owner's repo, without pasting 103 filenames."""
+    """The real shape of the user's repo, without pasting 103 filenames."""
     quants = ["IQ1_S", "IQ1_M", "IQ2_XXS", "IQ2_XS", "IQ2_S", "IQ2_M",
               "Q2_K_S", "Q2_K", "IQ3_XXS", "IQ3_XS", "Q3_K_S", "IQ3_S",
               "IQ3_M", "Q3_K_M", "Q3_K_L", "IQ4_XS", "Q4_K_S", "Q4_K_M",
@@ -1141,7 +1141,7 @@ def test_list_models_marks_the_running_row_by_file_not_label(home, monkeypatch):
     assert [r["quant"] for r in rows if r["running"]] == ["Q3_K_L"]
 
 
-# --- N1/C10: the launch dialog must not show pydantic's prefix ---------------
+# --- the launch dialog must not show pydantic's prefix ---------------
 
 def test_a_validation_message_drops_only_pydantics_prefix():
     """`set_launch_defaults` turns a ValidationError into the 400 body, which
@@ -1162,10 +1162,10 @@ def test_a_validation_message_drops_only_pydantics_prefix():
     assert msg({"type": "value_error"}) == "{'type': 'value_error'}"
 
 
-# --- N3: the 2048 context floor is one named constant at this site -----------
+# --- the 2048 context floor is one named constant at this site -----------
 
 def test_the_native_ctx_floor_is_a_named_constant():
-    """N3: the literal 2048 that floors a probed window lived inline in
+    """The literal 2048 that floors a probed window lived inline in
     `spec_fields_from_probe`. It is now an ALIAS of `models.MIN_LAUNCH_CTX`,
     the one constant the relaunch raise-to, the `/api/server/ctx` guard and the
     `quant_verdicts` ladder all read, so this site cannot drift from them. The

@@ -26,7 +26,7 @@ from rigma import tools
 def _fresh_runtime_state():
     """Reset the adapter's per-chat history around every test in this file.
 
-    `_spoke` (R4-SESS-1) is MODULE state, by design: it has to remember, for the
+    `_spoke` is MODULE state, by design: it has to remember, for the
     life of the server process, that a chat has already spoken, because that is
     what makes a lost runtime detectable at all. In a test session that leaks
     across tests — the second test's "first" turn on the same chat id looks like a
@@ -500,7 +500,7 @@ def test_a_hard_stop_kills_the_tree_not_just_the_runner(monkeypatch):
     the runner means its `finally: live.close()` never runs, so the agent keeps
     the model server busy and holds VRAM. The cancel watcher already uses
     `kill_tree` for exactly this reason; the timeout path went through
-    `proc.kill()` (09-1)."""
+    `proc.kill()`."""
     calls = []
 
     class FakeProc:
@@ -572,7 +572,7 @@ def _tree_proc(*, wait_ok: bool = True):
 
 def _exited_proc():
     """A runner stub that has ALREADY exited: `_stop` must not assume the tree
-    went with it (DR4). Never spawned, never signalled."""
+    went with it. Never spawned, never signalled."""
     class FakeProc:
         pid = 4242
         stdin = stdout = stderr = None
@@ -607,7 +607,7 @@ def _posix_kill_tree(monkeypatch):
 
 
 def test_a_posix_stop_still_reaches_the_group_after_the_runner_exited(monkeypatch):
-    """DR4: a runner that already exited does not mean its tree is gone.
+    """A runner that already exited does not mean its tree is gone.
 
     The process Rigma holds is `python -m rigma._dsh_runner`; the dsh CLI is a
     Node GRANDCHILD in the runner's detached group. `_stop` recorded
@@ -631,7 +631,7 @@ def test_a_posix_stop_still_reaches_the_group_after_the_runner_exited(monkeypatc
 
 def test_a_windows_stop_does_not_taskkill_an_exited_runners_pid(monkeypatch):
     """On Windows there is no group to reach once the runner is reaped, and
-    `taskkill /T` on a reaped pid is the pid-reuse hazard DR9 records. The
+    `taskkill /T` on a reaped pid is the pid-reuse hazard. The
     assumption that the tree died with the runner stays there."""
     killed = []
     monkeypatch.setattr(harness_dsh._harness, "_DETACH_CHILDREN", False)
@@ -658,7 +658,7 @@ def test_a_failed_tree_kill_is_reported_not_assumed(monkeypatch):
     R3-09-3's own shape of the same scenario is folded in here. Its version
     patched `subprocess.run` to refuse the `taskkill` that ITS `kill_tree`
     spawned itself; HEAD delegates the kill to the ONE tree-kill in the codebase
-    (`tools._kill_tree`, AUDIT F35 — `test_the_tree_kill_is_delegated_exactly_once`
+    (`tools._kill_tree`, `test_the_tree_kill_is_delegated_exactly_once`
     pins that), so the refusal is injected at that seam instead. What r3 actually
     claims about the result — that a refused kill comes back FALSY rather than
     "done" — is asserted on the `KillResult`, which is bool-compatible.
@@ -723,7 +723,7 @@ def test_a_posix_tree_kill_reports_a_death_it_could_not_confirm(monkeypatch):
 
 
 def test_the_tree_kill_is_delegated_exactly_once(monkeypatch):
-    """One delegation is the contract (AUDIT F35).
+    """One delegation is the contract.
 
     An earlier revision ran `taskkill` here AND inside `tools._kill_tree`, so the
     kill happened twice. `kill_tree` must not spawn a killer of its own.
@@ -747,7 +747,7 @@ def test_a_confirmed_dead_tree_is_not_reported_as_a_failure(monkeypatch):
 
     The old `kill_tree` returned `ok = False` off Windows unconditionally, so a
     Linux/macOS timeout claimed the agent might still be holding VRAM even when
-    the process was already gone. The message is the only signal the owner gets.
+    the process was already gone. The message is the only signal the user gets.
     """
     monkeypatch.setattr(tools, "_kill_tree", lambda *a, **k: True)
 
@@ -790,7 +790,7 @@ def test_a_dsh_child_is_detached_on_posix_only(monkeypatch):
     assert "start_new_session" not in captured[-1], captured[-1]
 
 
-# --- R4-SESS-1: a lost agent context must not be silent ----------------------
+# --- a lost agent context must not be silent ----------------------
 #
 # DSH keeps a conversation inside the PROCESS that created it; the SDK has no way
 # to reopen a session it did not create. So a fresh runtime for a chat that has

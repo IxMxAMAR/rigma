@@ -28,7 +28,7 @@ def _slugify(name: str, vram_mb: int) -> str:
 def classify_gpu(raw: dict, gpu_table: list[dict], os_name: str) -> GpuInfo:
     vendor = VENDOR_IDS.get(raw["vendor_id"], "unknown")
     name, vram = raw["name"], raw["vram_mb"]
-    # R3-CAL-1: the identity components travel with the GPU so a calibration can
+    # The identity components travel with the GPU so a calibration can
     # say which CARD it was measured on. `vendor_id` was previously read only to
     # pick a vendor string and then discarded, which is why two different 24 GB
     # cards were indistinguishable to the calibration cache.
@@ -101,7 +101,7 @@ def gpu_used_mb() -> float | None:
     """Dedicated VRAM in use on the adapter right now, across ALL processes.
 
     Adapter-level on purpose. The PER-PROCESS counter is not trustworthy:
-    measured 2026-08-21 on this machine, one browser instance reported
+    measured 2026-08-21, one browser instance reported
     359,777 MiB of dedicated VRAM on a 16GB card. Summing those gives a number
     that would refuse to run anything. The adapter total read 3,955 MiB at the
     same moment, which matches what the desktop actually holds.
@@ -193,7 +193,7 @@ class _VkInstanceCreateInfo(ctypes.Structure):
 
 
 class _VkPhysicalDeviceProperties(ctypes.Structure):
-    # AUDIT F56. `limits` was a `c_uint8 * 504`, which ctypes aligns to 1. That
+    # `limits` was a `c_uint8 * 504`, which ctypes aligns to 1. That
     # put it at offset 292 instead of the C ABI's 296 and made the whole struct
     # 816 bytes instead of 824 — so `vkGetPhysicalDeviceProperties` wrote EIGHT
     # BYTES PAST THE ALLOCATION on every hardware probe. It never crashed because
@@ -232,7 +232,7 @@ if ctypes.sizeof(_VkPhysicalDeviceProperties) != _VK_PHYSICAL_DEVICE_PROPERTIES_
 class _VkPhysicalDeviceIDProperties(ctypes.Structure):
     """`VkPhysicalDeviceIDProperties`, reached through a pNext chain.
 
-    R3-CAL-1 needs a stable per-CARD identity, and `VkPhysicalDeviceProperties`
+    A calibration needs a stable per-CARD identity, and `VkPhysicalDeviceProperties`
     does not carry one. `deviceID` identifies the MODEL, not the card — Vulkan
     says "the same device ID should be used for all physical implementations of
     that device version", so four RX 7900 XTXes report identically. `deviceUUID`
@@ -319,7 +319,7 @@ def enumerate_vulkan() -> list[dict]:
                          if mem.memoryHeaps[i].flags & _VK_MEMORY_HEAP_DEVICE_LOCAL_BIT]
                 if props.deviceType == VK_DEVICE_TYPE_CPU:
                     continue
-                # AUDIT F20: docs/audit-2026-09-04-full.md — the type has to
+                # The type has to
                 # survive enumeration: an integrated device's largest
                 # DEVICE_LOCAL heap IS system RAM, and without knowing which
                 # device that is, _budgets sums it as video RAM.
@@ -409,7 +409,7 @@ def probe_hardware(gpu_table: list[dict],
                    raw_gpus: list[dict] | None = None) -> HardwareProfile:
     os_name = _os_name()
     raw = raw_gpus if raw_gpus is not None else (enumerate_vulkan() or _nvml_gpus())
-    raw = _plannable_gpus(raw)   # AUDIT F20: docs/audit-2026-09-04-full.md
+    raw = _plannable_gpus(raw)
     vm = psutil.virtual_memory()
     return HardwareProfile(
         gpus=[classify_gpu(r, gpu_table, os_name) for r in raw],

@@ -3,8 +3,7 @@
 `_backend` returned `gpu.backends[0]` and nothing could say otherwise, so an
 RX 9070 XT — whose table row has read ["vulkan", "rocm"] all along — could only
 ever run Vulkan. ROCm 7 added rocWMMA flash-attention for RDNA4 and the picture
-for dense models changed, but rigma had no way to even try it (owner request,
-2026-08-21).
+for dense models changed, but rigma had no way to even try it (2026-08-21).
 """
 import pytest
 
@@ -64,7 +63,7 @@ def test_a_card_with_nothing_pinned_still_answers_the_first():
 
 
 def test_linux_takes_a_backend_the_owner_registered_an_engine_for(tmp_path, monkeypatch):
-    """(REVIEW-2026-11 placement-5) The manifest pins no linux/cuda build, but a
+    """The manifest pins no linux/cuda build, but a
     user who ran `rigma engine-register --backend cuda` has one. Skipping cuda
     sent a model only that fork can load to the pinned Vulkan build."""
     from rigma import engine_registry
@@ -84,8 +83,7 @@ def test_linux_takes_a_backend_the_owner_registered_an_engine_for(tmp_path, monk
 
 def test_a_backend_only_a_registered_engine_serves_launches_that_engine(
         tmp_path, monkeypatch):
-    """(REVIEW-2026-11 regression of placement-5) `_backend` now picks linux/cuda
-    because the owner registered a cuda build - but the launch seam only used a
+    """`_backend` now picks linux/cuda because the user registered a cuda build - but the launch seam only used a
     registered engine when the model was on disk AND its types were scanned, so
     every other launch asked `ensure_engine` for a pinned linux/cuda build that
     does not exist, and `rigma up` fell back to a CPU model instead."""
@@ -123,7 +121,7 @@ def test_a_pinned_backend_still_uses_the_pin(tmp_path, monkeypatch):
 
 def _windows_rocm(tmp_path, monkeypatch, register=True):
     """The packaged b13037 pin ships no windows/rocm build, so ROCm on Windows is
-    served only by a build the owner registered."""
+    served only by a build the user registered."""
     from rigma import engine_registry, server_ops
     monkeypatch.setenv("RIGMA_HOME", str(tmp_path))
     monkeypatch.setattr(server_ops, "_os_name", lambda: "windows")
@@ -138,7 +136,7 @@ def _windows_rocm(tmp_path, monkeypatch, register=True):
 
 def test_a_plan_on_unpinned_rocm_reports_the_registered_builds_identity(
         tmp_path, monkeypatch):
-    """A calibration taken on the owner's HIP build was compared against the
+    """A calibration taken on the user's HIP build was compared against the
     pin's identity, so it read as stale on every check."""
     from types import SimpleNamespace
     from rigma import engine_build, server_ops
@@ -153,7 +151,7 @@ def test_a_plan_on_unpinned_rocm_reports_the_registered_builds_identity(
 def test_unpinned_rocm_is_offered_only_when_a_registered_build_serves_it(
         tmp_path, monkeypatch):
     """The pickers list `buildable` backends; reading that from the pin alone hid
-    ROCm from an owner whose registered HIP build serves it."""
+    ROCm from a user whose registered HIP build serves it."""
     from types import SimpleNamespace
     from rigma import engine_registry, probe, server_ops
     _windows_rocm(tmp_path, monkeypatch)

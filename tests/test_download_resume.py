@@ -33,7 +33,7 @@ class _Flaky(BaseHTTPRequestHandler):
         self.send_response(206 if start else 200)
         self.send_header("content-length", str(len(chunk)))
         if start:
-            # AUDIT 06R3-2/06R3-4: on a 206, content-length describes the SLICE
+            # On a 206, content-length describes the SLICE
             # and only content-range states the whole object's length — which is
             # what `_object_size` reads and what the final size check compares
             # against. A real origin sends it (RFC 7233 requires it on a 206);

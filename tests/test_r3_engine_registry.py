@@ -1,7 +1,7 @@
-"""R3-ENG-3 — a non-stock engine must be expressible, not smuggled in.
+"""A non-stock engine must be expressible, not smuggled in.
 
-The situation this exists for, from the owner's machine. With no way to represent a
-fork, the owner installed one BY HAND into `~/.rigma/engines/b9867/rocm/` and left an
+The situation this exists for: with no way to represent a
+fork, the user installed one BY HAND into `~/.rigma/engines/b9867/rocm/` and left an
 `ENGINE-PROVENANCE.txt` beside it:
 
     This is NOT the mainline llama.cpp ROCm build rigma pins.
@@ -130,7 +130,7 @@ def test_selection_ignores_an_engine_for_another_backend(tmp_path):
 
 
 def test_an_engine_with_no_declared_backend_is_a_candidate_anywhere(tmp_path):
-    """The owner installed it knowing what it was for; refusing to consider it
+    """The user installed it knowing what it was for; refusing to consider it
     because a field was left blank would be unhelpful."""
     _fork(tmp_path, backend="")
     got, _ = er.select(BONSAI, "rocm", home=tmp_path)
@@ -183,7 +183,7 @@ def test_selection_with_nothing_registered_says_so(tmp_path):
 # --- provenance --------------------------------------------------------------
 
 def test_restore_hint_names_the_source_so_the_owner_can_undo_it(tmp_path):
-    """The owner's own note recorded what the fork was and how to restore the build
+    """The user's own note recorded what the fork was and how to restore the build
     it displaced. Registration must carry that, not just a path."""
     _fork(tmp_path)
     hint = er.restore_hint("prism-rocm", tmp_path)

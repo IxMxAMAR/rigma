@@ -1,4 +1,4 @@
-"""R6-ACP: Rigma's Agent Client Protocol client for `mcode acp`.
+"""Rigma's Agent Client Protocol client for `mcode acp`.
 
 WHAT THESE TESTS ARE FOR. `harness_mcode_acp` is the transport that makes mcode's
 control plane reachable — goals, steering, a queue, delegation, plan mode, model
@@ -6,7 +6,7 @@ and permission switching, and an ANSWERABLE permission prompt. None of that exis
 over `mcode exec`, which is a projection the runtime prints.
 
 WHY A SCRIPTED CHILD RATHER THAN THE REAL ONE. The real `mcode acp` answers
-`session/prompt` by calling a model, and the user's standing order forbids loading
+`session/prompt` by calling a model, and the tests must not load
 one. So every test here runs `tests/fake_acp_server.py`: a real child process, real
 pipes, real newline-delimited JSON-RPC, real server-initiated requests — everything
 except the model. What is NOT covered by that substitution is stated in the module
@@ -198,7 +198,7 @@ def test_stopping_the_client_releases_a_waiting_caller(events):
     assert caught and isinstance(caught[0], acp.AcpUnavailable)
 
 
-# --- B1b/DR2: the ACP child is detached, and its stop path still reaches it ---
+# --- the ACP child is detached, and its stop path still reaches it ---
 #
 # WHAT WAS WRONG. `harness_mcode_acp`'s child was spawned without
 # `_detached_kwargs`, so on POSIX it sat in RIGMA'S process group. It never calls
@@ -214,7 +214,7 @@ def test_stopping_the_client_releases_a_waiting_caller(events):
 # have left the subagents out of reach; the group signal alone would have been
 # unsafe, because it could have hit Rigma's own group.
 #
-# DR2, AND WHY THE WINDOWS PIN CHANGED. On Windows there is no `killpg`: the
+# WHY THE WINDOWS PIN CHANGED. On Windows there is no `killpg`: the
 # process Rigma holds is the `mcode.cmd` SHIM, and the node agent plus its
 # subagents are its DESCENDANTS, so `terminate()`/`kill()` on the shim left the
 # agent running against the workspace and the engine. The Windows half of
@@ -222,7 +222,7 @@ def test_stopping_the_client_releases_a_waiting_caller(events):
 # on the shim's pid, issued BEFORE the shim dies and the walk loses its root,
 # with the old terminate/kill pair kept only as the fallback when the tree kill
 # cannot be confirmed. The earlier revision pinned the Windows path as
-# "byte-for-byte terminate()/kill()"; that pin was the test gap DR2 named, and it
+# "byte-for-byte terminate()/kill()"; that pin was a test gap, and it
 # is deliberately broken here.
 #
 # WHAT IS VERIFIED HERE AND WHAT IS NOT. This host is Windows, so the Windows
@@ -232,7 +232,7 @@ def test_stopping_the_client_releases_a_waiting_caller(events):
 # here and is UNVERIFIED.
 
 def test_an_acp_child_is_detached_on_posix_only(monkeypatch):
-    """The ACP child must lead its OWN group on POSIX, as B1's other children do.
+    """The ACP child must lead its OWN group on POSIX, as the other children do.
 
     The platform decision is `harness._DETACH_CHILDREN`, flipped here rather than
     patching `os.name` — which `pathlib` reads to choose WindowsPath vs PosixPath
@@ -264,7 +264,7 @@ def test_an_acp_child_is_detached_on_posix_only(monkeypatch):
 
 
 def test_the_acp_stop_path_kills_the_whole_tree_on_windows(monkeypatch):
-    """DR2: the Windows stop must reach the node agent, not just the `mcode.cmd`
+    """The Windows stop must reach the node agent, not just the `mcode.cmd`
     shim.
 
     The process Rigma holds on Windows is the shim, and the agent plus every
@@ -369,7 +369,7 @@ def test_the_windows_stop_falls_back_to_the_shim_when_the_tree_kill_fails(
 
 
 def test_a_posix_acp_stop_reaches_the_group_after_a_graceful_exit(monkeypatch):
-    """DR4: a leader that exits on stdin EOF does not empty its own group.
+    """A leader that exits on stdin EOF does not empty its own group.
 
     The graceful path used to end at the successful `proc.wait`, so `_signal`
     never ran and the subagents that inherited the detached group survived
@@ -397,7 +397,7 @@ def test_a_posix_acp_stop_reaches_the_group_after_a_graceful_exit(monkeypatch):
 
 
 def test_a_non_detached_acp_stop_does_not_killpg_rigmas_group(monkeypatch):
-    """The DR4 group signal must be skipped when the child was NOT detached.
+    """The group signal must be skipped when the child was NOT detached.
 
     A non-detached child shares RIGMA's group; there is nothing of its own to
     signal, and reaching for the pid's group could only hit ours.
@@ -425,7 +425,7 @@ def test_a_windows_acp_stop_does_not_taskkill_a_reaped_shim(monkeypatch):
     """On Windows the graceful path must stop at the wait.
 
     Once the `mcode.cmd` shim has been reaped there is no group to reach, and
-    `taskkill /T` on a reaped pid is the pid-reuse hazard DR9 records — so no
+    `taskkill /T` on a reaped pid is the pid-reuse hazard — so no
     tree kill is issued after a successful graceful wait.
     """
     kills: list[list[str]] = []
@@ -778,7 +778,7 @@ def test_the_frame_bound_is_enforced(events):
     assert acp._FRAME_MAX <= 64_000_000
 
 
-# --- R6-ACP-EVENTS: ACP's vocabulary into Rigma's ----------------------------
+# --- ACP's vocabulary into Rigma's ----------------------------
 #
 # ACP says the same things in a different language, and the translation is where a
 # guess would be expensive. Two places in particular:

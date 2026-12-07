@@ -1,5 +1,5 @@
-"""Deleting a chat erases everything Rigma kept about it (owner request
-2026-11-02, permanent delete). Synthetic chats in a temporary RIGMA_HOME only;
+"""Deleting a chat erases everything Rigma kept about it (permanent
+delete, 2026-11-02). Synthetic chats in a temporary RIGMA_HOME only;
 the engine is a fake /slots endpoint, never a real llama-server."""
 import json
 
@@ -596,7 +596,7 @@ def test_a_native_chat_reports_no_harness_copies(tmp_path, monkeypatch):
 def test_a_chat_that_drove_a_run_is_told_where_the_run_is_kept(tmp_path, monkeypatch):
     """Runs are their own records (Runs page) and are not deleted with the
     chat, but they hold the chat's mission and progress, so the receipt says
-    so rather than letting the owner believe everything went."""
+    so rather than letting the user believe everything went."""
     from rigma import runs
     monkeypatch.setenv("RIGMA_HOME", str(tmp_path))
     s = _chat_with(TOKEN, saves=1)
@@ -635,7 +635,7 @@ def test_the_route_forgets_what_serve_believed_about_slot0(tmp_path, monkeypatch
 
 def test_a_chat_that_never_said_anything_leaves_the_engine_alone(tmp_path, monkeypatch):
     """`rigma chat` then exit, or a "New chat" deleted unused: the engine never
-    saw it, so erasing slot 0 (unknown occupant) would cost the owner a
+    saw it, so erasing slot 0 (unknown occupant) would cost the user a
     re-prefill of whatever IS there for nothing."""
     from rigma import kvcache
     monkeypatch.setenv("RIGMA_HOME", str(tmp_path))

@@ -34,7 +34,7 @@ def _req(mid, method, params=None):
 def docs(tmp_path, monkeypatch):
     """A Rigma home where the RAG sidecar is recorded AND answering.
 
-    F52: the record alone stopped being proof of availability — the port has to
+    The record alone stopped being proof of availability — the port has to
     answer. A fixture that only wrote the file would now be describing a STALE
     record, which is the exact state the fix exists to stop trusting.
     """
@@ -129,7 +129,7 @@ def test_only_jsonrpc_ever_reaches_stdout(nodocs, capsys):
 
 def test_an_oversize_request_line_is_refused_not_buffered(nodocs, monkeypatch):
     """`for line in stdin` buffered an arbitrarily long request line before
-    json.loads, in a process the arm launches per turn (09-4)."""
+    json.loads, in a process the arm launches per turn."""
     monkeypatch.setattr(mcp_server, "_FRAME_MAX", 64)
     inp = io.StringIO("x" * 200 + "\n" + json.dumps(_req(2, "ping")) + "\n")
     out = io.StringIO()
@@ -262,7 +262,7 @@ def test_arguments_that_are_not_an_object_do_not_crash_the_call(docs):
 def test_params_that_are_not_an_object_do_not_kill_the_server(nodocs):
     """`params = msg.get("params") or {}` rescues only FALSY values, so a truthy
     non-dict survives and `.get` raises straight out of `serve()` — killing the
-    process mid-session and taking every Rigma tool with it (09-3)."""
+    process mid-session and taking every Rigma tool with it."""
     for params in ("hot", [1], 3):
         got = _drive(_req(1, "tools/call", params))
         assert got[0]["id"] == 1, params
@@ -293,7 +293,7 @@ def test_the_workspace_is_passed_not_guessed(monkeypatch):
 
 
 def test_every_grant_the_tools_read_is_present_in_the_context(monkeypatch):
-    """R3-MCP-1. A missing key is not "unset" to a tool, it is FALSE — so
+    """A missing key is not "unset" to a tool, it is FALSE — so
     omitting one silently removes a capability and the only symptom is a tool
     that always refuses.
 
@@ -319,7 +319,7 @@ def test_every_grant_the_tools_read_is_present_in_the_context(monkeypatch):
     missing = sorted(g for g in grants if g not in have)
     assert not missing, (
         f"MCP ctx() omits {missing}, so those grants are permanently FALSE for "
-        "every MCP arm — see R3-MCP-1")
+        "every MCP arm")
 
 
 def test_outbound_post_is_off_by_default_and_can_be_turned_on(monkeypatch):

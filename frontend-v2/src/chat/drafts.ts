@@ -1,10 +1,10 @@
 // Per-chat composer drafts, mirrored to localStorage.
 //
-// The map itself lives in chatStore, keyed by session id (AUDIT F11-1). Storing
+// The map itself lives in chatStore, keyed by session id. Storing
 // it is best-effort: a reload must not lose a half-written paragraph, but a
 // draft is user text in a small shared quota, so an oversized draft is kept in
-// memory only and the map is trimmed oldest-first when it would not fit
-// (IMP-1). Nothing here may throw — a full or unavailable localStorage
+// memory only and the map is trimmed oldest-first when it would not fit.
+// Nothing here may throw — a full or unavailable localStorage
 // (private mode) must not stop a message from being sent.
 
 export const DRAFT_KEY = "rigma.drafts";

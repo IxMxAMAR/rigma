@@ -20,7 +20,7 @@ def test_find_combo_exact_then_class():
 
 
 def test_find_combo_falls_back_to_the_nearest_lower_ram_tier():
-    """AUDIT F15-4: the reference box measures 31.4 GB (tier 32) but the verified
+    """The reference machine measures 31.4 GB (tier 32) but the verified
     9070 XT combo is filed at ram-16, so an exact-tier-only lookup missed on the
     very machine it was measured on."""
     r = Registry.load()

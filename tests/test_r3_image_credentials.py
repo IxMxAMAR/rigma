@@ -1,11 +1,11 @@
-"""R3-7: `_resolve_image` never consulted the credential denylist.
+"""`_resolve_image` never consulted the credential denylist.
 
 `read_file`, `list_directory`, `find_files` and `sample_files` all resolve
 through `_read_path`, which refuses a credential path even when absolute reads
 are granted. The image tools take the other branch (`_resolve_image`), which
 applied neither the denylist nor the grant.
 
-R3-7 closed the denylist half. R3-TOOL-5 closed the grant half: an absolute
+The denylist is one half and the grant the other: an absolute
 image outside the workspace is no longer readable without `allow_absolute_reads`,
 which is what `view_images(folder=…)`, `list_directory` and `read_file` always
 required. The pinned tests in `test_run_tools.py` that asserted the ungated
@@ -65,7 +65,7 @@ def test_an_ordinary_image_still_works(ws, tmp_path):
     rel = tools.run_tool("view_image", {"path": "pic.png"},
                          {"workspace": str(ws), "has_vision": True})
     assert rel.startswith(tools.IMAGE_SENTINEL)
-    # R3-TOOL-5: an image OUTSIDE the workspace now needs the reads grant. It was
+    # An image OUTSIDE the workspace now needs the reads grant. It was
     # the one read path that skipped it — `view_images(folder=…)`,
     # `list_directory` and `read_file` all enforced it, and `view_image` was how a
     # prompt-injected model pulled any image off the disk into the conversation,

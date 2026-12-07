@@ -7,7 +7,7 @@ import {
   rangeFor,
 } from "./paramLimits";
 
-// AUDIT F11-2: the sampler panel's limits had drifted from the server's own
+// The sampler panel's limits had drifted from the server's own
 // PARAM_RANGES, so the UI offered values the server 400s. These pin the two
 // that had drifted and the server-override path that stops it recurring.
 describe("server-owned sampler limits", () => {

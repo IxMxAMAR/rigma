@@ -5,7 +5,7 @@ A skill is a plain .md file in ~/.rigma/skills. Files, not a database, so the
 user can write them in their own editor, keep them in a git repo, or paste one
 in from somewhere else — the same reason methods live on disk.
 
-R4-SKILL-2: THE FRONTMATTER IS NOT DECORATION. Rigma mounts DeepSeek Harness's
+THE FRONTMATTER IS NOT DECORATION. Rigma mounts DeepSeek Harness's
 `skill` tool, and DSH's filesystem skill provider reads a skill by parsing YAML
 frontmatter into a catalog entry — `parseSkillFile` warns "skill file ignored:
 missing YAML frontmatter" and then "frontmatter requires name and description",

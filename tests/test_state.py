@@ -48,7 +48,7 @@ def test_state_records_ctx(tmp_path, monkeypatch):
     assert state.read_state()["ctx"] == 4096
 
 
-# --- AUDIT F08-1: a pid is not an identity ---------------------------------
+# --- a pid is not an identity ---------------------------------
 #
 # Windows reallocates pids and state.json outlives the processes it names, so
 # "is some process using this number" was never enough to justify terminating
@@ -124,14 +124,14 @@ def test_update_state_reidentifies_a_new_pid(tmp_path, monkeypatch):
     assert abs(s["engine_started_at"] - psutil.Process(os.getpid()).create_time()) < 1.0
 
 
-# --- DR4-3: two questions, two opposite safe directions ---------------------
+# --- Two questions, two opposite safe directions ---------------------
 #
 # The kill path and the driver path both ask "is this pid still the recorded
 # process?", but an unknown identity must default the other way for each: never
 # kill what you cannot identify, and never let an unidentifiable run wedge the
 # active pointer forever. `runs._driver_stamp` writes exactly 0.0 when it cannot
 # read its own create time, so the driver path must read 0.0 as "not live
-# elsewhere" (deep-review-4.md DR4-3).
+# elsewhere".
 
 
 def test_the_two_predicates_default_an_unknown_identity_oppositely():

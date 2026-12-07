@@ -782,7 +782,7 @@ def test_workspace_open_is_scoped_to_the_session(tmp_path, monkeypatch):
 def test_qwen_thinking_levels_reach_the_template(tmp_path, monkeypatch,
                                                  oai_upstream):
     """Qwen3.8's template reads `reasoning_effort` out of chat_template_kwargs
-    — verified against the owner's live engine 2026-08-19: a plain turn renders
+    — verified against a live engine 2026-08-19: a plain turn renders
     a 79-char prompt, reasoning_effort=xhigh renders 316. Rigma only ever sent a
     binary enable_thinking, so the levels were unreachable from the UI.
 
@@ -842,7 +842,7 @@ def test_each_level_is_sent_as_the_nearest_one_the_template_takes(
 
 def test_an_engine_that_does_not_publish_levels_gets_the_qwen38_set(
         tmp_path, monkeypatch, oai_upstream):
-    """Both Qwen3.8 templates the owner has installed (RVN, Ternary-Bonsai)
+    """Both Qwen3.8 templates in use (RVN, Ternary-Bonsai)
     raise on "high" (500 three times in the 2026-11-17 log). An engine with no
     `chat_template_caps` is answered with the set they accept."""
     monkeypatch.setenv("RIGMA_HOME", str(tmp_path))

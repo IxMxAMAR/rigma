@@ -87,10 +87,10 @@ def test_a_workspace_inside_the_state_dir_is_not_off_limits(home):
 
 
 def test_move_files_to_an_absolute_destination_is_still_a_write(home):
-    # AUDIT 13-2 confined reads; a destination is a write and kept its old
-    # behaviour — no reads grant needed.
+    # Confined reads need the reads grant; a destination is a write and keeps
+    # its old behaviour — no reads grant needed.
     #
-    # R3-TOOL-4 changed what "old behaviour" may be: an absolute destination is
+    # What "old behaviour" means is narrower now: an absolute destination is
     # now its own explicit grant, because needing only the default-on
     # `allow_code` made this tool LESS confined than `write_file`, which has
     # always been pinned to the workspace. Both halves are asserted, so the
@@ -120,8 +120,8 @@ def test_move_files_to_an_absolute_destination_is_still_a_write(home):
     assert out.startswith("moved 1 file(s)"), out
     assert (dest / "a.txt").is_file()
 
-    # OD-2: an allowlisted root is the SECOND route — it needs no blanket
-    # grant, and it is what lets the owner keep writing to the folders they
+    # An allowlisted root is the SECOND route — it needs no blanket
+    # grant, and it is what lets a user keep writing to the folders they
     # already work in while `allow_absolute_writes` stays off.
     allowed = home / "allowed"
     allowed.mkdir()
@@ -134,7 +134,7 @@ def test_move_files_to_an_absolute_destination_is_still_a_write(home):
 
 
 def test_move_files_gates_the_source_parent_as_a_write(home):
-    """ODR-3: a move REMOVES its source, so the source's directory is a write.
+    """A move REMOVES its source, so the source's directory is a write.
 
     Only `allow_absolute_reads` gated it, so a read-only session could delete
     `Documents\\thesis.docx` by moving it. The parent now passes the same
@@ -185,7 +185,7 @@ def test_move_files_gates_the_source_parent_as_a_write(home):
 
 
 def test_an_obfuscated_path_into_the_state_dir_is_refused(home):
-    """ODR-6: `_resolve_image` ran the denylist on the UNRESOLVED path.
+    """`_resolve_image` ran the denylist on the UNRESOLVED path.
 
     `x\\..\\rigma-home\\...` spells no denied directory, yet the OS opens the
     file inside it. The workspace here CONTAINS the state dir (the product's
@@ -205,7 +205,7 @@ def test_an_obfuscated_path_into_the_state_dir_is_refused(home):
 
 
 def test_a_destination_outside_every_allowlisted_root_is_refused(home):
-    """OD-2: the allowlist is a boundary, not a second blanket grant — a
+    """The allowlist is a boundary, not a second blanket grant — a
     destination that is in NO root still gets the existing refusal and creates
     nothing."""
     ws = home / "ws"
@@ -224,7 +224,7 @@ def test_a_destination_outside_every_allowlisted_root_is_refused(home):
 
 
 def test_confined_refuses_an_allowlisted_root_through_both_routes(home):
-    """OD-2: `confined` is absolute-destination-free by policy, so neither the
+    """`confined` is absolute-destination-free by policy, so neither the
     allowlist NOR the blanket grant may reach it."""
     ws = home / "ws"
     ws.mkdir()
@@ -333,7 +333,7 @@ def test_a_relative_or_unparseable_allowlist_entry_is_ignored(home):
 
 
 def test_the_credential_denylist_still_runs_on_an_allowlisted_destination(home):
-    """OD-2: the grant/allowlist changes WHERE a write may land, never whether
+    """The grant/allowlist changes WHERE a write may land, never whether
     the credential denylist applies to the final path."""
     ws = home / "ws"
     ws.mkdir()
@@ -456,7 +456,7 @@ def test_run_shell_does_not_spawn_when_confirmation_is_off(monkeypatch):
 # outside the workspace — stay within it", then three read_file calls with
 # `..\..` refused the same way. The grants were consulted ONLY on the absolute
 # branch, so obeying the first refusal led straight into the second, which named
-# no way forward — the owner had granted both capabilities and neither worked
+# no way forward — the user had granted both capabilities and neither worked
 # for the spelling the tools demanded.
 
 
@@ -513,7 +513,7 @@ def test_the_write_grant_does_not_make_write_tools_take_absolute_paths(home):
 
 
 def test_the_allowlist_reaches_a_relative_escape_without_the_blanket_grant(home):
-    """OD-2's second route applies to the relative spelling too, or the owner
+    """The allowlist route applies to the relative spelling too, or a user
     who configured the folders they work in still could not write to them."""
     ws, _ = _ws_and_outside(home)
     allowed = home / "allowed"
@@ -527,7 +527,7 @@ def test_the_allowlist_reaches_a_relative_escape_without_the_blanket_grant(home)
 
 
 def test_move_files_honours_the_grant_on_a_relative_destination(home):
-    r"""R3-TOOL-4 gated the absolute destination and left `..\..` reaching the
+    r"""The absolute destination was gated and left `..\..` reaching the
     same places ungated — the grant has to answer for both."""
     ws, outside = _ws_and_outside(home)
     (ws / "a.txt").write_text("x", encoding="utf-8")

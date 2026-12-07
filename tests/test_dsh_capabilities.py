@@ -82,7 +82,7 @@ def test_every_capability_the_minimal_profile_omits_is_inserted():
 
 
 # --------------------------------------------------------------------------
-# O4 (checkpoint 30): the approval/governance audit trail. `sandbox/mode` fires
+# The approval/governance audit trail. `sandbox/mode` fires
 # from `sandbox-policy`, which sdk-minimal mounts, so the panel looked live —
 # but the three `approval/*` events come only from `dsh-user-approval` and
 # `permission/preset` only from `dsh-permission-presets`, and neither plugin was
@@ -142,7 +142,7 @@ def test_the_two_subagent_tools_are_the_same_plugin_under_two_names():
 
 
 def test_each_subagent_tool_is_paired_with_the_right_provider():
-    """F9: the PAIRING is load-bearing, and this used to assert only that each
+    """The PAIRING is load-bearing, and this used to assert only that each
     `provider` was truthy.
 
     That is a real gap rather than a stylistic one. `provider` is required by the
@@ -159,7 +159,7 @@ def test_each_subagent_tool_is_paired_with_the_right_provider():
 
 
 # ---------------------------------------------------------------------------
-# R6-WEBFETCH: `web_fetch` is mounted, `web_search` is not.
+# `web_fetch` is mounted, `web_search` is not.
 #
 # The split is the point. The old single comment omitted both for an API-key reason
 # that only covers SEARCH — `dsh-web-fetch-http` has no credentials to check
@@ -199,7 +199,7 @@ def test_tool_web_registers_fetch_only():
 
 
 def test_the_capability_menu_declares_both_halves_of_the_web_decision():
-    """F8's other half: the menu said nothing about web either way, so a user could not
+    """The menu said nothing about web either way, so a user could not
     tell an absence from an oversight. Both halves must be named."""
     dsh = next(h for h in harness.list_harnesses() if h["name"] == harness.DSH)
     caps = " ".join(dsh["capabilities"])
@@ -308,7 +308,7 @@ def test_subagent_lifecycle_is_top_level_and_no_longer_filtered_out():
 
 
 def test_a_subagent_descriptor_carries_the_child_id_the_fold_needs():
-    """B3: the descriptor's `label` is the child's durable creation label, and
+    """The descriptor's `label` is the child's durable creation label, and
     DSH appends the event inside the CHILD's own session — so the envelope's
     `sessionId`, which `_event_and_data` discards, IS the child's id. Without it
     the descriptor reached the UI and died in the fold for want of an id
@@ -340,7 +340,7 @@ def test_an_explicit_child_id_wins_and_only_the_descriptor_borrows_the_session_i
 
 
 def test_former_internal_chatter_is_now_an_explicit_notice():
-    """B2: these four used to be dropped in SILENCE, and this test used to assert
+    """These four used to be dropped in SILENCE, and this test used to assert
     `== []`. The contract changed, deliberately.
 
     The reason for the old filter is still respected: a one-line turn produced
@@ -368,11 +368,11 @@ def test_a_malformed_notification_produces_nothing_and_does_not_raise():
 
 
 # --------------------------------------------------------------------------
-# B2 nit: every notice text is ONE line and <=200 characters, including the
+# Every notice text is ONE line and <=200 characters, including the
 # two paths that do not draw their content from `_UNKNOWN_NOTICE_FIELDS`. The
 # projector-failure fallback used to cap only its detail and then prepend a
 # ~40-character prefix (reachable ~240), and an exception message can carry
-# arbitrary prose — the one place §0.3's no-owner-prose rule could leak. The
+# arbitrary prose — the one place the no-prose rule could leak. The
 # raw event `type` is the other non-allow-listed input, named on purpose.
 # --------------------------------------------------------------------------
 
@@ -419,13 +419,12 @@ def test_the_projector_failure_notice_is_built_by_the_shared_helper(monkeypatch)
 
 
 def test_the_projector_failure_log_line_is_one_collapsed_line(monkeypatch, caplog):
-    """B2c: the LOG line the notice accompanies must not carry the exception's
+    """The LOG line the notice accompanies must not carry the exception's
     newlines either. Before this, `_log.warning(..., exc)` wrote the raw
     multi-line message, so one projector failure read as a wall of lines and a
     message that merely wrapped was mis-shaped. The notice was already collapsed
     and capped; the log now takes the same collapse (not the cap — a log is read
-    after the fact, and whether it must be capped too is the §0.3 question the
-    backlog leaves open, not a call this fix makes)."""
+    after the fact, and whether it must be capped too is left open)."""
     secret = "owner prose that must not own the line\nSECRET " * 40
 
     def explode(notification, streamed=None):
@@ -811,7 +810,7 @@ def test_the_runner_no_longer_treats_a_retry_as_internal_chatter():
 
 
 
-# --- R4-SKILL-1: pointing DSH's skill provider at Rigma's skills -------------
+# --- pointing DSH's skill provider at Rigma's skills -------------
 #
 # The capability patch mounts `skill`, `skill-filesystem` and `tool-skill`, which
 # makes the skill TOOL exist. It does not make Rigma's skills REACHABLE: the
@@ -885,7 +884,7 @@ def test_the_skills_patch_composes_over_the_capability_patch():
                 "generated skills patch would silently override it")
 
 
-# --- R6-MCP: Rigma's own tools must reach DSH, not only mcode -----------------
+# --- Rigma's own tools must reach DSH, not only mcode -----------------
 #
 # WHY THIS EXISTS. `harness_mcode.ensure_mcp` has given mcode an `mcp.json`
 # naming Rigma's four MCP tools since R4. DSH got nothing — `patch_file` passed
@@ -893,7 +892,7 @@ def test_the_skills_patch_composes_over_the_capability_patch():
 # turn could not search the user's indexed documents or remember anything, and
 # NO LINE ANYWHERE SAID SO. A capability menu that lists what a backend can do,
 # with no entry for the four tools one backend has and the other lacks, is the
-# same class of defect as the plan-mode claim R5-PLANMODE removed.
+# same class of defect as the plan-mode claim that was removed.
 #
 # These tests pin the generated row against the plugin's REAL schema, because a
 # row that fails schema validation does not fail the harness: `failOnStartupError`
@@ -907,7 +906,7 @@ _MCP_PLUGIN = "@deepseek-ai/dsh-mcp-client"
 def _mcp_rows(tmp_path, monkeypatch, *, offered=True, cwd=None):
     """The generated MCP patch's ROWS, with the roster gate stubbed.
 
-    R6-MCP-INSERT: this used to return the loaded document, and the document is a list
+    This used to return the loaded document, and the document is a list
     of patch OPERATIONS — so the tests indexed `doc[0]` and got the operation rather than
     the row. They passed only because the file used to be a bare row, which is the very
     thing that was wrong: a bare row is read as a REPLACE, so DSH answered
@@ -936,7 +935,7 @@ def _mcp_rows(tmp_path, monkeypatch, *, offered=True, cwd=None):
 
 
 def test_the_mcp_patch_is_an_insert_operation(tmp_path, monkeypatch):
-    """R6-MCP-INSERT. The wrapper is load-bearing, and its absence was SILENT.
+    """The wrapper is load-bearing, and its absence was SILENT.
 
     A patch list is a list of operations. A bare row is a REPLACE, and a replace of a row
     that does not exist is not an error DSH stops for — it warns on stderr, drops the
@@ -1090,7 +1089,7 @@ def test_dsh_declares_the_mcp_capability_it_now_has():
         "the old blanket claim is back; RAG and undo DO reach both backends now")
 
 
-# --- R6-DRIFT: the ACP control plane, guarded across all three layers ---------
+# --- the ACP control plane, guarded across all three layers ---------
 #
 # WHY. An ACP event travels four hops: the mapper in `harness_mcode_acp` names it,
 # `serve.py` must route that name to an SSE name, and `chatStore.ts` must have an
@@ -1099,7 +1098,7 @@ def test_dsh_declares_the_mcp_capability_it_now_has():
 # or the plan review. Nothing else in the suite would notice, which is exactly why
 # this guard exists rather than a comment asking people to keep them in step.
 #
-# It is the same shape as the R4-DRIFT guard below, extended to the new names.
+# It is the same shape as the guard below, extended to the new names.
 
 
 # The ONE ACP event with no store arm, on purpose. `acp_current_session` says which
@@ -1209,7 +1208,7 @@ def test_the_goal_update_reuses_the_existing_goal_channel():
     assert "goal" in _serve_routes()
 
 
-# --- R4-DRIFT: the four capabilities the UI draws, guarded the same way ------
+# --- the four capabilities the UI draws, guarded the same way ------
 #
 # WHY. Governance, compaction and retry each already had a drift guard — a test
 # that fails if the event name leaves `_STATE_EVENTS`, because the runner then
@@ -1258,7 +1257,7 @@ def test_the_subagent_lifecycle_is_still_recognised():
 
 
 def test_the_mcode_names_are_bridged_by_the_server_not_the_runner():
-    """R4-MCODE-1, pinned so the two naming schemes cannot silently diverge again.
+    """Pinned so the two naming schemes cannot silently diverge again.
 
     The RUNNER normalises DSH's names; mcode's adapter emits its OWN names
     (`goal`, `todos`, `subagent`) and they are bridged in `serve.py`. This test
@@ -1279,7 +1278,7 @@ def test_the_mcode_names_are_bridged_by_the_server_not_the_runner():
         assert dsh_name not in src, dsh_name
 
 
-# --- R5-STEPTEXT: a multi-step turn must not lose its earlier prose ----------
+# --- a multi-step turn must not lose its earlier prose ----------
 #
 # `assistant/message` carries the step's text AND its token accounting. The runner
 # kept only `usage` and dropped `data.message` on the floor. That was a real loss,
@@ -1436,13 +1435,13 @@ def test_plan_mode_is_not_mounted_and_why():
         "`dsh-commands` (the /plan command) and `dsh-user-questions` "
         "(exit_plan_mode's review channel) are both unmounted. Mount those first."
     )
-    # The other two plan-mode-adjacent registrations the audit found, so the
+    # The other two plan-mode-adjacent registrations, so the
     # guard covers the capability rather than one row's id.
     names = {str(r.get("name")) for r in _patch_rows()}
     assert "@deepseek-ai/dsh-plan-mode" not in names
 
 
-# --- B2: an unknown session-event type must not be dropped in silence ---------
+# --- An unknown session-event type must not be dropped in silence ---------
 #
 # THE DEFECT. `_project` handled 21 `_STATE_EVENTS` plus `tool/call`,
 # `tool/result`, `assistant/message` and the two top-level `subagent.*`. Anything
@@ -1464,8 +1463,7 @@ def test_plan_mode_is_not_mounted_and_why():
 # the UI rendering of these notices are a later wave, per the item's scope.
 
 # The concrete types the probe confirmed are dropped on the unmodified base
-# (`.scratch/orchestrator/b2-probe-dropped.py`; the 51-type vocabulary is doc 27
-# §1.1). Kept here as the oracle for "unknown" — a type that stops being unknown
+# (the 51-type vocabulary). Kept here as the oracle for "unknown" — a type that stops being unknown
 # must be moved into `_STATE_EVENTS` or given its own branch, not left ambiguous.
 DROPPED_ON_BASE = (
     "step/start", "step/end",
@@ -1522,7 +1520,7 @@ def test_the_notice_never_invents_a_field_the_event_lacks(monkeypatch):
 
 
 def test_an_unknown_notice_never_carries_message_content(monkeypatch):
-    """§0.3: a type name, an id and a status only — never prose.
+    """A type name, an id and a status only — never prose.
 
     The allow-list is the mechanism, so this pins that a payload full of content
     cannot leak through it.

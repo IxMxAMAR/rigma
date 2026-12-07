@@ -1,8 +1,8 @@
-"""A17/S2 is wired to the EXISTING `/api/server/findings` surface.
+"""The engine-log accounting is wired to the EXISTING `/api/server/findings` surface.
 
 The route already returns `engine_log.findings(text)`, so the load accounting
 reaches the Engine panel without a second endpoint and without a `serve.py`
-change. What this file pins is the behaviour the owner sees:
+change. What this file pins is the behaviour the user sees:
 
   * the real healthy load adds NO finding — the defect was that a constant
     `expected_splits = 1` flagged it on every launch;
@@ -77,7 +77,7 @@ def test_a_cpu_attention_fallback_yields_a_finding_from_the_route(
 
 def test_a_moe_expert_offload_yields_no_finding_from_the_route(
         tmp_path, client):
-    # "not comparable" is not a finding; the owner's 35B MoE must not be flagged.
+    # "not comparable" is not a finding; a 35B MoE must not be flagged.
     _serve_log(tmp_path, MOE_EXPERT_OFFLOAD)
 
     assert _ids(client) == []

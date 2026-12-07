@@ -42,7 +42,7 @@ function optionLabel(o: unknown): string {
   return optionValue(o);
 }
 
-/** R6-ACP-CONTROL: mcode's control plane, driven from the chat window.
+/** mcode's control plane, driven from the chat window.
  *
  *  WHY THIS EXISTS. Every operation here was reachable over ACP and none of it was
  *  reachable from the product: the goal, the queue and the steering all arrived as
@@ -230,7 +230,7 @@ export default function ControlPanel({ sessionId, harness, transport, hasSession
           )}
           <p className="text-muted leading-snug">{op.hint}</p>
 
-          {/* R6-ACP-SETTINGS. `mode_set` and `config_set` were reachable over HTTP with no
+          {/* `mode_set` and `config_set` were reachable over HTTP with no
               control at all. They are drawn as selects from the lists the server sent,
               because the values are a closed set — the whole point of `configOption` is
               that the server enumerates what it accepts.

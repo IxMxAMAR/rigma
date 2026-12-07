@@ -26,7 +26,7 @@ def test_doctor(monkeypatch):
 
 
 def test_session_exec_grants_and_revokes(tmp_path, monkeypatch):
-    """AUDIT 13-3 regression: execution needs an explicit per-session grant,
+    """Regression: execution needs an explicit per-session grant,
     and there was no way to give one. `rigma session exec` is that way."""
     monkeypatch.setenv("RIGMA_HOME", str(tmp_path))
     from rigma import sessions
@@ -192,7 +192,7 @@ def test_status_not_running(tmp_path, monkeypatch):
 
 
 def test_status_ui_only_reports_no_model(tmp_path, monkeypatch):
-    """AUDIT F15-2: the record `rigma up` (no model) writes has model="" and
+    """The record `rigma up` (no model) writes has model="" and
     unloaded=True; status used to print `running:  ()`, which reads as broken."""
     import os
     from rigma import state as st
@@ -307,7 +307,7 @@ def test_up_dry_run_with_model(tmp_path, monkeypatch):
 
 
 def test_ui_only_up_does_not_probe_hardware(tmp_path, monkeypatch):
-    """AUDIT F15-1: README says `rigma up` (no --model) does not probe; the
+    """README says `rigma up` (no --model) does not probe; the
     probe ran first, above the UI-only branch, and its result was discarded."""
     monkeypatch.setenv("RIGMA_HOME", str(tmp_path))
     calls = []
@@ -354,7 +354,7 @@ def test_up_ctx_override_and_clamp(tmp_path, monkeypatch):
 
 
 def test_up_surfaces_a_clamped_default_ngl(tmp_path, monkeypatch):
-    """C10-nits N3: the resolver records a clamp in `explain` ("launch default
+    """The resolver records a clamp in `explain` ("launch default
     ngl 999 exceeds what fits ...: using 99"), but `rigma up` never printed it —
     so a launch could run at a clamped ngl with no notice while `rigma plan
     --explain` showed the note. The dry-run preview must show it too."""
@@ -379,7 +379,7 @@ def test_up_surfaces_a_clamped_default_ngl(tmp_path, monkeypatch):
 
 
 def test_up_batch_ubatch_ngl_overrides_reach_the_argv(tmp_path, monkeypatch):
-    """C10-cli: the CLI could not SET the three levers C10 made storable per
+    """The CLI could not SET the three levers that are storable per
     model. They must reach the argv the launch uses."""
     monkeypatch.setenv("RIGMA_HOME", str(tmp_path))
     monkeypatch.setattr(cli, "probe_hardware", _fake_probe)
@@ -398,7 +398,7 @@ def test_up_ubatch_override_is_charged_by_the_fit(tmp_path, monkeypatch):
     """The override must reach the FIT, not just the argv: llama.cpp sizes its
     compute buffer from the physical batch, so a bigger `-ub` has to be paid
     for in offloaded experts. At 512 the fit offloads 10; at 2048 it offloads
-    15 (DR2-3 charges the engine's own 410.28 MiB base, not 150)."""
+    15 (the fit charges the engine's own 410.28 MiB base, not 150)."""
     monkeypatch.setenv("RIGMA_HOME", str(tmp_path))
     monkeypatch.setattr(cli, "probe_hardware", _fake_probe)
     base = runner.invoke(cli.app, ["up", "--model", "qwen3.6-35b-a3b",
@@ -572,7 +572,7 @@ def _running_state(tmp_path, monkeypatch):
 
 
 def test_bench_reports_a_dead_engine_without_a_traceback(tmp_path, monkeypatch):
-    """AUDIT F08-8: a refused connection escaped as a raw httpx traceback."""
+    """A refused connection escaped as a raw httpx traceback."""
     import httpx
     _running_state(tmp_path, monkeypatch)
 
@@ -608,7 +608,7 @@ def _argv_line(output):
 
 
 def test_dry_run_preview_shows_every_launch_flag(tmp_path, monkeypatch):
-    """AUDIT F15-3: the preview printed only `plan.server_args`, so it omitted
+    """The preview printed only `plan.server_args`, so it omitted
     the projector, a repaired chat template and the always-present KV slot dir."""
     monkeypatch.setenv("RIGMA_HOME", str(tmp_path))
     monkeypatch.setattr(cli, "probe_hardware", _fake_probe)
@@ -652,7 +652,7 @@ def test_server_argv_appends_the_slot_save_path():
 
 
 def test_up_failure_message_names_the_real_log_dir(tmp_path, monkeypatch):
-    """AUDIT F15-7: `~/.rigma/logs/` is not expanded by Explorer or cmd, so the
+    """`~/.rigma/logs/` is not expanded by Explorer or cmd, so the
     one message that says where a failed launch logged pointed nowhere."""
     monkeypatch.setenv("RIGMA_HOME", str(tmp_path))
     monkeypatch.setattr(cli, "probe_hardware", _fake_probe)
@@ -671,7 +671,7 @@ def test_up_failure_message_names_the_real_log_dir(tmp_path, monkeypatch):
 
 
 def test_bench_calibration_message_names_the_real_file(tmp_path, monkeypatch):
-    """AUDIT F15-7: same shorthand in the calibration confirmation."""
+    """The same shorthand appeared in the calibration confirmation."""
     import httpx
     _running_state(tmp_path, monkeypatch)
 

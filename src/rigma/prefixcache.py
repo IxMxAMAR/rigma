@@ -55,7 +55,7 @@ CHARS_PER_TOKEN = 3
 # would be far more expensive than the prefill it saves.
 MIN_GROWTH_TOKENS = 4096
 
-# Total bytes of snapshots to keep. Well under the free space on this machine,
+# Total bytes of snapshots to keep. Well under the free space of a typical machine,
 # and enough for a handful of long conversations.
 DEFAULT_BUDGET_BYTES = 40 * 2**30
 
@@ -71,7 +71,7 @@ class PrefixPoint:
 def _part_blob(part) -> str:
     """A stable digest of ONE content part — text, image, or anything else.
 
-    AUDIT F02-1: this used to keep `part["text"]` and nothing else, so an
+    This used to keep `part["text"]` and nothing else, so an
     `image_url` part contributed the empty string. A conversation with an image
     therefore hashed exactly like the same conversation with a different image,
     and like the text-only conversation without one: the snapshot taken for one
@@ -204,8 +204,8 @@ def touch(save_dir: Path, key: str, meta: dict | None = None,
     Eviction is by last USE, not last write: the snapshot of the chapter being
     worked on is the valuable one even if it was taken days ago.
 
-    `chat` joins the snapshot's `chats` list (owner request 2026-11-02,
-    permanent delete). The key is content-derived, so nothing about it says
+    `chat` joins the snapshot's `chats` list (permanent
+    delete, 2026-11-02). The key is content-derived, so nothing about it says
     whose conversation a multi-gigabyte dump of engine state is — and a prefix
     can be shared: a duplicated chat warms from its original's snapshots. The
     list is what lets deleting EITHER chat find the dump; earlier owners are
@@ -274,7 +274,7 @@ def purge(save_dir: Path, chat: str,
     snapshots kept because they name no owner and match no key, files that
     could not be deleted).
 
-    Owner request 2026-11-02, permanent delete. A snapshot goes when its meta
+    Permanent delete (2026-11-02). A snapshot goes when its meta
     names the chat, or when its key is one of `keys` — the chat's own prefix
     keys, which is the only way to recognise a snapshot taken before owners
     were recorded. A key match deletes a snapshot another chat ALSO owns: the

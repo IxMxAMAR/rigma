@@ -45,10 +45,10 @@ MTP_PROBE_LIMIT = 8
 #      "no capabilities"
 #   4  the recurrent (SSM/DeltaNet) layer count and the ssm.* geometry that
 #      sizes the per-sequence RS buffer the fit had been charging as zero
-#   5  A2d: an unrecognised recurrent geometry (pure Mamba, an explicit
+#   5  an unrecognised recurrent geometry (pure Mamba, an explicit
 #      attention.recurrent_layers array, a partial ssm.* set) is reported
 #      unknown instead of silently charged zero
-#   6  A2d-kv: a KV cache whose width or layer split the probe could not derive
+#   6  a KV cache whose width or layer split the probe could not derive
 #      (a missing attention.head_count_kv, a partial sliding-window geometry, a
 #      declared recurrent-layers array over a scalar kv count) is reported
 #      unknown instead of silently charged a confident zero
@@ -66,7 +66,7 @@ DOWNLOAD_ATTEMPTS = 6   # multi-GB pulls WILL drop; resume and retry
 
 # Headroom a pull must leave free. Same value as serve.UPLOAD_FREE_MARGIN_BYTES
 # (2 GiB), duplicated rather than imported because serve imports hangar.
-# AUDIT 07-5: without this a multi-GB quant could fill the system volume to
+# Without this a multi-GB quant could fill the system volume to
 # zero — stalling every other app on the machine — and the only signal was an
 # OSError from the write, arriving after the damage and leaving a huge .part.
 PULL_FREE_MARGIN_BYTES = 2 * 2**30
@@ -77,7 +77,7 @@ PULL_FREE_MARGIN_BYTES = 2 * 2**30
 # an ALIAS of `models.MIN_LAUNCH_CTX` rather than a second 2048 — this site
 # cannot drift from the relaunch raise-to (`server_ops.perform_switch`), the
 # `/api/server/ctx` preflight guard, or the bottom rung of the
-# `resolve.quant_verdicts` ladder (W5F5B-N3). The name is kept because it says
+# `resolve.quant_verdicts` ladder. The name is kept because it says
 # what THIS site does with the value: floor the probed window.
 # NOT `resolve.PLAN_CTX_FLOOR` (8192), which is a different quantity — the
 # smallest context the PLANNER will plan for, not the smallest one launched.
@@ -111,7 +111,7 @@ def custom_dir() -> Path:
 
 
 # Windows reserves these as DEVICE names with any extension: `CON.json` is the
-# console, not a file, and `NUL.json` swallows writes. AUDIT F07-1.
+# console, not a file, and `NUL.json` swallows writes.
 _RESERVED_NAMES = frozenset(
     ["con", "prn", "aux", "nul"]
     + [f"com{i}" for i in range(1, 10)]
@@ -124,7 +124,7 @@ _SLUG_OK = re.compile(r"[A-Za-z0-9._-]+")
 def custom_spec_path(slug: str) -> Path:
     """`custom_dir()/<slug>.json`, confined to `custom_dir()`.
 
-    AUDIT F07-1: the slug arrives from an HTTP route (and from the registry),
+    the slug arrives from an HTTP route (and from the registry),
     and the read/delete paths joined it straight onto custom_dir(). A slug of
     `..\\..\\x` therefore READ — and in delete_model UNLINKED — a `.json`
     outside the models directory. Confinement is enforced twice: the alphabet
@@ -146,7 +146,7 @@ def custom_spec_path(slug: str) -> Path:
 def _check_model_file_name(file: str) -> str:
     """Validate a model FILE name — the untrusted component of `models_dir()/X`.
 
-    AUDIT 13-4: the name arrives from a remote repo's tree listing
+    the name arrives from a remote repo's tree listing
     (`hf_browse.repo_files` -> `GgufFile.file`). `models.py` validates it at the
     model boundary; this is the same rule at the SINKS, so a name that reaches
     one by another route still cannot escape. A subdirectory is legitimate
@@ -183,7 +183,7 @@ def _check_model_file_name(file: str) -> str:
 def model_file_path(file: str) -> Path:
     """`models_dir()/<file>`, confined to `models_dir()`.
 
-    AUDIT 13-4: ONE helper for every sink that joins an untrusted model file
+    ONE helper for every sink that joins an untrusted model file
     name onto the models directory (`start_pull`, `delete_file`,
     `delete_model`, `_download_file`, `pull_progress`). The name rules live in
     `_check_model_file_name`; the resolve-and-contain check below is the belt to
@@ -257,7 +257,7 @@ def quant_variants(files: list[str]) -> list[tuple[str, list[str]]]:
     Big repos do not ship a flat list of quants — they ship a GRID. 0bserverx's
     Qwen3.8-27B publishes 103 ggufs that are really 22 quants crossed with
     -multilingual, -mtp and -vision. Flat, that is a 103-row wall nobody can
-    read; as a grid it is 23 rows and three checkboxes (owner, 2026-08-21).
+    read; as a grid it is 23 rows and three checkboxes (2026-08-21).
 
     A variant is a token that FOLLOWS the quant tag. Everything before the tag
     is the uploader's prefix ("RVN-"), which is not an axis — it is the same on
@@ -324,7 +324,7 @@ def _distinct_quants(files: list[str]) -> list[str]:
     # Keep the HEAD and elide the middle: the previous version sliced the LAST
     # 24 characters, rendering "RVN-IQ3_M-multilingual-mtp" as
     # "N-IQ3_M-MULTILINGUAL-MTP". A label starting mid-word is unreadable in a
-    # way a long one is not (owner, 2026-08-21).
+    # way a long one is not (2026-08-21).
     paths = [str(_P(f).with_suffix("")).replace(chr(92), "/").upper()
              for f in files]
     return [q if len(q) <= 30 else f"{q[:16]}...{q[-11:]}" for q in paths]
@@ -333,7 +333,7 @@ def _distinct_quants(files: list[str]) -> list[str]:
 def _reject_case_twins(files: list[str]) -> None:
     """Refuse a listing with two names that differ only in case.
 
-    AUDIT 07-3: Windows resolves both to one file, so `list_models` marks both
+    Windows resolves both to one file, so `list_models` marks both
     rows on_disk, the pull for the second reports success with the first's
     bytes, and deleting either row unlinks the file the other row points at.
     Naming both files and refusing is better than silently merging two
@@ -393,7 +393,7 @@ def spec_fields_from_probe(f: dict) -> dict:
             "mtp_layers": int(f.get("mtp_layers", 0) or 0),
             "full_attention_interval":
                 int(f.get("full_attention_interval", 0) or 0),
-            # AUDIT F19: docs/audit-2026-09-04-full.md — without these three the
+            # Without these three the
             # windowed KV term stays zero for every model that can exist, and the
             # fit silently overcommits on a Gemma-style import.
             "swa_layers": int(f.get("swa_layers", 0) or 0),
@@ -407,11 +407,11 @@ def spec_fields_from_probe(f: dict) -> dict:
             "ssm_inner_size": int(f.get("ssm_inner_size", 0) or 0),
             "ssm_conv_kernel": int(f.get("ssm_conv_kernel", 0) or 0),
             "ssm_group_count": int(f.get("ssm_group_count", 0) or 0),
-            # A2d: the header showed recurrent state whose count or buffer could
+            # The header showed recurrent state whose count or buffer could
             # not be derived. Carried so the fit reports `rs=unknown` instead of
             # charging a zero it cannot stand behind.
             "rs_geometry_unknown": bool(f.get("rs_geometry_unknown", False)),
-            # A2d-kv: the header showed a KV cache whose width or layer split
+            # The header showed a KV cache whose width or layer split
             # could not be derived. Carried so the fit reports `kv=unknown`
             # instead of presenting a confident zero as a measured number.
             "kv_geometry_unknown": bool(f.get("kv_geometry_unknown", False)),
@@ -427,7 +427,7 @@ def template_override(slug: str) -> bool:
     llama-server with --chat-template-file when it exists. The Models page did
     not look, so a model whose gguf ships no template kept being described as
     "running on the engine's fallback format" long after a proper one had been
-    dropped in for it — a warning that had become false (owner, 2026-08-19).
+    dropped in for it — a warning that had become false (2026-08-19).
     """
     try:
         return (rigma_home() / "templates" / f"{slug}.jinja").is_file()
@@ -438,8 +438,8 @@ def template_override(slug: str) -> bool:
 def _write_spec(spec: ModelSpec) -> None:
     d = custom_dir()
     d.mkdir(parents=True, exist_ok=True)
-    p = custom_spec_path(spec.slug)   # AUDIT F07-1: same confinement as the readers
-    # R3-STORE-10: fixed temp name -> unique temp + retried replace.
+    p = custom_spec_path(spec.slug)   # same confinement as the readers
+    # Fixed temp name -> unique temp + retried replace.
     atomic_write_text(p, spec.model_dump_json(indent=1))
 
 
@@ -498,7 +498,7 @@ def inherit_family_defaults(spec: ModelSpec,
     """Custom imports inherit the registry sibling's card sampling and KV
     policy. An installed fine-tune of a registry model otherwise ran on raw
     llama-server defaults — no DRY, no model-card temperature, and no
-    DeltaNet-aware q8_0 cache policy (audit 2026-07-21, limiting-setting #3).
+    DeltaNet-aware q8_0 cache policy.
 
     Matching is by ARCHITECTURAL FINGERPRINT (kind + layer geometry), not by
     family name: gguf arch strings ("qwen35moe") never equal registry family
@@ -549,7 +549,7 @@ def heal_spec(spec: ModelSpec) -> ModelSpec:
     Quant LABELS already heal on read (_distinct_quants). Geometry did not, so a
     model added before a fix kept the wrong numbers forever and the only cure was
     for the user to delete and re-add it — which they cannot be expected to know.
-    The APEX 35B on this machine was stored as 41-of-41 full-attention layers;
+    The APEX 35B was stored as 41-of-41 full-attention layers;
     the file says 10-of-40, a 4x overstatement of its KV cache that had been
     quietly capping its context since it was added.
 
@@ -562,7 +562,7 @@ def heal_spec(spec: ModelSpec) -> ModelSpec:
         return spec
     # Repair that needs NO file first: a spec with no sampling defaults runs on
     # llama-server's bare defaults, which carry no repetition control at all.
-    # Both models the owner added from Hugging Face stored {}, and one has no
+    # Both models added from Hugging Face stored {}, and one has no
     # quant downloaded — so this must not wait on a probe.
     if not spec.default_params:
         spec = spec.model_copy(update={"default_params": params_from_probe()})
@@ -632,7 +632,7 @@ def reprobe(slug: str, *, allow_remote: bool = True,
     healed = heal_spec(spec.model_copy(update={"probe_version": 0}))
     remote = next((g for g in spec.ggufs if g.repo and g.repo != "local"), None)
     # The INVENTORY is a separate question from the GEOMETRY, and refreshing it
-    # must not be gated on the geometry being stale: the owner's model had
+    # must not be gated on the geometry being stale: one user's model had
     # current geometry and a file list 76 ggufs out of date, so the freshness
     # check below returned before anything looked at the repo (2026-08-21).
     if refresh_files and allow_remote and remote is not None:
@@ -701,7 +701,6 @@ def merge_repo_files(spec: ModelSpec, rf: dict, *,
       can legitimately rename one that was already there.
     """
     if on_disk is None:
-        # AUDIT F28: docs/audit-2026-09-04-full.md
         # `repo_files` lists the tree recursively because many repos nest
         # quants in subdirs, so a spec's `file` can be "Q4_K_M/model.gguf".
         # A name-only glob never matched those, so every nested quant read as
@@ -724,7 +723,7 @@ def merge_repo_files(spec: ModelSpec, rf: dict, *,
     kept = [f for f in known
             if f not in sizes and (f in on_disk or known[f].repo == "local")]
     files = listed + kept
-    # AUDIT 07-3: a case-only twin is one file on Windows; never build a spec
+    # A case-only twin is one file on Windows; never build a spec
     # with two rows pointing at it.
     _reject_case_twins(files + ([rf["mmproj"]["file"]]
                                 if rf.get("mmproj") else []))
@@ -810,11 +809,11 @@ def rename_model(slug: str, new_slug: str) -> ModelSpec:
                       if k.startswith(f"{slug}:") else k): v
                      for k, v in rows.items()}
             if moved != rows:
-                # R3-STORE-10: fixed temp name -> unique temp + retried replace.
+                # Fixed temp name -> unique temp + retried replace.
                 atomic_write_json(calib, moved, indent=1)
         except (OSError, ValueError):
             pass          # a lost calibration row costs one re-tune, not data
-    custom_spec_path(slug).unlink(missing_ok=True)   # AUDIT F07-1: confined
+    custom_spec_path(slug).unlink(missing_ok=True)   # confined
     return renamed
 
 
@@ -890,7 +889,7 @@ def draft_file_bytes(value: str) -> int:
 
 
 def _load_custom(slug: str) -> ModelSpec | None:
-    f = custom_spec_path(slug)   # AUDIT F07-1: confined, not a raw join
+    f = custom_spec_path(slug)   # confined, not a raw join
     if not f.is_file():
         return None
     return ModelSpec.model_validate_json(f.read_text(encoding="utf-8"))
@@ -899,7 +898,7 @@ def _load_custom(slug: str) -> ModelSpec | None:
 def _file_owner_slug(file: str, *, exclude: str = "") -> str | None:
     """Which model spec claims the on-disk file `file`, if any.
 
-    R3-HANG-1. A model file's identity on disk is its FILENAME — `model_file_path`
+    A model file's identity on disk is its FILENAME — `model_file_path`
     joins it to `models_dir()` and nothing else — while a spec names a repo to
     fetch it from. Two specs whose repos both ship the same name therefore point
     at ONE file, and until this existed a pull for the second silently replaced
@@ -1038,7 +1037,7 @@ def install_model(path: str | Path, attach_to: str | None = None) -> ModelSpec:
     except OSError:
         for a, b in reversed(moved):     # a half-installed split loads nowhere
             _move(b, a)
-        custom_spec_path(slug).unlink(missing_ok=True)   # AUDIT F07-1: confined
+        custom_spec_path(slug).unlink(missing_ok=True)   # confined
         raise
     return spec
 
@@ -1077,15 +1076,15 @@ def list_models(registry=None, profile=None, *, kv: str = "",
         # Labels are derived HERE, not trusted from the spec. A spec written
         # before _distinct_quants existed has "GGUF" baked into every entry —
         # the APEX model shipped three rows all reading "GGUF", indistinguishable
-        # (owner report 2026-07-30). Deriving on read heals those in place
+        # (reported 2026-07-30). Deriving on read heals those in place
         # instead of needing every stored spec rewritten.
         labels = _distinct_quants([g.file for g in spec.ggufs])
         # The grid behind the list: 103 files that are really 26 quants crossed
         # with -multilingual/-mtp/-vision. The UI groups on `base` and filters
         # on `variants`, so the card is 26 rows and three chips instead of a
-        # 103-row wall (owner, 2026-08-21).
+        # 103-row wall (2026-08-21).
         axes = quant_variants([g.file for g in spec.ggufs])
-        # fit verdict per quant, against THIS machine. Without it the page
+        # fit verdict per quant, against the local machine. Without it the page
         # offered 21 quants with nothing but a size to choose between them.
         fits: list[dict] = [{} for _ in spec.ggufs]
         if profile is not None:
@@ -1094,7 +1093,7 @@ def list_models(registry=None, profile=None, *, kv: str = "",
                 fits = quant_verdicts(spec, profile, kv=kv, vision=vision,
                                       grow=grow)
             except Exception:
-                # AUDIT 06R3-7: this was `pass`. A broken fit then produced the
+                # This was `pass`. A broken fit then produced the
                 # SAME empty fit dict as "no profile was passed", so a KeyError
                 # in the arithmetic was invisible on the page and unlogged. The
                 # exception is now recorded, and every row carries an explicit
@@ -1182,7 +1181,7 @@ def list_models(registry=None, profile=None, *, kv: str = "",
             "has_template": spec.has_template,
             # a repaired template standing in for a missing one
             "template_override": template_override(slug),
-            # D2: how this model comes up, so the UI can open a first-load
+            # How this model comes up, so the UI can open a first-load
             # dialog on what is already pinned (and on `null` = nothing is).
             # Cheap here — the spec is already in hand; a second GET per model
             # would not be.
@@ -1211,15 +1210,15 @@ def delete_file(slug: str, file: str, registry=None) -> None:
             file in _running_files(state, reg):
         raise HangarError("that file is running right now — stop or "
                           "switch models first")
-    # AUDIT 13-4: confined, not a raw join; every part of a split model
+    # Confined, not a raw join; every part of a split model
     targets = [model_file_path(f) for f in gguf.files]
     with _PULL_LOCK:
-        _cancel_pull(slug, file)     # AUDIT 07-4: stop the worker before unlink
+        _cancel_pull(slug, file)     # stop the worker before unlink
         if not any(t.exists() for t in targets):
             raise HangarError(f"{file} is not on disk")
         for target in targets:
             target.unlink(missing_ok=True)
-            _discard_partial(target)   # AUDIT F27: docs/audit-2026-09-04-full.md
+            _discard_partial(target)
 
 
 def delete_model(slug: str, registry=None) -> None:
@@ -1231,25 +1230,24 @@ def delete_model(slug: str, registry=None) -> None:
     state = st.read_state()
     if state and state.get("model") == slug:
         raise HangarError(f"{slug} is running — stop or switch models first")
-    # AUDIT F27: docs/audit-2026-09-04-full.md
     # The resume files go with the model. Nothing else reaped them, so a
     # cancelled multi-GB pull outlived the model it belonged to, invisible in
     # the library because glob("*.gguf") does not match ".part".
     for g in spec.ggufs:
-        with _PULL_LOCK:               # AUDIT 07-4: cancel before unlink
+        with _PULL_LOCK:               # cancel before unlink
             _cancel_pull(slug, g.file)
             for name in g.files:
-                path = model_file_path(name)   # AUDIT 13-4: confined
+                path = model_file_path(name)   # confined
                 path.unlink(missing_ok=True)
                 _discard_partial(path)
     if spec.mmproj is not None:
         with _PULL_LOCK:
             _cancel_pull(slug, spec.mmproj.file)
-            path = model_file_path(spec.mmproj.file)   # AUDIT 13-4: confined
+            path = model_file_path(spec.mmproj.file)   # confined
             path.unlink(missing_ok=True)
             _discard_partial(path)
-    custom_spec_path(slug).unlink(missing_ok=True)   # AUDIT F07-1: confined
-    # AUDIT 07-6: a slug keys more than the spec. A repaired chat template
+    custom_spec_path(slug).unlink(missing_ok=True)   # confined
+    # A slug keys more than the spec. A repaired chat template
     # lives at templates/<slug>.jinja and calibration rows are keyed
     # "<slug>:<quant>:<backend>"; rename_model already carries both, so a
     # delete that left them orphaned handed a LATER model that slugified to the
@@ -1267,7 +1265,7 @@ def delete_model(slug: str, registry=None) -> None:
             kept = {k: v for k, v in rows.items()
                     if not k.startswith(f"{slug}:")}
             if kept != rows:
-                # R3-STORE-10: fixed temp name -> unique temp + retried replace.
+                # Fixed temp name -> unique temp + retried replace.
                 atomic_write_json(calib, kept, indent=1)
         except (OSError, ValueError):
             pass          # a lost calibration row costs one re-tune, not data
@@ -1309,7 +1307,7 @@ def set_launch_defaults(slug: str, registry=None, **fields) -> ModelSpec:
     try:
         launch = LaunchDefaults(**current)
     except ValidationError as e:
-        # C10: `batch`/`ubatch` are cross-checked (the SERVER refuses a
+        # `batch`/`ubatch` are cross-checked (the SERVER refuses a
         # `ubatch > batch` pair; the engine would only clamp it), so a bad pair
         # is a user error with a user-facing reason — the same 400 as every
         # other bad launch setting, not a 500. Before the check existed there
@@ -1369,7 +1367,7 @@ def start_pull(slug: str, file: str, registry=None) -> dict:
     with _PULL_LOCK:
         if key in _PULLS and _PULLS[key]["status"] == "downloading":
             return _PULLS[key]
-        # R3-HANG-1: a model file's identity on disk is its FILENAME, but a pull
+        # A model file's identity on disk is its FILENAME, but a pull
         # is keyed on (slug, file). Two specs whose repos both ship the same name
         # — `mmproj-F16.gguf` is in the registry twice and quantiser filenames
         # collide routinely — therefore shared one `models/<file>` and one
@@ -1398,7 +1396,7 @@ def start_pull(slug: str, file: str, registry=None) -> dict:
                     f"file is identified by its filename, so pulling it here "
                     f"would overwrite that model's file. Remove {owner} first, "
                     f"or keep the two apart by renaming.")
-        # AUDIT 07-5: refuse BEFORE spawning the thread. A file already on disk
+        # Refuse BEFORE spawning the thread. A file already on disk
         # downloads nothing, so it needs no room; a file whose size the repo did
         # not state cannot be judged and is left to the write's own OSError.
         missing = sum(size for name, size in parts
@@ -1426,7 +1424,6 @@ def start_pull(slug: str, file: str, registry=None) -> dict:
 
     def _run():
         try:
-            # AUDIT F27: docs/audit-2026-09-04-full.md
             # What the registry says this file IS. gguf.bytes was in scope all
             # along and drove nothing but the progress bar; gguf.sha256 was
             # declared in models.py and read nowhere at all.
@@ -1434,7 +1431,7 @@ def start_pull(slug: str, file: str, registry=None) -> dict:
             # a part already on disk is verified and skipped by _download_file.
             base = 0
             for name, size in parts:
-                _download_file(repo, name, model_file_path(name),   # AUDIT 13-4
+                _download_file(repo, name, model_file_path(name),
                                lambda n, base=base: _PULLS[key].update(done=base + n),
                                expect_bytes=size,
                                sha256=gguf.sha256 if len(parts) == 1 else None,
@@ -1443,7 +1440,7 @@ def start_pull(slug: str, file: str, registry=None) -> dict:
             _PULLS[key]["status"] = "done"
         except Exception as e:   # surfaced via /api/models, not lost in a thread
             if _cancelled():
-                # AUDIT 07-4: stopped by a delete, not a failure to show red.
+                # Stopped by a delete, not a failure to show red.
                 _PULLS[key].update(status="cancelled", error=None)
             else:
                 _PULLS[key].update(status="error",
@@ -1456,7 +1453,7 @@ def start_pull(slug: str, file: str, registry=None) -> dict:
 def _cancel_pull(slug: str, file: str) -> None:
     """Stop an in-flight pull for this (slug, file) key.
 
-    AUDIT 07-4: the caller holds `_PULL_LOCK`, so the flag cannot be set in
+    the caller holds `_PULL_LOCK`, so the flag cannot be set in
     the gap between the worker's final check and its os.replace — which is
     exactly the gap that used to put a deleted file back."""
     st = _PULLS.get(f"{slug}::{file}")
@@ -1464,7 +1461,6 @@ def _cancel_pull(slug: str, file: str) -> None:
         st["cancel"] = True
 
 
-# AUDIT F27: docs/audit-2026-09-04-full.md
 # A resume file is keyed on the DESTINATION name, which is not an identity.
 # `mmproj-F16.gguf` ships in the registry twice over and quantiser filenames
 # collide routinely, so a cancelled pull of one repo left a .part that the
@@ -1517,7 +1513,7 @@ def _object_size(status: int, headers) -> int:
     On a 206 or 416 that is content-range's total — content-length there
     describes the slice, not the file — and on a 200 it is content-length.
 
-    AUDIT 06R3-4: a negative value is a malformed header (RFC 7230 says
+    a negative value is a malformed header (RFC 7230 says
     `1*DIGIT`), and it was returned as a real size. `-5` is truthy, so the size
     gate in `_install_download` fired on every attempt, `have > size` took the
     "these are not this file's bytes" branch, and each retry discarded the
@@ -1560,11 +1556,11 @@ def _install_download(dest, have: int, size: int, sha256: str | None,
     when the registry carries a hash. It usually does not, which is why the
     resume note above has to stand on its own.
 
-    `cancelled` (AUDIT 07-4) is re-checked under `_PULL_LOCK` immediately
+    `cancelled` is re-checked under `_PULL_LOCK` immediately
     before the os.replace, so a delete that lands while the body is streaming
     cannot be undone by this rename putting the file back.
 
-    AUDIT 06R3-2: with NO declared size AND NO hash there is nothing to check,
+    with NO declared size AND NO hash there is nothing to check,
     and the two gates below are both conditional — so whatever arrived was
     renamed in as a complete multi-GB quant. Nine bytes installed as "done" is
     worse than a refusal: `list_models` marks the row on_disk and the fit math
@@ -1618,9 +1614,9 @@ def _download_file(repo: str, file: str, dest, report, *,
     declares wins, because a repo that re-uploads a file leaves the registry
     stale and a stale number must not make a good file undownloadable."""
     import httpx
-    _check_model_file_name(file)   # AUDIT 13-4: the name is untrusted
+    _check_model_file_name(file)   # the name is untrusted
     if dest.exists():
-        # AUDIT 07-3: the short-circuit used to run BEFORE the size/sha256
+        # The short-circuit used to run BEFORE the size/sha256
         # gates, so a file already under the name was reported downloaded with
         # whatever bytes happened to be there. On Windows a case-only twin
         # (Model-Q4.gguf / model-q4.gguf) is literally the same file, so the
@@ -1638,7 +1634,6 @@ def _download_file(repo: str, file: str, dest, report, *,
     tok = os.environ.get("HF_TOKEN", "")
     part, _note = _resume_files(dest)
     try:
-        # AUDIT F28: docs/audit-2026-09-04-full.md
         # `repo_files` lists the tree recursively because many repos nest
         # quants in subdirs, so `file` can be "Q4_K_M/model.gguf". Without
         # this the open below raised FileNotFoundError INSIDE the retry loop,
@@ -1646,7 +1641,7 @@ def _download_file(repo: str, file: str, dest, report, *,
         # a directory nobody had created. `rigma up` on the same model worked,
         # because hf_hub_download makes the subdirectory.
         dest.parent.mkdir(parents=True, exist_ok=True)
-        # AUDIT F27: bytes that cannot prove they came from this (repo, file)
+        # Bytes that cannot prove they came from this (repo, file)
         # are not a resume point.
         if part.exists() and _part_owner(dest) != _part_ident(repo, file):
             _discard_partial(dest)
@@ -1694,7 +1689,7 @@ def _download_file(repo: str, file: str, dest, report, *,
                 with open(part, "ab" if resumed and have else "wb") as f:
                     report(have)
                     for chunk in r.iter_bytes(1 << 20):
-                        # AUDIT 07-4: stop streaming the moment the model was
+                        # Stop streaming the moment the model was
                         # deleted, rather than gigabytes later at the install.
                         # The .part is discarded by the handler below, once the
                         # file is closed — Windows refuses to unlink an open
@@ -1713,7 +1708,7 @@ def _download_file(repo: str, file: str, dest, report, *,
                 _discard_partial(dest)     # file is closed by now
             raise                          # gated/HTTP/identity errors terminal
         except OSError as e:
-            # AUDIT F28: not a transport drop. httpx wraps network failures in
+            # Not a transport drop. httpx wraps network failures in
             # its own exception tree, so an OSError here came from the local
             # file — and retrying one six times is what reported "download
             # kept dropping (0 bytes saved)" for a directory that never
@@ -1739,6 +1734,6 @@ def pull_progress(file: str, total: int) -> int:
             return min(int(st.get("done", 0)), total)
     done = 0
     for name in split_parts(file):
-        final = model_file_path(name)   # AUDIT 13-4: confined, not a raw join
+        final = model_file_path(name)   # confined, not a raw join
         done += final.stat().st_size if final.exists() else 0
     return min(done, total)

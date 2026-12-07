@@ -14,7 +14,7 @@ from rigma import memory, runs
 
 # `home` matters as much as the rest: it is autouse INSIDE its own module only,
 # so importing the others without it would point RIGMA_HOME at the real
-# ~/.rigma and let these tests write to the owner's actual memory store.
+# ~/.rigma and let these tests write to the real memory store.
 from test_autonomous_run import (_Engine, _client, _wait, engine,  # noqa: F401
                                  home)
 

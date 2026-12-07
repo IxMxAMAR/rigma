@@ -1,5 +1,5 @@
 // No model on the engine and the user opened a chat: offer the fix in place
-// (owner request 2026-07-21). Lists on-disk models, one click to load, live
+// (added 2026-07-21). Lists on-disk models, one click to load, live
 // status while the engine comes up. Dismissible — the composer stays usable
 // for typing; sending is what needs a model.
 import { useEffect, useRef, useState } from "react";
@@ -16,7 +16,7 @@ export default function ModelPicker() {
   const [err, setErr] = useState("");
   const [loadErr, setLoadErr] = useState("");
   const [dismissed, setDismissed] = useState(false);
-  // A8c: a switch that succeeded can still have something to say (a KV-cache
+  // A switch that succeeded can still have something to say (a KV-cache
   // restore it refused, a cache it stepped down). The modal used to close on
   // the next poll and take the sentence with it.
   const [note, setNote] = useState("");
@@ -30,7 +30,7 @@ export default function ModelPicker() {
     engineApi.models()
       .then((d) => setCards(d.models.filter(
         (m) => m.quants.some((q) => q.on_disk))))
-      // R3-UI-2: an EMPTY list is a claim about the user's disk, so a failed
+      // An EMPTY list is a claim about the user's disk, so a failed
       // fetch must not be collapsed into one. `.catch(() => setCards([]))` made
       // a 500 (or an engine that is down, which is the usual reason this modal
       // is open at all) read "No models on disk yet - install one from the
@@ -101,7 +101,7 @@ export default function ModelPicker() {
                 No models on disk yet — install one from the Models page.
               </li>
             )}
-            {/* R3-UI-2: the list could not be read, which is not the same fact
+            {/* The list could not be read, which is not the same fact
                 as "there are none". */}
             {loadErr && (
               <li className="px-4 py-3 text-[12.5px] text-red">

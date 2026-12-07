@@ -9,12 +9,12 @@ import { describe, expect, it } from "vitest";
 
 import { SANITIZE_CONFIG, sanitizeHtml } from "./sanitizeConfig";
 
-// AUDIT F58. Model output is untrusted HTML by definition — it arrives from
+// Model output is untrusted HTML by definition — it arrives from
 // RAG-indexed documents, MCP results and files the model read — and marked
 // passes raw HTML straight through. DOMPurify WAS applied, but with its stock
 // config.
 
-describe("the sanitizer boundary (AUDIT F58)", () => {
+describe("the sanitizer boundary", () => {
   it("forbids the elements whose reach escapes the transcript", () => {
     // The form elements are the phishing shape. <style> and the embedded-content
     // elements are here as belt-and-braces: stock already strips all four, and
@@ -59,7 +59,7 @@ describe("the sanitizer boundary (AUDIT F58)", () => {
 const real = (html: string) => sanitizeHtml(html, DOMPurify.sanitize);
 const stock = (html: string) => DOMPurify.sanitize(html);
 
-describe("the sanitizer, executed (AUDIT F58)", () => {
+describe("the sanitizer, executed", () => {
   it("strips the style attribute, which is the vector that was really open", () => {
     // Measured against dompurify 3.4.12: the stock config KEEPS an inline style,
     // and `background:url()` inside one is an outbound request the moment the
@@ -95,7 +95,7 @@ describe("the sanitizer, executed (AUDIT F58)", () => {
   });
 
   it("already stripped <style>, which is where the original finding was wrong", () => {
-    // AUDIT F58 led with "DOMPurify's stock allowlist includes <style>" and the
+    // The original finding led with "DOMPurify's stock allowlist includes <style>" and the
     // story that one arriving in model output "restyles the whole app". It does
     // not: the stock config removes the element outright. This test records the
     // correction, so the claim is not quietly re-inherited. If it starts failing,

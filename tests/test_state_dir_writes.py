@@ -1,4 +1,4 @@
-"""REVIEW-2026-11 tools-harness-1/-2: Rigma's own state dir and the write tools.
+"""Rigma's own state dir and the write tools.
 
 The product default workspace is the home directory, which CONTAINS the state
 dir (`~/.rigma`). Reads refused it as "Rigma's own state directory", but the
@@ -91,7 +91,7 @@ def test_an_ordinary_write_in_the_home_workspace_still_succeeds(home):
 
 
 def test_a_workspace_the_owner_put_inside_the_state_dir_writes_only_itself(home):
-    # The read side already treats this as the owner's explicit choice. Writes
+    # The read side already treats this as the user's explicit choice. Writes
     # honour it for the workspace itself, never for the rest of the state dir.
     ws = home / ".rigma" / "scratch"
     ws.mkdir()

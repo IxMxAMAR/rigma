@@ -42,7 +42,7 @@ def _vision_world(tmp_path, *, launch: LaunchDefaults | None = None,
     """A vision model with its projector on disk, plus the registry it lives in.
 
     The projector is deliberately large: 717-888 MiB is what the two shipped
-    vision models carry, and the whole point of F18 is that reserving it when
+    vision models carry, and the whole point is that reserving it when
     it will not be loaded moves layers off the card.
     """
     gguf = GgufFile(repo="r", file="v.gguf", bytes=int(weights_gb * 2**30),
@@ -66,7 +66,7 @@ def _record_launch(monkeypatch, tmp_path):
     seen: dict = {}
     monkeypatch.setattr(st, "kill_pid", lambda pid: None)
     monkeypatch.setattr(server_ops, "_await_port_free",
-                        lambda *a, **k: True)   # R3-SRV-1: the port came free
+                        lambda *a, **k: True)   # the port came free
     monkeypatch.setattr("rigma.runtime.ensure_engine",
                         lambda backend, os_name: tmp_path / "llama-server.exe")
 
@@ -91,7 +91,7 @@ def _record_fit(monkeypatch):
     return seen
 
 
-# --- F18: the fit and the launch must agree about the projector --------------
+# --- the fit and the launch must agree about the projector --------------
 
 def test_switch_omits_mmproj_when_the_model_pins_vision_off(tmp_path,
                                                             monkeypatch):
@@ -193,7 +193,7 @@ def test_the_draft_cache_is_budgeted_before_the_fit(tmp_path, monkeypatch):
     assert fits[-1].mmproj.bytes == int(want * 2**20)
 
 
-# --- F18 on the `rigma up` path ----------------------------------------------
+# --- the projector on the `rigma up` path ----------------------------------------------
 
 def _up_world(tmp_path, monkeypatch, reg):
     """Everything `up` touches, stubbed, with the launch line recorded."""
@@ -245,7 +245,7 @@ def test_up_attaches_the_projector_when_vision_is_on(tmp_path, monkeypatch):
     assert seen["state"]["no_vision"] is False
 
 
-# --- F22: unloading must not rebuild the record from defaults ----------------
+# --- unloading must not rebuild the record from defaults ----------------
 
 def _loaded_state(tmp_path):
     st.write_state("seer", "Q4", 18500, engine_pid=999999, ui_pid=os.getpid(),
@@ -303,7 +303,7 @@ def test_update_state_changes_only_what_it_is_handed(tmp_path, monkeypatch):
     assert out["no_vision"] is True and out["kv_cache"] == "q8_0"
 
 
-# --- F2: the terminal chat must not replace an evening of browser writing -----
+# --- the terminal chat must not replace an evening of browser writing -----
 
 def _running(tmp_path):
     st.write_state("seer", "Q4", 18500, engine_pid=os.getpid(),

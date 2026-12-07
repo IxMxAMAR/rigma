@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 
 import { openaiBase } from "./openaiBase";
 
-// AUDIT F11-6: Settings advertised the engine's upstream port (11499) as
+// Settings advertised the engine's upstream port (11499) as
 // "Rigma's OpenAI API"; the server's own public port is 11500 and it publishes
 // it as openai_base. The fallback must be the page's origin, never a literal
 // port — a hardcoded one is wrong on any non-default launch.

@@ -128,7 +128,7 @@
         provider: fork
         toolName: subagent_fork
 
-    # ---- plan mode: DELIBERATELY NOT MOUNTED (R5-PLANMODE) ---------------
+    # ---- plan mode: DELIBERATELY NOT MOUNTED ---------------
     # This row used to mount `@deepseek-ai/dsh-plan-mode`, copied verbatim from
     # packages/bundle/base/cordis.patch.yml so plan mode "behaves exactly as it
     # does in the shipped sdk and web profiles". It cannot behave that way here,
@@ -194,7 +194,7 @@
       name: '@deepseek-ai/dsh-compaction-basic'
 
     # ---- web ---------------------------------------------------------------
-    # R6-WEBFETCH: `web_fetch` is mounted; `web_search` is NOT, and the split is the
+    # `web_fetch` is mounted; `web_search` is NOT, and the split is the
     # whole point of this block.
     #
     # It used to be one decision for two capabilities, justified by an API key. The
@@ -231,7 +231,7 @@
         search: false
 
     # ---- governance: the approval / permission audit trail -----------------
-    # O4 (checkpoint 30): the panel that draws `approval/*`, `permission/preset`
+    # The panel that draws `approval/*`, `permission/preset`
     # and `sandbox/mode` was a DEAD FOUR-HOP CHAIN. `sandbox/mode` fires from
     # `sandbox-policy`, which sdk-minimal mounts, so the panel looked live — but
     # the three `approval/*` events come only from `dsh-user-approval` and
@@ -261,7 +261,7 @@
     #     `approval/asked` and `approval/decided` stay quiet.
     # The row's observable effect today is creating `ctx.approval` (a different
     # deny *reason* if an ask ever fires). Making the trail real needs
-    # `includeRuntimeContext: true` — an owner decision, because it changes the
+    # `includeRuntimeContext: true` — a product decision, because it changes the
     # system prompt for every turn — plus a confining shell row. Recorded so the
     # next reader is not misled the way this comment once was.
     #

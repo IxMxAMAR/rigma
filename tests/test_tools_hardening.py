@@ -1,4 +1,4 @@
-"""Gemini 4-agent review 2026-07-18: DoS/SSRF/robustness fixes."""
+"""DoS/SSRF/robustness fixes."""
 import sys
 import time
 
@@ -60,8 +60,8 @@ def test_view_image_rejects_non_image(tmp_path):
 
 
 def test_view_image_missing_file(tmp_path):
-    # the path must be guaranteed-missing on THIS machine: a hard-coded "D:/..."
-    # depends on the state of one drive (D: is BitLocker-locked here, so Windows
+    # The path must be guaranteed-missing on the local machine: a hard-coded "D:/..."
+    # depends on the state of one drive (D: can be BitLocker-locked, so Windows
     # answers WinError -2144272384 instead of "no such file").
     out = tools.run_tool("view_image",
                          {"path": str(tmp_path / "nope" / "gone.png")},
@@ -321,7 +321,7 @@ def test_write_file_never_authors_control_bytes(tmp_path, monkeypatch):
 
 
 def test_file_content_cannot_switch_off_the_control_byte_guard(tmp_path):
-    """AUDIT 04-7. `_defuse_control_bytes` used to return the text UNCHANGED
+    """`_defuse_control_bytes` used to return the text UNCHANGED
     when it contained a loop sentinel, assuming only the agent loop could make
     one. A corrupted file can contain that marker too, which switched the guard
     off and delivered its NUL run verbatim — the instant-EOS poison the guard
@@ -348,7 +348,7 @@ def test_the_sentinel_tools_still_return_their_sentinel(tmp_path):
     assert "view_image" in out
 
 
-# --- AUDIT 04-10: a reserved device name is not a file ------------------------
+# --- a reserved device name is not a file ------------------------
 def test_reserved_device_names_are_refused_before_the_disk(tmp_path):
     """`write_file('nul')` used to report "wrote 7 chars" while writing nothing:
     NUL is a device, so Path.exists() is true, write_text discards into it, and
@@ -370,7 +370,7 @@ def test_the_write_path_guard_still_rejects_globs_and_allows_real_names():
     assert tools._reserved_device_name("Q4_K_M/nul.gguf") == "nul.gguf"
 
 
-# --- AUDIT 05-4: the background-job table is bounded --------------------------
+# --- the background-job table is bounded --------------------------
 # Fakes only: a test that spawns and kills a real child hangs in this sandbox
 # (taskkill is denied), and the defect is pure bookkeeping anyway.
 class _FakeProc:

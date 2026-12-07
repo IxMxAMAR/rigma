@@ -4,7 +4,7 @@ The engine reports several decisions as a single WARN line at load and then
 never mentions them again. They sit in a log nobody opens while the behaviour
 they describe persists for the whole session.
 
-The one that prompted this module, found in this machine's own logs:
+The one that prompted this module, found in real engine logs:
 
     W srv load_model: cache_reuse is not supported by this context,
                       it will be disabled
@@ -23,7 +23,7 @@ import re
 
 # (id, compiled pattern, severity, what it means for the user)
 #
-# `confirmed` marks patterns actually observed in this machine's logs. The
+# `confirmed` marks patterns actually observed in real engine logs. The
 # others come from llama.cpp's source and upstream reports and are matched
 # best-effort — a pattern that never fires is invisible, which is the right
 # failure mode for a diagnostic.
@@ -37,7 +37,7 @@ _PATTERNS: list[tuple[str, re.Pattern, str, str, bool]] = [
      "a setting.",
      True),
     ("swa_disabled",
-     # AUDIT 02-6: this used to be `n_swa\s*=\s*0|swa.*will be disabled`. The
+     # This used to be `n_swa\s*=\s*0|swa.*will be disabled`. The
      # first alternative is a bare `key = value` parameter dump, not a warning,
      # so a non-SWA model's hparams line reported a no-op for a flag Rigma never
      # passes (grep: `--swa-full` appears nowhere in the launch path). Require
@@ -86,14 +86,14 @@ _RUN_START = re.compile(r"common_params_print_info:")
 def _current_run(log_text: str) -> str:
     """The part of `log_text` written by the engine process that is up now.
 
-    AUDIT 06R3-10: `findings` used to scan the whole file and quote the last
+    `findings` used to scan the whole file and quote the last
     matching line, with a docstring asserting that line described the running
     engine. It does not follow: on a log spanning several launches the last
     occurrence can belong to a previous one, so the Engine page showed a
     diagnostic for a flag state the running engine may not be in.
 
     The engine's own parameter dump is the start marker — `common_params_print_info:`
-    is the first line of every one of this machine's 16 `server-*.log` files. The
+    is the first line of every one of 16 sampled `server-*.log` files. The
     pinned PrismML build prints it TWICE adjacently at the start of a process
     (`prism-v.log:1-2`), so "one marker per process" is not the invariant; the rule
     is only that a later marker means a later process. When the text carries at
@@ -135,12 +135,12 @@ def findings(log_text: str, *, expected_vram_mb: float | None = None,
     bare file size would read as a divergence that is only the cache. A caller
     that has the running plan can pass it to make that axis comparable.
 
-    `expected_placement` (DR2-1-res) is the plan's recorded device-side
+    `expected_placement` is the plan's recorded device-side
     placement (`{"ngl", "n_cpu_moe"}`, from `state.json`), and it says that
     `expected_vram_mb` has ALREADY been scaled to the device side with it. That
     is what lets a MoE / dense-spill load be judged at all: the whole-file
     prediction is not comparable to the engine's device buffers, so the axis was
-    suppressed and a real divergence was blind (deep-review-3.md). Pass None
+    suppressed and a real divergence was blind. Pass None
     when no placement was recorded; the resident check then still applies.
     """
     text = _current_run(log_text)
@@ -194,7 +194,7 @@ def findings(log_text: str, *, expected_vram_mb: float | None = None,
 # no error — the plan and the reality diverge silently, and the engine's own
 # load log is the only place the real numbers appear.
 #
-# The formats below are copied from this machine's real load log of the owner's
+# The formats below are copied from a real load log of a
 # 27B hybrid, `.scratch/prism-v.log` (second load, lines 4485-4672), whitespace
 # preserved:
 #
@@ -380,7 +380,7 @@ def _is_host_buffer(label: str) -> bool:
 
     Confirmed for `CPU_Mapped` / `ROCm0` / `ROCm_Host` in prism-v.log:4485-4670.
     The CUDA/Vulkan/Metal spellings follow the same llama.cpp buffer-type naming
-    but were not observed in this machine's log; a synthetic test pins the
+    but were not observed in a real log; a synthetic test pins the
     classification (UNVERIFIED against llama.cpp source in this run).
     """
     return (label in ("CPU", "CPU_Mapped") or label.endswith("_Host")
@@ -475,7 +475,7 @@ def device_labels(load: dict) -> list[str]:
 def weights_are_device_resident(load: dict) -> bool:
     """Whether the load's own log says the WHOLE model's weights are on the device.
 
-    DR2-1. `compare_plan`'s `expected_vram_mb` is the plan's own prediction
+    `compare_plan`'s `expected_vram_mb` is the plan's own prediction
     (`memtruth.planned_mb`), and its weight term is the WHOLE GGUF file. That is
     a device-side figure only when the engine placed the whole file on the
     device. A dense spill (`ngl < n_layers`) keeps some layers in system RAM,
@@ -653,7 +653,7 @@ def _sum_buffers(load: dict, *, host: bool) -> float:
 # The split count for a DENSE plan is `_SPLITS_CPU_ONLY + n_devices` (see the
 # provenance block at the top of this section for the engine lines behind it):
 # one CPU run for the token embedding, then one run per device. A single device
-# is the 2 this machine's own log prints; two devices are 3.
+# is the 2 a real log prints; two devices are 3.
 _SPLITS_CPU_ONLY = 1        # one CPU run: embedding and every layer
 
 
@@ -693,9 +693,9 @@ def expected_splits(*, ngl, n_layers, n_cpu_moe=None,
       * a DENSE model with any GPU layers: the input embedding is always on the
         CPU and the offloaded layers form one contiguous GPU run PER DEVICE
         after it => 1 + `n_devices` splits. One device is the same 2 as before
-        (the healthy baseline this machine's log prints), and the SAME 2 for an
+        (the healthy baseline a real log prints), and the SAME 2 for an
         all-GPU load and a contiguous partial offload (`ngl` below the layer
-        count), which is why a constant 1 flagged this machine's own healthy
+        count), which is why a constant 1 flagged a healthy
         load on every launch.
       * `n_devices is None` or `< 1`: the number of devices the load actually
         used is unknown, and `ngl` alone does not determine the number of runs
@@ -851,7 +851,7 @@ def _unknown_plan(expected_vram_mb, expected_splits) -> dict:
         "split_verdict": "not_comparable",
         "vram_verdict": "not_comparable",
         # no basis either way on an unknown load; the named reasons live on the
-        # known-load path (DR2-1).
+        # known-load path.
         "vram_why": None,
         "diverges": None,       # no verdict, not "no problem"
         "detail": ("no buffer lines in the engine log: what the engine "
@@ -879,12 +879,12 @@ def compare_plan(parsed, expected_vram_mb: float | None = None,
     cache type and slot count — `memtruth.planned_mb(plan)` (the weights plus
     the KV cache the resolver computed) — NEVER a bare file size. The engine's
     actual includes the KV cache, so a file size alone reports the cache as a
-    divergence: on this machine's real log that is a +35% "overrun" that is
+    divergence: on a real log that is a +35% "overrun" that is
     entirely the 2,176 MiB KV at ctx 65536. Pass None when no plan-side
     prediction is available at this point; the VRAM axis is then
     `vram_verdict == "not_comparable"`, never a wrong number.
 
-    DR2-1: that prediction's weight term is the WHOLE GGUF file, so it is a
+    That prediction's weight term is the WHOLE GGUF file, so it is a
     device-side figure only when the engine put the whole file on the device.
     A dense spill (`ngl < n_layers`) or an expert offload (`--n-cpu-moe`) keeps
     weights in system RAM, where the whole-file prediction overstates the
@@ -897,7 +897,7 @@ def compare_plan(parsed, expected_vram_mb: float | None = None,
     A fully device-resident load is still compared, so a genuinely wrong
     prediction is still caught.
 
-    DR2-1-res: that suppression is honest but blind, and it is now avoidable.
+    That suppression is honest but blind, and it is now avoidable.
     When the plan's own placement was recorded (`expected_placement`, the
     `{"ngl", "n_cpu_moe"}` from state.json) the caller's `expected_vram_mb` has
     already been scaled to the DEVICE side by `server_ops.planned_vram_mb`, so
@@ -907,10 +907,10 @@ def compare_plan(parsed, expected_vram_mb: float | None = None,
     that was scaled with it. Pass None for a whole-file figure; the residency
     gate then still protects it.
 
-    DR21R-n1: the two sides must also carry the SAME terms. `actual` sums the
+    The two sides must also carry the SAME terms. `actual` sums the
     device model + KV + RS + device compute buffers, while `memtruth.planned_mb`
     leaves the compute term out; `server_ops.planned_vram_mb` therefore adds the
-    plan's own compute/reserve charge (DR2-3's `resolve.compute_buffer_mb`) to
+    plan's own compute/reserve charge (`resolve.compute_buffer_mb`) to
     the figure it passes with a placement. This axis does not re-add it — it
     cannot know whether the caller already did — so a caller that passes a bare
     `memtruth.planned_mb` with a placement will still see the compute gap against
@@ -953,7 +953,7 @@ def compare_plan(parsed, expected_vram_mb: float | None = None,
     host_ram = _sum_buffers(parsed, host=True)
 
     # --- VRAM axis ---------------------------------------------------------
-    # DR2-1: `expected_vram_mb` is the plan's WHOLE-FILE weights plus KV. It is
+    # `expected_vram_mb` is the plan's WHOLE-FILE weights plus KV. It is
     # a device-side figure only when the engine put the whole file on the
     # device; for a dense spill or an expert offload it overstates the device
     # figure by exactly the RAM-resident weights, and comparing the two is
@@ -963,7 +963,7 @@ def compare_plan(parsed, expected_vram_mb: float | None = None,
     # firing. This only ever SUPPRESSES: a fully device-resident load is still
     # compared.
     #
-    # DR2-1-res: when the plan's own placement WAS recorded, the caller already
+    # When the plan's own placement WAS recorded, the caller already
     # scaled the prediction to the device side with it, so it is comparable
     # directly — the log's residency no longer has to be consulted, and a MoE /
     # spilled load gets a verdict again. The plan's record is the authority for
@@ -1049,7 +1049,7 @@ def compare_plan(parsed, expected_vram_mb: float | None = None,
         "unexpected_splits": unexpected,
         "split_verdict": split_verdict,
         "vram_verdict": vram_verdict,
-        # DR2-1: why the VRAM axis gave no verdict, when it gave none.
+        # Why the VRAM axis gave no verdict, when it gave none.
         "vram_why": vram_why,
         "diverges": (vram_verdict == "diverges"
                      or split_verdict == "diverges"),

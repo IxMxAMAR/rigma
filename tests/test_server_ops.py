@@ -208,7 +208,7 @@ def test_repaired_chat_template_is_passed_to_the_engine(tmp_path, monkeypatch):
     it looks like a VRAM problem and isn't. Dropping a repaired template at
     ~/.rigma/templates/<slug>.jinja must override the embedded one.
 
-    AUDIT F60: the body used to check the file existed and then do the lookup
+    the body used to check the file existed and then do the lookup
     itself, so it never proved the flag reached the command line.
     """
     monkeypatch.setenv("RIGMA_HOME", str(tmp_path))
@@ -237,7 +237,7 @@ def test_repaired_chat_template_is_passed_to_the_engine(tmp_path, monkeypatch):
 
 def test_a_model_with_no_repaired_template_gets_no_flag(tmp_path, monkeypatch):
     """The negative half: the flag is not sent for every model, only for one
-    that actually has a template dropped next to it (AUDIT F60)."""
+    that actually has a template dropped next to it."""
     monkeypatch.setenv("RIGMA_HOME", str(tmp_path))
     reg, profile = _dual_quant_world(tmp_path)
     (tmp_path / "templates").mkdir(parents=True, exist_ok=True)
@@ -260,7 +260,7 @@ def test_a_model_with_no_repaired_template_gets_no_flag(tmp_path, monkeypatch):
 
 
 # --- choosing WHICH downloaded quant to run ----------------------------------
-# Owner, 2026-08-19: "I have 2 downloaded and I do not get to choose which one I
+# User report, 2026-08-19: "I have 2 downloaded and I do not get to choose which one I
 # want to load and neither does it tell me which one is loaded." Both true.
 # perform_switch took model/ctx/kv/vision and let the resolver pick the quant,
 # so with two quants on disk there was no way to ask for the smaller one — the
@@ -327,7 +327,7 @@ def test_an_unknown_quant_is_refused_by_name(tmp_path, monkeypatch):
 
 
 def test_switching_quant_on_the_running_model_is_allowed(tmp_path, monkeypatch):
-    """The owner's actual case: Q3_K_L loaded, Q3_K_M also on disk, wanting the
+    """The actual case: Q3_K_L loaded, Q3_K_M also on disk, wanting the
     smaller one for more context. Without this the same-model guard refused it
     as "already running" — true of the model, false of the request."""
     monkeypatch.setenv("RIGMA_HOME", str(tmp_path))
@@ -361,7 +361,7 @@ def _measured_world(tmp_path):
 
 def test_a_calibration_row_with_a_non_integer_placement_is_ignored(
         tmp_path, monkeypatch):
-    """AUDIT 06R3-1. `_measured_placement` returned raw values straight out of
+    """`_measured_placement` returned raw values straight out of
     the user-editable calibration.json, and the caller merged them with
     `ComboFlags.model_copy(update=...)` — which by design does not validate.
     A string `n_cpu_moe` then reached RunPlan.server_args and killed the launch
@@ -427,7 +427,7 @@ def test_a_negative_placement_is_not_replayed(tmp_path, monkeypatch):
     assert server_ops._measured_placement(rp, 8192) == {}
 
 
-# --- A8: a cache the engine will not load is not a silent cold start ----------
+# --- A cache the engine will not load is not a silent cold start ----------
 
 def _switch_world(tmp_path, monkeypatch, refuse):
     """A switch whose saved cache exists for exactly this configuration, with the
@@ -463,7 +463,7 @@ def _switch_world(tmp_path, monkeypatch, refuse):
 
 def test_a_refused_cache_restore_is_loud_and_still_keys_the_unload_save(
         tmp_path, monkeypatch, caplog):
-    """A8. `kvcache.restore` REPORTS a refusal — it returns `(False, reason)`
+    """`kvcache.restore` REPORTS a refusal — it returns `(False, reason)`
     rather than raising — so the `except Exception: pass` that stood at
     server_ops.py:819 never saw the ordinary failure. The reason was dropped and
     the four-minute re-prefill happened with nothing said. It must be logged AND

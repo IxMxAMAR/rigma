@@ -25,7 +25,7 @@ export default function SkillsSurface() {
   const nameRef = useRef<HTMLInputElement>(null);
 
   const refresh = useCallback(async () => {
-    // AUDIT F11-3: a 500's {detail} body used to be cast to Skill[] and reach
+    // A 500's {detail} body used to be cast to Skill[] and reach
     // .map during render, blanking the whole app. Check the status AND the
     // shape; a failed load must never render as "no skills yet".
     try {
@@ -56,7 +56,7 @@ export default function SkillsSurface() {
           <p className="text-muted text-[13px] mb-2">
             Skills bundle instructions and domain knowledge. Invoke any skill in chat anytime using <code className="bg-surface px-1.5 py-0.5 rounded font-mono">/skillName</code> or <code className="bg-surface px-1.5 py-0.5 rounded font-mono">/skill:name</code>.
           </p>
-          {/* R4-SKILL-1: the agent reaches these too, which was not true before —
+          {/* The agent reaches these too, which was not true before —
               DSH's skill provider scanned only its own roots, so a skill authored
               here was invisible to every harness turn. Said out loud because the
               capability is otherwise indistinguishable from a Rigma-only feature. */}
@@ -98,7 +98,7 @@ export default function SkillsSurface() {
                   onClick={async (e) => {
                     e.stopPropagation();
                     setRowErr(null);
-                    // AUDIT F11-4: this ignored r.ok and refreshed, so a
+                    // This ignored r.ok and refreshed, so a
                     // refused delete looked exactly like one that worked.
                     const r = await fetch(
                       `/api/skills/${encodeURIComponent(s.name)}`,

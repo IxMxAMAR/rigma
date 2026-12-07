@@ -25,7 +25,7 @@ def client():
 
 
 def test_the_builder_prompt_stays_short_and_decisive():
-    """Pinned, not stylistic. A 9-rule doctrine measurably sent this owner's
+    """Pinned, not stylistic. A 9-rule doctrine measurably sent a
     35B into 15.7K-char deliberation spirals with no reply at all; the
     rewritten 5-rule version produced 870 chars, a reply AND the tool call.
     If someone grows this prompt later, this test should stop them."""

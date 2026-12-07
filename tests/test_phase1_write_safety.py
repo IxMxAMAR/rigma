@@ -1,4 +1,4 @@
-"""Phase 1 of the field-parity audit: turn economy + write safety.
+"""Turn economy + write safety.
 
 edit_file heals whitespace drift and shows the near-miss region; write_file
 snapshots before replacing; undo_last_change actually recovers a destroyed
@@ -363,7 +363,7 @@ def test_fuzzy_refuses_ambiguous_near_twins(tmp_path):
 
 
 # --- short quotes: the case that produced a bare error with no help ----------
-# Live 2026-08-18 (owner screenshot): three consecutive edit_file failures on a
+# Live 2026-08-18: three consecutive edit_file failures on a
 # character sheet, each returning the bare "wasn't found EXACTLY" with NO
 # region hint. Measured against the real file afterwards: an `old` of 2-3 words
 # with ONE word drifted misses every rung — _flexible_find needs 3+ normalised
@@ -419,7 +419,7 @@ def test_a_single_word_miss_gets_a_hint_too(tmp_path):
 # --- near-duplicate filenames ------------------------------------------------
 # Live 2026-08-18: the model wrote chapter 3 twice under names differing by ONE
 # character — Chapter_03_Jeegisha.txt and Chapter_03_Jegisha.txt — leaving the
-# owner's chapter split across two files with no warning. Both tools behaved
+# chapter split across two files with no warning. Both tools behaved
 # correctly; nothing told the model it had just created a near-twin of a file
 # already sitting beside it. Advisory only: never block, never redirect a write.
 

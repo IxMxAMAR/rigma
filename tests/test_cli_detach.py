@@ -1,7 +1,7 @@
 """`rigma up --detach` must validate the port before it claims success, and the
 detached child's output must land in a log instead of DEVNULL.
 
-AUDIT F08-5: the parent detached ABOVE the port check, echoed "Rigma is starting
+The parent detached ABOVE the port check, echoed "Rigma is starting
 in the background", and exited 0; the child re-ran the same command with
 stdout/stderr=DEVNULL, so its "port already in use" / resolve / download error
 was written nowhere. No detached process is ever spawned here: the spawn helper
@@ -119,7 +119,7 @@ def test_detach_spawns_once_the_port_is_clear(tmp_path, monkeypatch):
     monkeypatch.setattr(cli, "_spawn_detached", lambda port: spawned.append(port))
     # `_free_port` binds :0, reads the port and CLOSES, so between that close and
     # the CLI's own check the port is free for anything else to take — another
-    # test run on this machine, most often. That is a property of ephemeral
+    # test run on the same machine, most often. That is a property of ephemeral
     # allocation, not of `up --detach`, so this retries the allocation instead of
     # asserting on the first one (it failed this way once in a full-suite run on
     # 2026-10-23 and passed on the re-run).

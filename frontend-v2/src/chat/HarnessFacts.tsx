@@ -20,7 +20,7 @@ export default function HarnessFacts({
 }: HarnessFactsProps) {
   return (
     <>
-      {/* R3-HARN-2: the cost of the backend you are ACTUALLY on.
+      {/* The cost of the backend you are ACTUALLY on.
           The same `title`-on-an-`<option>` mistake as the picker above, one
           level worse: the list of what a backend does not get from Rigma was
           rendered only for backends that are unusable, so choosing a WORKING
@@ -60,7 +60,7 @@ export default function HarnessFacts({
         </details>
       )}
       {/* Said out loud, and only when it is TRUE. A backend that moved under us
-          is the one thing about this seam the owner cannot see any other way:
+          is the one thing about this seam the user cannot see any other way:
           the turn keeps working right up until it quietly does not, and the
           adapter was measured against a build that is no longer the one
           installed. `null` says nothing — "I could not tell" is not "it
@@ -72,7 +72,7 @@ export default function HarnessFacts({
           may still work; if one misbehaves, that is the first thing to check.
         </div>
       )}
-      {/* R3-HARN-1: the setting is that agent's vocabulary, and showing it on
+      {/* The setting is that agent's vocabulary, and showing it on
           Rigma's own loop would offer a knob that does nothing. But that is
           exactly what it was ALSO doing for a backend whose adapter ignores the
           field — DSH's `run_turn` accepts `permission` and drops it, because

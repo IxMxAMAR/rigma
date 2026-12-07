@@ -166,12 +166,12 @@ describe("the roster itself", () => {
   });
 });
 
-// R6-EXPORT: `/export` wraps a route Rigma has had all along.
+// `/export` wraps a route Rigma has had all along.
 //
 // The invariant this file states at the top is that "every command must be backed by
 // something Rigma can do" — and this one is, which is why it was worth adding: the
 // capability existed and only the composer could not reach it.
-describe("R6-EXPORT: /export", () => {
+describe("/export", () => {
   it("parses, and is in the roster", () => {
     expect(parseSlash("/export")).toEqual({ name: "export", args: "" });
     expect(COMMANDS.some((c) => c.name === "export")).toBe(true);
@@ -197,14 +197,14 @@ describe("R6-EXPORT: /export", () => {
   });
 });
 
-// R6-ACP-REACH: `smart` + `exec` is a BROKEN pairing, not a risky one.
+// `smart` + `exec` is a BROKEN pairing, not a risky one.
 //
 // mcode's `smart` mode asks before risky actions. On the `exec` wire there is nobody to
 // ask, so mcode raises the request, the turn fails, and its guard then refuses to start
 // ANY later session in that chat — the chat is blocked permanently and retrying fails
 // again in seconds. The combination lived only in a tooltip, which is not where anyone
 // looks before choosing.
-describe("R6-ACP-REACH: permissionTrap", () => {
+describe("permissionTrap", () => {
   it("fires on the one combination that cannot work", () => {
     const msg = permissionTrap("mcode", "smart", "exec");
     expect(msg).not.toBe("");
@@ -245,7 +245,7 @@ describe("R6-ACP-REACH: permissionTrap", () => {
   });
 });
 
-// B6c. `acp_commands` was a dead menu: the backend advertised commands and the
+// `acp_commands` was a dead menu: the backend advertised commands and the
 // panel drew `/name description` with no way to invoke one. The invocation is a
 // prompt, so the exact text sent is the whole decision and it is pinned here.
 describe("commandPrompt", () => {

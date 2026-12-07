@@ -16,7 +16,7 @@ const marked = new Marked({
 export default function Markdown({ text }: { text: string }) {
   const html = useMemo(() => {
     const raw = marked.parse(text, { async: false }) as string;
-    // AUDIT F58: the stock allowlist leaves <style> and <form> in, and a
+    // The stock allowlist leaves <style> and <form> in, and a
     // <style> in model output is document-global. See sanitizeConfig.ts.
     const clean = sanitizeHtml(raw, DOMPurify.sanitize);
     const el = document.createElement("div");

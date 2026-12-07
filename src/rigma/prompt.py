@@ -20,9 +20,7 @@ TWO THINGS THIS DELIBERATELY DOES NOT DO.
    the run-state block appended AFTER history (serve.py) — moving it up here
    would rewrite the first tokens of the prompt every turn and invalidate the
    whole KV-cache prefix. That is the same distinction DSH draws between a
-   prompt section and dynamic runtime context
-   (docs/subsystems/system-prompt.md), and Rigma reached it independently in
-   docs/superpowers/specs/2026-07-20-context-policy-design.md.
+   prompt section and dynamic runtime context.
 
 2. It does not decide WHICH tools a session gets. That is the tool surface's
    job (`tools.tool_specs`). A section may only describe what the surface has
@@ -111,10 +109,10 @@ _LOOP_HEAD_A = (
 
 def _loop_head_b(caps: frozenset) -> str:
     # The "you do NOT need run_shell" aside names an exec tool, so a confined
-    # run must not get it (AUDIT 05-1): its surface dropped run_shell entirely.
+    # run must not get it: its surface dropped run_shell entirely.
     no_shell = (" — you do NOT need run_shell to reach a folder outside the "
                 "workspace" if "exec" in caps else "")
-    # AUDIT 05-6: "File tools take ABSOLUTE paths" was true for the read tools
+    # "File tools take ABSOLUTE paths" was true for the read tools
     # and false for write_file/edit_file, which resolve through `_ws_path` and
     # REFUSE an absolute path. A run whose mission is "tidy up D:\Art" read and
     # sampled files there, then passed the absolute path it had just been handed
@@ -129,7 +127,7 @@ def _loop_head_b(caps: frozenset) -> str:
 # The menu is built from `caps`, because it IS the model's menu: every tool it
 # names has to be on the wire for that session. Three things withhold one:
 # `view_images` is not offered to a model with no vision, `web_search` is
-# extended-tier, and — AUDIT 05-1 — `run_shell`/`run_python` are withheld by a
+# extended-tier, and `run_shell`/`run_python` are withheld by a
 # `confined` run (`tools.tool_specs`, kind="exec") and `web_search`/network
 # tools by a `no-network` run. Naming any of them at a session that cannot call
 # it is the prompt/tool-surface disagreement this module exists to stop.
@@ -240,8 +238,7 @@ def agent_prompt(caps: Iterable[str] = ("vision", "extended", "exec",
     cannot see; drop "extended" and it is not told about the extended-tier tools
     a focused Run holds back; drop "exec" and it is not told about
     `run_shell`/`run_python`, which a `confined` run withholds; drop "network"
-    and it is not told about `web_search`, which a `no-network` run withholds
-    (AUDIT 05-1).
+    and it is not told about `web_search`, which a `no-network` run withholds.
     """
     return _registry(caps).render()
 

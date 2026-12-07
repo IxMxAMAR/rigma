@@ -1,6 +1,6 @@
 """A failed request must never be reported as a success.
 
-AUDIT F08-2: `_stream_chat` swallowed every engine error — a non-streaming
+`_stream_chat` swallowed every engine error — a non-streaming
 error body, or a mid-stream `data: {"error": ...}` chunk — and returned "" or a
 truncated string, which `chat` then persisted as a complete reply. The
 run-control commands discarded the POST response entirely and echoed success, so

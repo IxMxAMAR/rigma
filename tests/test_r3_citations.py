@@ -1,4 +1,4 @@
-"""UIUX-22: the grounded-sources half that neither end implemented.
+"""The grounded-sources half that neither end implemented.
 
 The sidecar has always returned `citations` on every `/ask`. The only consumer was
 `search_my_documents` folding them into the MODEL's plain text as a
@@ -6,7 +6,7 @@ The sidecar has always returned `citations` on every `/ask`. The only consumer w
 the person reading the answer. For the one feature whose entire value is "which
 of MY files said this", that is exactly backwards.
 
-F11-12 deleted the frontend half because there was no producer; this is the
+The frontend half was deleted because there was no producer; this is the
 producer, so the two are restored together. The contract that matters: the
 citations travel on the tool CONTEXT, which the turn loop reads after each round —
 never on the transcript and never into the model's view, because a display change

@@ -1,4 +1,4 @@
-"""Phase 2 of the field-parity audit: use what the engine and model offer.
+"""Use what the engine and model offer.
 
 MTP detection from real gguf metadata, draft-mtp calibration trials, family
 default inheritance for custom imports, 2-slot cache hygiene, reasoning
@@ -74,7 +74,7 @@ def test_spec_crown_needs_decisive_margin(monkeypatch, tmp_path):
                    origin="test")
     bench.run_sweep(plan, tmp_path / "s.exe", tmp_path / "m.gguf",
                     port=11601, configs=cfgs, mark_calibrated=True)
-    # R3-CAL-1: the key carries a per-machine hardware digest now, so take the
+    # The key carries a per-machine hardware digest now, so take the
     # single entry the sweep wrote rather than a literal key that only existed on
     # machines before the identity change.
     cal = bench.load_calibration()

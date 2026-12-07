@@ -1,4 +1,4 @@
-"""R3-ENG-2/4 wiring — the pre-flight compat check must not cry wolf.
+"""Engine wiring — the pre-flight compat check must not cry wolf.
 
 `_engine_compat_note` is what a user actually sees from `rigma plan --verify` and
 `rigma up --verify`. It decides between three outcomes, and the middle one is the
@@ -81,7 +81,7 @@ def test_a_truncated_model_read_produces_no_note(monkeypatch):
 
 
 def test_the_note_uses_the_engines_own_bound_not_a_constant(monkeypatch):
-    """The R3-ENG-4 rule reaching the user: the message must describe THIS build.
+    """The rule reaching the user: the message must describe THIS build.
     A Q2_0 file is refused by a build reporting 42 and accepted by one reporting 144.
 
     The model-side stub is given the same bound as the engine here, which is what
@@ -116,7 +116,7 @@ def test_vulkan_advice_is_included_when_the_model_needs_a_fork(monkeypatch):
 def test_a_missing_oracle_yields_no_fingerprint():
     """No oracle means no measurement, and no measurement must not become a verdict.
 
-    A5: "no oracle" is now `_ENGINE_UNASKED`, distinct from `None` (the engine ran and
+    "no oracle" is now `_ENGINE_UNASKED`, distinct from `None` (the engine ran and
     did not refuse the file). The two used to collapse, which let the model-side guess
     be printed as the engine's verdict."""
     assert cli._engine_type_count(Path("nope") / "llama-server.exe",

@@ -86,7 +86,7 @@ _NOT_AN_ERROR: set[str] = set()
 
 # One JSON-RPC frame is one line. `for line in stdin` held an arbitrarily long
 # request line whole before parsing it, in a process the arm launches per turn;
-# the client side got this bound after AUDIT F55 (09-4).
+# the client side has the same bound.
 _FRAME_MAX = 4_000_000
 
 
@@ -95,7 +95,7 @@ def _bounded_lines(stream):
 
     An oversize frame is skipped with `oversize=True` after draining past its
     newline, so framing stays in sync; an unterminated one ends the stream
-    rather than spinning the drain (09-4).
+    rather than spinning the drain.
     """
     while True:
         line = stream.readline(_FRAME_MAX + 1)
@@ -130,15 +130,14 @@ def workspace() -> str:
 def _validated_profile(value) -> str:
     """One of `runs.PROFILES`, or a refusal that NAMES the allowed set.
 
-    A7b: the twin of A7's route fix. `offered(prof=...)` — and the
+    The same check the run-creation route makes. `offered(prof=...)` — and the
     `profile()`/`ctx()` that read the environment — passed any string through
     to `tool_specs`, where an unrecognised profile matches none of the
     restrictive branches and therefore behaves exactly like `all`: the profile
     that grants the full network and delete surface. A typo, or a registrar
     that sent "read-only", silently produced the MOST permissive roster.
 
-    Absent (`None`) still means "all" (the owner's OD-1 choice, unchanged). A
-    value that is PRESENT must be one of the four exactly — `""`, `"all "` and
+    Absent (`None`) still means "all". A value that is PRESENT must be one of the four exactly — `""`, `"all "` and
     `"ALL"` are refused, as the route refuses them. The type is checked first
     because `[] in PROFILES` raises TypeError rather than answering False.
     """
@@ -158,7 +157,7 @@ def profile() -> str:
     that skipped the profile gates would be a hole rather than a feature. Read
     from the environment for the same reason the workspace is.
 
-    A7b: validated, because an unknown value used to reach `tool_specs` and be
+    The profile is validated because an unknown value used to reach `tool_specs` and be
     treated as `all`. A bad environment now raises here, which `call()` reports
     as an error and `handle("tools/list")` answers as a protocol error — the
     same refusal the run-creation route gives, rather than a permissive roster.
@@ -180,7 +179,7 @@ def allow_code() -> bool:
 def allow_absolute_reads() -> bool:
     """Whether reads may leave the workspace. Off unless asked for.
 
-    AUDIT 13-2 made absolute reads a capability rather than a default, and this
+    Absolute reads are a capability rather than a default, and this
     second execution path does not inherit them: a registrar that needs them says
     so. Split out of `ctx` so the roster can ask what WOULD be offered without
     mutating the environment.
@@ -191,7 +190,7 @@ def allow_absolute_reads() -> bool:
 def allow_outbound_post() -> bool:
     """Whether a POST carrying a body may leave this machine.
 
-    R3-MCP-1. `ctx` used to omit this key entirely, so `tools.http_request`'s
+    `ctx` used to omit this key entirely, so `tools.http_request`'s
     gate (`if not ctx.get("allow_outbound_post")`) was ALWAYS false and an MCP arm
     could never POST a body — with no way to enable it. The refusal it returned
     told the caller to "Enable 'allow outbound POST' on the session", advice that
@@ -207,7 +206,7 @@ def allow_outbound_post() -> bool:
 def allow_absolute_writes() -> bool:
     """Whether a move/copy destination may be OUTSIDE the workspace.
 
-    R3-TOOL-4. Same shape as the absolute-reads grant beside it, and separate
+    Same shape as the absolute-reads grant beside it, and separate
     from it on purpose: reading a file and replacing one are different risks.
     Failing closed here is what keeps this MCP surface no broader than the
     native loop, where the grant defaults off.
@@ -230,17 +229,17 @@ def ctx() -> dict:
         "workspace": workspace(),
         "profile": profile(),
         "allow_code": allow_code(),
-        # AUDIT 13-3: execution is its own grant. This server already requires
+        # execution is its own grant. This server already requires
         # an explicit RIGMA_MCP_ALLOW_CODE=1 opt-in, which IS the confirmation,
         # so the two move together here rather than defaulting to the library
         # fallback.
         "confirm_exec": allow_code(),
-        # AUDIT 13-2: absolute reads are a capability, so this second entry
+        # absolute reads are a capability, so this second entry
         # point does not inherit them; a caller who needs them says so.
         "allow_absolute_reads": allow_absolute_reads(),
-        # R3-MCP-1: and neither does this one. See `allow_outbound_post`.
+        # and neither does this one. See `allow_outbound_post`.
         "allow_outbound_post": allow_outbound_post(),
-        # R3-TOOL-4: a write outside the workspace is its own capability.
+        # a write outside the workspace is its own capability.
         "allow_absolute_writes": allow_absolute_writes(),
         "run_id": "",
     }
@@ -355,14 +354,14 @@ def handle(msg) -> dict | None:
         try:
             tools = offered()
         except ValueError as e:
-            # A7b: a bad RIGMA_MCP_PROFILE must not kill the read loop. The arm
+            # A bad RIGMA_MCP_PROFILE must not kill the read loop. The arm
             # gets the same named refusal the run-creation route gives.
             return _err(mid, -32602, str(e))
         return _ok(mid, {"tools": tools})
     if method == "tools/call":
         # `or {}` rescues only FALSY values, so a truthy non-dict (`params:
         # "hot"`) survived and `.get` raised straight out of the read loop,
-        # killing the server mid-session (09-3).
+        # killing the server mid-session.
         params = msg.get("params")
         if not isinstance(params, dict):
             params = {}
@@ -389,7 +388,7 @@ def serve(stdin=None, stdout=None) -> None:
     for line, oversize in _bounded_lines(stdin):
         if oversize:
             # A frame over the bound is refused rather than held whole in a
-            # process the arm launches per turn (09-4).
+            # process the arm launches per turn.
             replies = [_err(None, -32600,
                             f"request exceeded {_FRAME_MAX} characters")]
             for reply in replies:

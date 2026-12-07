@@ -14,7 +14,7 @@ def _plan(**fl):
 def _only_entry():
     """The single entry a sweep wrote.
 
-    R3-CAL-1 put the hardware identity in the key, so the literal
+    The hardware identity is in the key, so the literal
     "m:Q4:vulkan" is no longer the key on any machine — it is
     "m:Q4:vulkan:<digest>", and the digest differs per machine. A sweep writes
     exactly one entry, so taking the only one keeps these tests deterministic
@@ -79,7 +79,7 @@ def test_run_sweep_picks_best_and_saves(monkeypatch, tmp_path):
 
 
 def test_a_config_with_no_usable_measurement_is_a_loss(monkeypatch, tmp_path):
-    """AUDIT F08-7: `run_bench` now raises when the engine reports no timings.
+    """`run_bench` now raises when the engine reports no timings.
     The sweep must record that as a failed row — never crown it, never write it
     to calibration."""
     monkeypatch.setenv("RIGMA_HOME", str(tmp_path))
@@ -324,7 +324,7 @@ def test_a_calibration_entry_says_what_it_was_measured_on(monkeypatch, tmp_path)
     assert entry["schema"] == 3
     assert entry["ctx"] == 8192
     assert "engine" in entry
-    # R3-CAL-1: and now WHICH CARD, so a 3090 cannot silently inherit a 4090's
+    # And now WHICH CARD, so a 3090 cannot silently inherit a 4090's
     # number. The identity is in the key AND recorded in the entry, so a stale
     # entry can explain itself rather than just being absent.
     assert entry["hardware"]["id"]
@@ -332,7 +332,7 @@ def test_a_calibration_entry_says_what_it_was_measured_on(monkeypatch, tmp_path)
 
 
 # The exact baseline argv as produced by the parent commit cb01ef2, captured
-# before C2 touched anything. `--no-op-offload` is a sweep axis, so a default
+# before the axis was added. `--no-op-offload` is a sweep axis, so a default
 # launch must still emit this list byte for byte.
 BEFORE_C2_BASELINE_ARGV = [
     "-m", "/tmp/m.gguf", "--port", "11601", "--host", "127.0.0.1",
@@ -343,7 +343,7 @@ BEFORE_C2_BASELINE_ARGV = [
 
 
 def test_sweep_offers_the_no_op_offload_axis_and_off_emits_nothing():
-    """C2: the axis is a sweep config, and it is boolean.
+    """The axis is a sweep config, and it is boolean.
 
     `--no-op-offload` is `{"--op-offload"}, {"--no-op-offload"}` (bool) in
     common/arg.cpp at both pins, and the compiled default is op-offload ON, so
@@ -361,7 +361,7 @@ def test_sweep_offers_the_no_op_offload_axis_and_off_emits_nothing():
 
 
 def test_a_default_sweep_leaves_every_other_argv_unchanged():
-    """C2 must not change an existing launch or an existing measurement.
+    """The axis must not change an existing launch or an existing measurement.
 
     Only the new axis may carry the flag; the baseline argv is the one captured
     from the parent commit, and no other axis gained a token.
@@ -427,9 +427,9 @@ def test_a_no_op_offload_row_records_the_trialled_value(monkeypatch, tmp_path):
     assert _only_entry()["flags"] == {"no_op_offload": True}
 
 
-# --- C11: the attention-rotation env toggle ---------------------------------
+# --- the attention-rotation env toggle ---------------------------------
 #
-# `LLAMA_ATTN_ROT_DISABLE` has NO argv spelling at either pin, so unlike C2's
+# `LLAMA_ATTN_ROT_DISABLE` has NO argv spelling at either pin, so unlike
 # `--no-op-offload` the only way to trial it is through the engine-spawn env
 # that `runtime.launch_server` merges over `os.environ`. It is the same class
 # of lever as the GGML_VK_* driver toggles already in the sweep.
@@ -445,11 +445,11 @@ def test_a_no_op_offload_row_records_the_trialled_value(monkeypatch, tmp_path):
 # `K (q8_0): 1088.00 MiB` with `attn_rot_k = 1, attn_rot_v = 1`.
 
 def test_sweep_offers_the_attn_rot_axis_and_off_sets_nothing():
-    """C11: the axis is a sweep config, and its OFF/default case emits NOTHING.
+    """The axis is a sweep config, and its OFF/default case emits NOTHING.
 
     `LLAMA_ATTN_ROT_DISABLE` is read with `getenv`, so an unset variable is the
     engine's untouched default (rotation ON where it applies). The baseline
-    trial must therefore carry no `env` key at all — exactly C2's acceptance
+    trial must therefore carry no `env` key at all — exactly the acceptance
     criterion for argv, applied to the child environment.
     """
     cfgs = dict(bench.sweep_configs(ComboFlags(ctx=8192), moe=False))
@@ -463,7 +463,7 @@ def test_sweep_offers_the_attn_rot_axis_and_off_sets_nothing():
 
 
 def test_a_default_sweep_leaves_every_pre_existing_trial_env_unchanged():
-    """C11 must not change an existing launch's environment.
+    """The env axis must not change an existing launch's environment.
 
     Only the new axis may carry `LLAMA_ATTN_ROT_DISABLE`; every axis that had
     no env before still has no env, so `runtime.launch_server` takes the
@@ -481,7 +481,7 @@ def test_a_default_sweep_leaves_every_pre_existing_trial_env_unchanged():
         assert "LLAMA_ATTN_ROT_DISABLE" not in _plan(**override).flags.env
         if label in ("baseline", "fa-off", "kv-q8", "kv-q4", "batch-big",
                      "no-op-offload"):
-            # these axes carried no engine env before C11 and still carry none
+            # These axes carried no engine env before the env axis and still carry none
             assert "env" not in override
     assert carrying == ["attn-rot-off"]
 
@@ -681,7 +681,7 @@ def test_a_plan_carrying_an_unrelated_env_var_is_still_trialled(
 
 def test_a_non_tools_sweep_trials_the_attn_rot_axis_but_does_not_crown_it(
         monkeypatch, tmp_path):
-    """C11's lever is not deleted: a non-tools model still MEASURES the axis, so
+    """The env lever is not deleted: a non-tools model still MEASURES the axis, so
     its direction is recorded in bench-rows.jsonl for an operator to read. But
     the row cannot win — and so cannot be persisted — on a tokens/sec-only
     score, because rotation is what keeps a quantized KV cache's loss down."""
@@ -807,7 +807,7 @@ def test_a_tools_capable_sweep_drops_a_lowercase_lever_too(monkeypatch,
 
 
 # ---------------------------------------------------------------------------
-# DR3-2: the KV-cache guard must read the EFFECTIVE flags, not the override.
+# The KV-cache guard must read the EFFECTIVE flags, not the override.
 #
 # `cache_type_k`/`cache_type_v` are in `resolve._CALIBRATION_PLACEMENT_KEYS`, so
 # a plan can already carry q4_0 (a row written when the slug was not yet known
@@ -876,7 +876,7 @@ def test_a_tools_capable_q4_plan_that_drops_everything_says_so(
 
 def test_auto_calibrate_on_a_q4_tools_plan_caches_nothing_to_calibrate(
         monkeypatch, tmp_path, caplog):
-    """W15A-n2. `auto_calibrate` promises the first-load tune is cached forever
+    """`auto_calibrate` promises the first-load tune is cached forever
     after. On a tools-capable model whose plan already carries q4_0 the whole
     quick set is dropped before it can launch, so `run_sweep` crowns nothing and
     wrote no entry: every later load re-entered the sweep and re-fired the
@@ -1062,7 +1062,7 @@ def test_a_calibration_merged_one_sided_q4_plan_is_dropped_too(
 
 
 def test_a_non_tools_sweep_still_trials_a_q4_plan(monkeypatch, tmp_path):
-    """The non-tools path is unchanged by DR3-2: q4_0 is a legitimate
+    """The non-tools path is unchanged: q4_0 is a legitimate
     measurement there (it just cannot be crowned), so a plan carrying it must
     not silently lose its baseline."""
     monkeypatch.setenv("RIGMA_HOME", str(tmp_path))
@@ -1085,7 +1085,7 @@ def test_a_non_tools_sweep_still_trials_a_q4_plan(monkeypatch, tmp_path):
 
 
 def test_the_sweep_and_its_guards_build_a_trial_the_same_way(monkeypatch, tmp_path):
-    """W13B-1: one construction, not three copies of it.
+    """One construction, not three copies of it.
 
     `run_sweep`'s launch loop and the two trial guards (`_effective_env`,
     `_effective_flags`) each used to spell out
@@ -1097,7 +1097,7 @@ def test_the_sweep_and_its_guards_build_a_trial_the_same_way(monkeypatch, tmp_pa
     the flags the child is launched with are the helper's RETURN value, so a
     wrong return fails.
 
-    W16A-1: the previous version inspected only the TAIL of the recorded calls
+    The previous version inspected only the TAIL of the recorded calls
     and never looked at what was launched, so inlining either guard, or making
     `_trial_flags` return the wrong flags, left it green.
     """
@@ -1223,7 +1223,7 @@ def _registry_with(monkeypatch, **spec):
 
 
 def test_a_fully_resident_moe_is_still_swept_as_a_moe(monkeypatch, tmp_path):
-    # REVIEW-2026-11: run_sweep decided "MoE" from n_cpu_moe > 0, so a MoE with
+    # run_sweep decided "MoE" from n_cpu_moe > 0, so a MoE with
     # every expert on the card never got the MoE rows - including
     # moe-more-offload, whose whole point is the all-resident plan that may be
     # paging. The earlier test called sweep_configs(moe=True) directly, a
@@ -1248,10 +1248,10 @@ def test_a_dense_model_gets_no_moe_rows(monkeypatch, tmp_path):
 
 def test_a_sweep_never_launches_draft_mtp_on_a_file_without_the_head(
         monkeypatch, tmp_path):
-    # REVIEW-2026-11: calibration replay can hand `rigma sweep` a plan carrying
+    # Calibration replay can hand `rigma sweep` a plan carrying
     # draft-mtp (crowned on an older copy of the file, or hand-edited), and
     # every trial inherits plan.flags. On a gguf without the MTP tensors that
-    # launch resets the Vulkan driver on the owner's RX 9070 XT.
+    # launch resets the Vulkan driver on an RX 9070 XT.
     from rigma import hangar
     monkeypatch.setenv("RIGMA_HOME", str(tmp_path))
     _registry_with(monkeypatch)

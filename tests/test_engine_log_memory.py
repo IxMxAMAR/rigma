@@ -1,6 +1,6 @@
-"""A17/S2: the engine's own load log is ground truth Rigma does not read.
+"""The engine's own load log is ground truth Rigma does not read.
 
-Every number below is copied from this machine's real load log of the owner's
+Every number below is copied from a real load log of a
 27B hybrid, `.scratch/prism-v.log` (second model load, lines 4485-4672). The
 point of reading it is the silent-failure detector: on Windows/WDDM an
 over-budget plan SUCCEEDS out of system RAM at a fraction of the speed and
@@ -15,15 +15,13 @@ These are trimmed copies embedded here on purpose: the real file is 357,442
 bytes (~350 KiB) and reading it at test time would couple a unit test to a
 scratch artifact.
 
-A17's FIRST version asserted that this real load was "unexpected" because
-`compare_plan` took `expected_splits = 1` as a constant. That fixture IS the
-healthy case — `offloaded 65/65 layers to GPU`, flash attention fused,
-`graph splits = 2` — so the baseline was wrong and every launch would have been
-flagged. The tests below pin the corrected reading: the real fixture is HEALTHY
+That fixture is the healthy case — `offloaded 65/65 layers to GPU`, flash
+attention fused, `graph splits = 2` — so `compare_plan` must not take
+`expected_splits = 1` as a constant. The tests below pin the reading: the real fixture is HEALTHY
 (no finding), a synthetic CPU attention fallback is a finding, and a MoE that
 offloads experts reads "not comparable" rather than a finding.
 
-A17e closes the residual version of the same defect: the derived baseline knew
+The residual version of the same defect: the derived baseline knew
 `ngl` but not the DEVICE COUNT, so a healthy dense load split across two devices
 (CPU embedding + ROCm0 + ROCm1 = 3 splits) was flagged. The device count now
 comes from the load's own distinct device labels; a load whose device count
@@ -122,7 +120,7 @@ CPU_ATTENTION_FALLBACK = (
     "0.00.7 I sched_reserve: graph splits = 34\n"
 )
 
-# SYNTHETIC and LEGITIMATE: the owner's 35B MoE with expert weights kept on the
+# SYNTHETIC and LEGITIMATE: a 35B MoE with expert weights kept on the
 # CPU inside GPU layers (`--n-cpu-moe`). Many splits are expected here, and the
 # log does not say how many expert layers were kept on the CPU, so the detector
 # must refuse a verdict rather than cry wolf.
@@ -138,7 +136,7 @@ MOE_EXPERT_OFFLOAD = (
 
 # SYNTHETIC and HEALTHY: the same dense 65/65 load split across TWO devices.
 # The graph is the CPU embedding run plus one run per device — CPU -> ROCm0 ->
-# ROCm1 = 3 splits — and that is the correct count, not a divergence. A17b's
+# ROCm1 = 3 splits — and that is the correct count, not a divergence. The
 # derived baseline knew `ngl` but not the device count, so it expected 2 and
 # flagged this healthy load; the device count now comes from the load's own
 # distinct device labels (`ROCm0` / `ROCm1`, `ROCm_Host` excluded).
@@ -280,7 +278,7 @@ def test_a_dense_load_with_any_gpu_layers_expects_two_splits_on_one_device():
 
 
 def test_a_dense_load_without_a_device_count_is_not_comparable():
-    """A17e: the same rule as the MoE case. `ngl` alone does not determine the
+    """The same rule as the MoE case. `ngl` alone does not determine the
     number of backend runs — one per device — so a plan that does not carry the
     device count gets NO verdict rather than the single-device 2."""
     assert engine_log.expected_splits(ngl=65, n_layers=64, n_cpu_moe=0) is None
@@ -315,7 +313,7 @@ def test_moe_expert_offload_has_no_derivable_split_count():
 
 
 def test_device_labels_are_the_distinct_non_host_labels_in_the_load():
-    """A17e: the device count comes from the load's own buffer labels. Host
+    """The device count comes from the load's own buffer labels. Host
     buffers (`CPU_Mapped`, `ROCm_Host`) are not devices, and a device label is
     counted once however many buffers it carries."""
     two = engine_log.parse_load(TWO_DEVICE_DENSE)
@@ -340,7 +338,7 @@ def test_a_two_device_dense_load_expects_three_splits():
 
 
 def test_a_gpu_load_whose_device_count_cannot_be_derived_is_not_comparable():
-    """A17e: the load says layers went to a GPU but names no device, so the
+    """The load says layers went to a GPU but names no device, so the
     number of GPU runs is unknown. NOT COMPARABLE — never the single-device 2
     that would flag this (healthy-looking) `graph splits = 2`."""
     load = engine_log.parse_load(GPU_LAYERS_WITHOUT_DEVICE_LABEL)
@@ -468,7 +466,7 @@ def test_a_cpu_attention_fallback_diverges():
 
 
 def test_a_two_device_cpu_attention_fallback_still_diverges():
-    """A17e: widening the baseline to one run per device must NOT hide a genuine
+    """Widening the baseline to one run per device must NOT hide a genuine
     CPU attention fallback. On two devices the healthy count is 3; a per-layer
     GPU -> CPU -> GPU fallback pushes it far above that."""
     load = engine_log.parse_load(TWO_DEVICE_CPU_ATTENTION_FALLBACK)
@@ -559,13 +557,13 @@ def test_compare_plan_accepts_the_full_load_list():
 # ---------------------------------------------------------------------------
 
 def test_a_healthy_load_yields_no_finding():
-    """The whole point of the fix: the owner's real load is healthy and must
+    """The whole point of the fix: a real load is healthy and must
     produce NO finding on every launch."""
     assert engine_log.findings(REAL_LOAD) == []
 
 
 def test_a_healthy_two_device_load_yields_no_finding():
-    """A17e acceptance criterion: a healthy all-GPU dense load split across TWO
+    """A healthy all-GPU dense load split across TWO
     devices (CPU embedding + ROCm0 + ROCm1 = 3 splits) must produce NO finding.
     Before the fix the baseline was 2 for any dense load, so this healthy load
     was flagged `diverges`."""
@@ -595,7 +593,7 @@ def test_a_two_device_cpu_attention_fallback_yields_a_finding():
 
 
 def test_a_moe_expert_offload_load_yields_no_finding():
-    # "not comparable" is not a finding; the owner's 35B MoE must not be flagged.
+    # "not comparable" is not a finding; a 35B MoE must not be flagged.
     assert engine_log.findings(MOE_EXPERT_OFFLOAD) == []
 
 
@@ -617,7 +615,7 @@ def test_existing_findings_are_unaffected_by_memory_lines():
 
 
 # ---------------------------------------------------------------------------
-# A17e nit: the engine's DIRECT device statements are a second label source
+# The engine's DIRECT device statements are a second label source
 # ---------------------------------------------------------------------------
 #
 # Buffer labels are not the only place the engine names a device. Per load it
@@ -754,7 +752,7 @@ def test_mapped_and_pinned_labels_are_host_not_devices():
 
 
 # ---------------------------------------------------------------------------
-# DR2-1: the plan's prediction is the WHOLE FILE, so it is only a device-side
+# The plan's prediction is the WHOLE FILE, so it is only a device-side
 # figure when the engine put the whole file on the device.
 #
 # `memtruth.planned_mb`'s weight term is `plan.gguf.bytes / 2**20` — the whole
@@ -806,7 +804,7 @@ def test_a_spilled_load_is_not_a_device_side_prediction():
 
 
 def test_a_healthy_spilled_load_yields_no_finding():
-    """DR2-1 acceptance, direction one: the owner's intended spill must produce
+    """Acceptance, direction one: an intended spill must produce
     NO finding when the plan's own prediction is supplied. Before the fix this
     same log read `['plan_divergence']`."""
     assert engine_log.findings(SPILLED_LOAD,
@@ -814,7 +812,7 @@ def test_a_healthy_spilled_load_yields_no_finding():
 
 
 def test_a_moe_expert_offload_yields_no_finding_with_a_plan_prediction():
-    """DR2-1 acceptance: the owner's 35B MoE shape. The load offloads every
+    """Acceptance: a 35B MoE shape. The load offloads every
     layer but keeps expert weights in a `CPU` model buffer, so the whole-file
     prediction is not a device-side figure either. Before the fix, supplying the
     prediction fired `plan_divergence` (device 18600 vs prediction 9048)."""
@@ -826,7 +824,7 @@ def test_a_moe_expert_offload_yields_no_finding_with_a_plan_prediction():
 
 
 def test_a_genuinely_wrong_prediction_is_still_caught_on_a_resident_load():
-    """DR2-1 acceptance, direction two: the gate keys on RESIDENCY, not on the
+    """Acceptance, direction two: the gate keys on RESIDENCY, not on the
     sign of the divergence. The same low device figure as SPILLED_LOAD, but the
     engine reports EVERY layer offloaded, so the plan's whole-file prediction IS
     a device-side figure and a -33% gap is a real divergence."""

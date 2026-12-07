@@ -38,7 +38,7 @@ def test_a_shared_opening_shares_its_keys():
     assert a[2].key != b[2].key                    # and diverge where they do
 
 
-# --- AUDIT F02-1: a vision part must change the key --------------------------
+# --- a vision part must change the key --------------------------
 def _vision_chat(url, text="What is in this picture?"):
     return [{"role": "user", "content": [
         {"type": "text", "text": text},

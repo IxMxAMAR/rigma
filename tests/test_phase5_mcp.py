@@ -99,7 +99,7 @@ def _fake_server_config(tmp_path, name="fake"):
                    "args": ["-u", str(script)]}}
 
 
-# R3-TOOL-2: an MCP server is a process, so it is gated like run_shell, not like
+# An MCP server is a process, so it is gated like run_shell, not like
 # a read-only code tool. allow_code alone is the product DEFAULT (on), while
 # confirm_exec is the grant that is off by default - reaching a server needs
 # both, exactly as run_shell does.
@@ -149,7 +149,7 @@ def test_mcp_gated_like_code_and_profiles(tmp_path):
 
 
 def test_mcp_needs_confirm_exec_not_just_allow_code(tmp_path):
-    """R3-TOOL-2: an MCP server must not be easier to reach than `run_shell`.
+    """An MCP server must not be easier to reach than `run_shell`.
 
     `allow_code` is ON by default in this product and `confirm_exec` is OFF, so
     gating the `mcp__` branch on `allow_code` alone made a configured MCP shell
@@ -201,7 +201,7 @@ def test_malformed_name_and_missing_server(tmp_path):
                           MCP_CTX).startswith("error")
 
 
-# --- 09-2/09-3/09-8: a JSON value that is not an object is not a mapping ------
+# --- a JSON value that is not an object is not a mapping ------
 
 class _Lines:
     """A fake stdout: bounded readline, and iteration for the pre-fix path."""
@@ -223,7 +223,7 @@ class _Lines:
 def test_a_non_object_json_line_does_not_kill_the_reader():
     """json.loads may return a list, string, number or null, and `.get` then
     raises inside `_reader`'s try — which ends the reader for good and makes
-    _ensure() tear down EVERY configured server (09-2)."""
+    _ensure() tear down EVERY configured server."""
     srv = mcp_client.McpServer("s", {"command": "x"})
     srv.proc = types.SimpleNamespace(
         stdout=_Lines(['[1, 2]\n', '123\n', '"hello"\n', 'null\n',
@@ -233,8 +233,7 @@ def test_a_non_object_json_line_does_not_kill_the_reader():
 
 
 def test_an_unhashable_jsonrpc_id_is_skipped_not_fatal():
-    """`{"id": [1]}` fails the same way via `self._replies.get([1])` → TypeError
-    (09-2)."""
+    """`{"id": [1]}` fails the same way via `self._replies.get([1])` → TypeError."""
     srv = mcp_client.McpServer("s", {"command": "x"})
     srv._handle_line('{"jsonrpc": "2.0", "id": [1], "result": {}}')
     assert srv.reader_error == ""
@@ -243,14 +242,14 @@ def test_an_unhashable_jsonrpc_id_is_skipped_not_fatal():
 def test_a_non_object_mcp_json_reads_as_empty(tmp_path):
     """A user edits ~/.rigma/mcp.json into a JSON array; `raw.get` then raised
     AttributeError, which is not in the caught tuple, so every MCP tool vanished
-    and /api/mcp answered the Python error text (09-8)."""
+    and /api/mcp answered the Python error text."""
     (tmp_path / "mcp.json").write_text("[]", encoding="utf-8")
     assert mcp_client.load_config() == {}
     (tmp_path / "mcp.json").write_text("null", encoding="utf-8")
     assert mcp_client.load_config() == {}
 
 
-# --- 09-5: a server that accepts but never answers must be marked dead --------
+# --- a server that accepts but never answers must be marked dead --------
 
 class _FakeStdin:
     def write(self, s):
@@ -279,7 +278,7 @@ def _wedge(srv):
 
 def test_a_server_that_accepts_but_never_answers_is_marked_wedged():
     """A timeout changed no state, so `reader_error` stayed empty and `_ensure`
-    kept the mute process in `_servers` forever (09-5)."""
+    kept the mute process in `_servers` forever."""
     srv = mcp_client.McpServer("mute", {"command": "x"})
     srv.proc = _MuteProc()
     _wedge(srv)
@@ -350,7 +349,7 @@ def test_status_reports_the_wedged_server_and_its_count(monkeypatch):
     assert "mute" in st["dead"]
 
 
-# --- 09-9: a string `args` must not become one argv element per character -----
+# --- a string `args` must not become one argv element per character -----
 
 class _StartProc:
     pid = 4242
@@ -384,7 +383,7 @@ def _stub_start(monkeypatch):
 def test_a_string_args_is_wrapped_not_split_into_characters(monkeypatch):
     """`[str(a) for a in (spec.get("args") or [])]` iterates a string one
     character at a time, launching the server with ~40 single-character
-    arguments and failing with an error that never mentions `args` (09-9).
+    arguments and failing with an error that never mentions `args`.
 
     The launcher is now resolved through PATH/PATHEXT before spawning (a bare
     `npx` is a FileNotFoundError on Windows — see tests/test_mcp_client.py), so
@@ -409,7 +408,7 @@ def test_args_that_are_neither_a_list_nor_a_string_are_refused_by_name(
     assert "args" in str(exc.value)
 
 
-# --- 09-10: a server name containing `__` must still route correctly ----------
+# --- a server name containing `__` must still route correctly ----------
 
 class _RoutedSrv:
     def __init__(self, name):
@@ -426,7 +425,7 @@ class _RoutedSrv:
 def test_a_server_name_with_a_double_underscore_routes_by_longest_match():
     """`namespaced.split("__", 2)` assumes the server name has no `__`, so a
     server named `my__server` advertised its tools but every call answered
-    "server 'my' is unavailable" (09-10)."""
+    "server 'my' is unavailable."""
     mgr = mcp_client.McpManager()
     deep = _RoutedSrv("my__server")
     shallow = _RoutedSrv("my")
@@ -448,12 +447,12 @@ def test_an_unknown_server_still_reports_unavailable():
     assert out.startswith("error") and "unavailable" in out
 
 
-# --- F54: shutdown must actually end the server -------------------------------
+# --- Shutdown must actually end the server -------------------------------
 def test_stop_kills_the_server_and_releases_its_pipes(tmp_path):
     """`stop()` called terminate() and dropped the reference: no wait, no kill
     escalation, no pipe close — so a server that survived terminate could never
     be killed afterwards and a repeat stop_all() was a no-op, and the reader
-    thread stayed blocked in readline() holding the stdout pipe (AUDIT F54)."""
+    thread stayed blocked in readline() holding the stdout pipe."""
     import time
     _write_config(tmp_path, _fake_server_config(tmp_path))
     mgr = mcp_client.manager()
@@ -508,11 +507,11 @@ def test_a_waiting_caller_is_woken_when_the_server_is_stopped(tmp_path):
     assert "no longer answering" in got.get("out", ""), got
 
 
-# --- F55: one large result must not be buffered whole -------------------------
+# --- One large result must not be buffered whole -------------------------
 def test_an_oversize_frame_is_dropped_and_the_caller_told(tmp_path, monkeypatch):
     """The reader used an unbounded readline(), so one response was held in
     memory whole (twice, after parsing) inside the process that also holds the
-    chat sessions (AUDIT F55)."""
+    chat sessions."""
     import time
     monkeypatch.setattr(mcp_client, "_FRAME_MAX", 2000)
     _write_config(tmp_path, _fake_server_config(tmp_path))
@@ -534,7 +533,7 @@ def test_a_server_that_streams_one_endless_line_is_reported_dead(
         tmp_path, monkeypatch):
     """A reader that exited was invisible: proc.poll() still said alive, so
     every later call blocked a worker for the full timeout and _ensure() would
-    not rebuild it (AUDIT F55)."""
+    not rebuild it."""
     import time
     monkeypatch.setattr(mcp_client, "_FRAME_MAX", 2000)
     _write_config(tmp_path, _fake_server_config(tmp_path))

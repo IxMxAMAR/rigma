@@ -42,16 +42,16 @@ export interface ChatMessage {
   /** The reasoning the reply was produced from. The server has always persisted
    *  this on an assistant message (`m["thinking"]` in serve.py) and this
    *  interface never declared it, so the transcript dropped it: a finished
-   *  turn's thinking vanished the moment the turn completed (owner report
-   *  2026-10-23). UI-only — nothing here is fed back to the model. */
+   *  turn's thinking vanished the moment the turn completed
+   *  (2026-10-23). UI-only — nothing here is fed back to the model. */
   thinking?: string;
   notice?: string;        // server-authored status line — shown, never fed
-  /** AUDIT F7: this message is a mid-turn CHECKPOINT, not a finished reply. The
+  /** This message is a mid-turn CHECKPOINT, not a finished reply. The
    *  server replaces it in place every `CHECKPOINT_SECS` and removes it when the
    *  turn ends. On its own it means "cut off"; combined with the session's
    *  `streaming` it means "still being written". */
   partial?: boolean;
-  /** AUDIT F7: which checkpoint wrote this message. Stable across rewrites of the
+  /** Which checkpoint wrote this message. Stable across rewrites of the
    *  same turn, so a client can tell one turn's partial from another's. */
   ckpt_id?: string;
   /** Which EXTERNAL agent backend wrote this reply, and what to call it. Both
@@ -70,20 +70,20 @@ export interface Session {
   use_tools?: boolean;
   harness?: string;
   permission?: string;
-  /** R6-ACP-TURN: which of mcode's two wires drives this chat — `exec` (default) or
+  /** Which of mcode's two wires drives this chat — `exec` (default) or
    *  `acp`. Only meaningful for mcode, and a SESSION field rather than a turn's,
    *  because the mcode session id belongs to one wire. */
   mcode_transport?: string;
   /** D3a/D3b: the server is generating in this chat right now. See
    *  `SessionSummary.streaming`. */
   streaming?: boolean;
-  /** AUDIT 13-2/13-3 per-chat tool grants. None has a server default, so a
+  /** Per-chat tool grants. None has a server default, so a
    *  chat that has never been toggled reports all three absent — which the UI
    *  must read as OFF, never as granted (see chat/grants.ts). */
   confirm_exec?: boolean;
   allow_absolute_reads?: boolean;
   allow_outbound_post?: boolean;
-  /** R5-PERSIST: the agent's durable state — its goal, its todo list, whether it
+  /** The agent's durable state — its goal, its todo list, whether it
    *  is in plan mode. Written by the SERVER mid-turn from the backend's own state
    *  events, not by the PATCH surface, and the payloads are the raw wire shapes so
    *  that `chat/goal.ts` stays the single place the two backends' field names are
@@ -95,7 +95,7 @@ export interface Session {
   agent_state?: SavedAgentState;
 }
 
-/** R6-ACP-APPROVE: the answer to a permission request a turn is BLOCKED on.
+/** The answer to a permission request a turn is BLOCKED on.
  *
  *  Only mcode over ACP produces one. DSH's SDK wire exposes exactly three methods —
  *  `initialize`, `session/prompt`, `shutdown` — so a DSH approval is display-only and
@@ -118,7 +118,7 @@ export interface ApprovalAnswer {
 }
 
 /** The durable half of the agent's state. See `Session.agent_state`. */
-/** R6-WORKFLOW: one programmatic-tool-calling run, folded from four DSH events.
+/** One programmatic-tool-calling run, folded from four DSH events.
  *
  *  WHY IT IS FOLDED RATHER THAN APPENDED. DSH reports a run as four separate session
  *  events — `run-start`, `agent-start`, `agent-end`, `run-end` — joined only by a
@@ -126,7 +126,7 @@ export interface ApprovalAnswer {
  *  lines would make the reader reconstruct the run themselves, which is exactly what
  *  the UI is for.
  *
- *  Until R6-WORKFLOW all four reached the UI as the literal string
+ *  Until then all four reached the UI as the literal string
  *  "session.event tool-workflow/agent-start", and that was an ACCIDENT: the runner's
  *  notice filter matches on the substring "tool", which "tool-workflow" contains. */
 export interface WorkflowAgent {
@@ -157,7 +157,7 @@ export interface SavedAgentState {
   goal?: Record<string, unknown> | null;
   todos?: { content: string; status: string }[];
   plan_mode?: boolean;
-  /** R6-WORKFLOW: programmatic tool calling, which Rigma mounts and therefore fires.
+  /** Programmatic tool calling, which Rigma mounts and therefore fires.
    *
    *  Persisted for the same reason `todos` is: a run is a record of what this
    *  conversation DID, and a reload that dropped it would show a chat whose agents had
@@ -192,9 +192,9 @@ export interface HarnessInfo {
   version?: string;
   /** `true` it moved, `false` it still matches, `null` one side could not say.
    *  `null` is not `false` — "I could not tell" is a different sentence to the
-   *  owner than "it agrees". Absent when no check was run. */
+   *  user than "it agrees". Absent when no check was run. */
   drift?: boolean | null;
-  /** R3-HARN-1: whether this backend APPLIES the chat's `permission` setting.
+  /** Whether this backend APPLIES the chat's `permission` setting.
    *  `permission` is part of the adapter contract, but a backend with no such
    *  notion ignores it — DSH's confinement is its own bundle's business. The
    *  UI used to render the "off — no tools at all" selector for every
@@ -253,7 +253,7 @@ export const api = {
     j<Session>("POST", `/api/sessions/${id}`, patch),
   /** Answer the permission request this chat is waiting on.
    *
-   *  R6-ACP-APPROVE. This is the other half of the ACP handshake: the client's reader
+   *  This is the other half of the ACP handshake: the client's reader
    *  thread blocks on an Event and this call sets it. Left unanswered, mcode waits
    *  forever and the TRANSPORT wedges — which is why the turn says it is waiting
    *  rather than silently proceeding. */
@@ -263,7 +263,7 @@ export const api = {
       "POST", `/api/sessions/${id}/approval`, answer),
   /** Perform ONE operation on this chat's mcode control plane.
    *
-   *  R6-ACP-CONTROL. Until this existed the control plane was READ-ONLY in the product:
+   *  Until this existed the control plane was READ-ONLY in the product:
    *  the queue, the goal, the delegation tree and the mode/model selects all arrived as
    *  notifications, so a panel could draw them and a user could not touch any of them.
    *
@@ -274,7 +274,7 @@ export const api = {
   control: (id: string, op: string, params: Record<string, unknown> = {}) =>
     j<{ ok: boolean; op: string; result: unknown }>(
       "POST", `/api/sessions/${id}/control`, { op, params }),
-  /** Permanent (owner request 2026-11-02). `left` names what the server could
+  /** Permanent (2026-11-02). `left` names what the server could
    *  not remove — a copy an external agent keeps, older files it cannot
    *  attribute — and is empty when everything went. */
   deleteSession: (id: string) =>

@@ -108,7 +108,7 @@ def _never_touch_the_real_rigma_home(tmp_path_factory):
     os.environ["RIGMA_HOME"] = str(tmp_path_factory.mktemp("rigma-home"))
 
 
-# --- one FULL suite at a time (REC-1 / OD-16) --------------------------------
+# --- one FULL suite at a time --------------------------------
 #
 # WHAT WENT WRONG. Twice, two full `pytest` runs overlapped and both froze —
 # not slow, *stopped*, 0 CPU over 25 s — each blocked on an established loopback
@@ -198,7 +198,7 @@ def _owner_is_alive(pid: int, started_at) -> bool:
     The safe direction for a LOCK is the one the termination path takes, not the
     driver path: an identity that cannot be READ must not make a live owner's
     lock stealable. Stealing a live owner's lock is precisely the failure the
-    lock exists to prevent — two concurrent FULL suites, REC-1's shared fixed
+    lock exists to prevent — two concurrent FULL suites, the shared fixed
     port and 72 orphaned fake_acp_server processes. Refusing to steal from a
     LIVE pid at worst makes the next run wait for that process to exit (its own
     finalizer then releases the lock); it cannot wedge forever, because a pid
@@ -305,7 +305,7 @@ def _lock_refusal_message(holder) -> str:
 def _enter_suite_lock(config, tests_dir=None):
     """Return the lock this run must hold, or `None` for a targeted run.
 
-    Raises `pytest.exit` (with the REC-1 sentence) when a second FULL run finds
+    Raises `pytest.exit` (with an explanatory message) when a second FULL run finds
     a live owner. Extracted from the fixture so the end-to-end test can drive
     the exact same decision, message and lock against a throwaway checkout.
     """

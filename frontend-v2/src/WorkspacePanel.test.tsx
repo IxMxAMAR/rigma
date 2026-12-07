@@ -7,7 +7,7 @@ import { useChat } from "./chat/chatStore";
 import { useApp } from "./store";
 import WorkspacePanel from "./WorkspacePanel";
 
-// (REVIEW-2026-11 frontend-3, frontend-5) No @testing-library: react-dom/client,
+// No @testing-library: react-dom/client,
 // jsdom and `act`, as in the other component tests.
 
 function reply(status: number, body: unknown): Response {

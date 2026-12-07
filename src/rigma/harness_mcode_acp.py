@@ -29,8 +29,7 @@ WHAT MAKES THIS DIFFERENT FROM `exec`, AND FROM Rigma's MCP client:
 
 DELIBERATELY NOT DONE HERE: nothing in this module starts a model. It speaks the
 protocol and maps what comes back. The transport is exercised against a scripted
-child in the tests, which is the only way to test it under the user's standing
-order that no model be loaded.
+child in the tests, so no model is ever loaded.
 """
 
 from __future__ import annotations
@@ -73,8 +72,8 @@ _WINDOWS = sys.platform == "win32"
 #
 # `session/load` — the alternate wire spelling, registered to a near-identical
 # handler — and `session/list` are NOT in this table. Neither has a caller in
-# `src/`, `tests/` or the frontend: B5 deleted the two `AcpClient` wrappers that
-# sent them, and what was removed is preserved in OD-9 and in git history. They
+# `src/`, `tests/` or the frontend: the two `AcpClient` wrappers that
+# sent them were removed, and are preserved in git history. They
 # used to sit here as a record of the measured surface, but this table's own
 # sentence says it lists the standard methods Rigma USES, so keeping them made it
 # a false record — and the guard below could not say so, because its fallback
@@ -197,8 +196,8 @@ class AcpClient:
         see EOF, and exit before answering. That is the failure this module exists
         partly to not repeat, so it is stated where the pipe is created.
 
-        DETACHED ON POSIX (B1b). `_detached_kwargs` puts this child in its OWN
-        session and process group, the same mechanism B1 gave the two children
+        DETACHED ON POSIX. `_detached_kwargs` puts this child in its OWN
+        session and process group, the same mechanism the two children
         that reach `kill_tree`. This child never calls `kill_tree` — it can never
         kill Rigma — but without its own group `stop` cannot reach mcode's own
         subagents, which inherit this process's group: on a cancelled ACP turn
@@ -258,7 +257,7 @@ class AcpClient:
     def _signal(self, sig: int) -> None:
         """Signal the child — and, on POSIX, its whole process GROUP.
 
-        WHY THE GROUP IS REQUIRED ONCE THE CHILD IS DETACHED (B1b). `start`
+        WHY THE GROUP IS REQUIRED ONCE THE CHILD IS DETACHED. `start`
         gives the child its own session/group on POSIX, and mcode's own
         subagents inherit that group. `proc.terminate()` signals ONLY the direct
         child, so a cancelled turn could leave a subagent alive holding the
@@ -272,7 +271,7 @@ class AcpClient:
         what happens if detachment is off, so this degrades to the old
         behaviour rather than killing the server).
 
-        WINDOWS IS A TREE KILL, NOT A SINGLE PROCESS (DR2). The process Rigma
+        WINDOWS IS A TREE KILL, NOT A SINGLE PROCESS. The process Rigma
         holds there is the `mcode.cmd` SHIM (`shutil.which("mcode")`;
         `harness_mcode.py` says so itself), and the agent plus every subagent it
         spawned are its DESCENDANTS. `terminate()`/`kill()` reach only cmd.exe,
@@ -340,16 +339,16 @@ class AcpClient:
             # promptly, which is the normal case.
             try:
                 proc.wait(timeout=min(2.0, timeout))
-                # DR4. The leader exited on its own, but a DETACHED child's
+                # The leader exited on its own, but a DETACHED child's
                 # group outlives it: mcode's subagents inherit that group, and a
                 # leader that exits on stdin EOF does not reap them. Skipping
                 # `_signal` just because the wait succeeded is exactly the orphan
-                # B1b set out to fix.
+                # that reaping the detached group exists to prevent.
                 self._reap_detached_group()
             except Exception:
                 # SIGTERM to the GROUP on POSIX (see `_signal`); on Windows the
                 # whole TREE via `taskkill /T`, because the process Rigma holds
-                # there is only the `mcode.cmd` shim (DR2).
+                # there is only the `mcode.cmd` shim.
                 self._signal(getattr(signal, "SIGTERM", 15))
                 proc.wait(timeout=timeout)
         except Exception:
@@ -362,7 +361,7 @@ class AcpClient:
         self._fail_all_pending("the mcode acp process ended")
 
     def _reap_detached_group(self) -> None:
-        """Signal the group of a child that exited on its own (DR4).
+        """Signal the group of a child that exited on its own.
 
         The graceful path used to end at the successful `proc.wait`, on the
         assumption that a child which exited took its subagents with it. It did
@@ -372,7 +371,7 @@ class AcpClient:
         POSIX-only, and only when the child was actually detached. On Windows
         there is no group to reach once the `mcode.cmd` shim — the process Rigma
         holds — has been reaped, and `taskkill /T` on a reaped pid is the
-        pid-reuse hazard DR9 records. A non-detached child shares RIGMA's group,
+        pid-reuse hazard. A non-detached child shares RIGMA's group,
         where there is nothing of its own to signal.
 
         SIGKILL rather than SIGTERM: the leader is already gone, so nothing left
@@ -1285,12 +1284,11 @@ def _is_current_mode_update(notification: dict) -> bool:
 # WHAT IT DELIBERATELY IS NOT. It is not a replacement for `drive_turn`. Switching
 # the default transport is a separate decision with its own risk, so this is a
 # parallel path the caller opts into. `exec` stays the default until this has been
-# exercised for real, which the standing order currently forbids.
+# exercised for real.
 #
 # THE PERMISSION POLICY IS THE INTERESTING PART. `exec` has no way to ask, so
-# `smart` could dead-end a chat permanently (R5-MCODE-DEADEND). Here the server
-# asks and WAITS, so the answer has to come from somewhere. It comes from the mode
-# Rigma already has, translated — and the translation is NOT a pass-through, because
+# `smart` could dead-end a chat permanently. Here the server asks and WAITS, so
+# the answer has to come from somewhere. It comes from the mode Rigma already has, translated — and the translation is NOT a pass-through, because
 # the two vocabularies share no member (`exec`: smart|full|off; ACP:
 # default|auto|bypassPermissions). Every decision is reported as a `state` event so
 # the transcript shows what was granted rather than silently proceeding, which is the
@@ -1627,7 +1625,7 @@ def drive_turn_acp(prompt: str, *, exe: str = "", base_url: str = "",
         yield TurnEvent("error", "mcode is not on PATH")
         return
     # THE SAME PROFILE `exec` RUNS IN. This path used to start `mcode acp` with
-    # Rigma's whole environment and no provider setup, so it ran on the owner's
+    # Rigma's whole environment and no provider setup, so it ran on the user's
     # own `~/.minimax` profile and whichever provider was active there, not on
     # Rigma's engine. With Rigma's data dir and its provider made active, a new
     # session starts on `<provider>/<model>` (measured on 0.8.4).

@@ -1,6 +1,6 @@
 """edit_file gets a deterministic path that needs no verbatim quoting.
 
-Live owner report 2026-07-21: "edit file still has problems, it's almost
+Live user report 2026-07-21: "edit file still has problems, it's almost
 never used correctly in 1 go". Their own history shows 3 of 4 edit_file calls
 failing with "the 'old' string wasn't found EXACTLY".
 
@@ -46,7 +46,7 @@ def test_numbering_respects_offset(ws):
 
 
 def test_a_numbered_read_is_not_refused_as_already_read(ws):
-    """AUDIT 05-5: the per-turn dedupe key omitted `numbered`, so the numbered
+    """The per-turn dedupe key omitted `numbered`, so the numbered
     call collided with the plain one and was answered "already read" — leaving
     the model without the line numbers `edit_file(start_line=…)` requires."""
     ctx = dict(ws, _reads={})

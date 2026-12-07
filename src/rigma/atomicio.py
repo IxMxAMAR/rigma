@@ -1,12 +1,12 @@
 """One correct way to replace a small JSON/text store on disk.
 
-R3-STORE-1. Every store in this project is a whole-file rewrite: load the
+Every store in this project is a whole-file rewrite: load the
 document, mutate it, write it back. That is fine, but the WRITE has to be atomic
 or a crash in the middle leaves a truncated file — and the loaders here mostly
 treat an unreadable file as "empty", which turns one torn write into permanent
 data loss on the next save.
 
-This machine has already lost data to exactly that: a power cut left a git ref
+This has happened in practice: a power cut left a git ref
 file empty. A truncated `calibration.json` behaves the same way — `load` returns
 `{}`, the next save writes back `{}` plus one entry, and every other measured
 model is gone.
@@ -123,7 +123,7 @@ def atomic_write_text(path: Path, text: str, *, encoding: str = "utf-8",
 def atomic_write_bytes(path: Path, data: bytes) -> bool:
     """`atomic_write_text` for bytes, and byte-EXACT.
 
-    A11/R3-3: the restore undo log has to put back the file that was there, and a
+    The restore undo log has to put back the file that was there, and a
     text round-trip is not guaranteed to be that file. The measured trap is NOT
     `atomic_write_text`, which opens with `newline="\\n"` and so DISABLES newline
     translation — it round-trips CRLF bytes exactly. It is the READ side that

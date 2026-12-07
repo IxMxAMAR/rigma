@@ -7,7 +7,7 @@ iteration, and left the run `running` with its slot claimed: pause and inject
 answered 409 "run has no driver", restart 409 "run is running", a new run 409
 "a run is already active". Only Stop cleared it.
 
-R3-RUN-5 gave the INNER loop exactly this guard (`_load_run_for_loop` retries,
+The INNER loop already had exactly this guard (`_load_run_for_loop` retries,
 then the slot is released with a terminal status); the first load never got it.
 Found by the full suite: tests/test_phase4_lifecycle.py::
 test_restart_reattaches_and_finishes failed under suite concurrency with the
@@ -206,7 +206,7 @@ def test_an_unreadable_first_load_releases_the_slot(engine, home):
 
 
 # ---------------------------------------------------------------------------
-# DR1: the release must not destroy a record that was only LOCKED.
+# The release must not destroy a record that was only LOCKED.
 #
 # `runs.load` returns None for both "the bytes could not be read" and "the bytes
 # were read and do not parse". The release treated both as unusable and wrote a
@@ -219,13 +219,13 @@ def test_an_unreadable_first_load_releases_the_slot(engine, home):
 #
 # The test above pins only status and slot over a valid file, which is exactly
 # how the destructive overwrite got through. These two assert the behaviour the
-# owner needs: the record survives, and the run can still be RESTARTED.
+# user needs: the record survives, and the run can still be RESTARTED.
 # ---------------------------------------------------------------------------
 
 
 def test_a_transiently_unreadable_run_json_survives_the_release(
         engine, home):
-    """The owner's need, end to end: after a run's state was unreadable long
+    """The user's need, end to end: after a run's state was unreadable long
     enough to release the slot, `restart` must still reattach — which it can
     only do if `session_id` (and the mission) are still on disk."""
     _Engine.script = [("manage_plan", {"action": "add", "task": "step one"})]
@@ -260,7 +260,7 @@ def test_a_transiently_unreadable_run_json_survives_the_release(
 
 
 def test_a_failed_run_json_read_leaves_the_file_alone(home, monkeypatch):
-    """DR1, the transient-lock case: the READ raised, so the bytes on disk are
+    """The transient-lock case: the READ raised, so the bytes on disk are
     not evidence of anything. They must be left byte-identical — no stub, and no
     backup either, because there is nothing wrong with them."""
     run = runs.create("mission", "sess-1")
@@ -489,15 +489,15 @@ def test_an_unwritable_run_json_logs_the_residual_loudly(
 
 
 # ---------------------------------------------------------------------------
-# DR8: the first-load `return` sat BEFORE the try/finally, and an unreadable
+# The first-load `return` sat BEFORE the try/finally, and an unreadable
 # active.json was treated as this run's claim.
 # ---------------------------------------------------------------------------
 
 
 def test_a_released_first_load_still_runs_the_loops_cleanup(engine, home):
-    """DR8: a run released for an unreadable state skipped every piece of
+    """A run released for an unreadable state skipped every piece of
     end-of-run cleanup, because its `return` was before the `try/finally`. The
-    owner sees two of the consequences: the chat keeps `mission`/`run_id` (so it
+    the user sees two of the consequences: the chat keeps `mission`/`run_id` (so it
     is never auto-titled again and compacts in masking style), and progress.md
     never gets its "RUN INTERRUPTED" line.
 
@@ -547,7 +547,7 @@ def test_a_released_first_load_still_runs_the_loops_cleanup(engine, home):
 
 
 def test_an_unreadable_pointer_does_not_clear_another_runs_claim(home):
-    """DR8: `runs.active()` returns None while a pointer is unreadable, so
+    """`runs.active()` returns None while a pointer is unreadable, so
     `POST /api/runs` can already have started run B in that window. Run A's
     release used to read the pointer as `{"id": A}` whenever the read failed and
     clear it — dropping B's claim and leaving B's driver running with no slot."""
@@ -578,7 +578,7 @@ def test_an_unreadable_pointer_does_not_clear_another_runs_claim(home):
 
 
 # ---------------------------------------------------------------------------
-# DR1-residual: a run the boot reaper could not see.
+# A run the boot reaper could not see.
 #
 # When the READ failed and the pointer was readable (the common sub-case), the
 # release clears active.json and leaves run.json saying `running`. The boot
@@ -588,7 +588,7 @@ def test_an_unreadable_pointer_does_not_clear_another_runs_claim(home):
 #
 # The reaper now sweeps every run DIRECTORY, not just the pointer. It reads
 # through `runs.load`, so a file that still cannot be READ is left exactly as it
-# is — DR1's guarantee is preserved: reconcile means an honest terminal status,
+# is. Reconcile means an honest terminal status,
 # never a blind stub.
 # ---------------------------------------------------------------------------
 
@@ -612,7 +612,7 @@ def test_the_boot_reaper_reconciles_a_run_the_pointer_cannot_see(home):
 
 def test_the_boot_reaper_never_overwrites_a_run_json_it_cannot_read(
         home, monkeypatch):
-    """DR1's core guarantee, re-pinned on the new sweep: a run.json whose read
+    """A core guarantee, re-pinned on the sweep: a run.json whose read
     failed may be a perfectly good record a transient lock hid, so it is left
     byte-identical — no stub, no terminal status."""
     run = runs.create("m", "sess")
@@ -648,7 +648,7 @@ def test_the_boot_reaper_never_touches_a_run_a_live_task_is_driving(home):
 
 
 def test_a_read_failed_release_is_reaped_at_the_next_boot(engine, home):
-    """DR1-residual, end to end: after a read-failed release, a simulated boot
+    """End to end: after a read-failed release, a simulated boot
     reconciles the run and `restart_run` no longer answers 409."""
     _Engine.script = [("manage_plan", {"action": "add", "task": "step one"})]
     c = _client(engine)
@@ -692,7 +692,7 @@ def test_a_read_failed_release_is_reaped_at_the_next_boot(engine, home):
 
 
 # ---------------------------------------------------------------------------
-# DR3-4: the sweep must not reconcile a run ANOTHER LIVE PROCESS is driving.
+# The sweep must not reconcile a run ANOTHER LIVE PROCESS is driving.
 #
 # `driven_ids` only knows THIS process's tasks, and two Rigma processes can
 # share one RIGMA_HOME — the CLI's own "free it or pass a different --port"
@@ -703,10 +703,10 @@ def test_a_read_failed_release_is_reaped_at_the_next_boot(engine, home):
 # non-terminal `save` writes (pid + create time, so a recycled pid cannot make
 # a dead driver look alive).
 #
-# DR4-2: these tests used to fabricate `os.getpid() + 1` and monkeypatch
+# These tests used to fabricate `os.getpid() + 1` and monkeypatch
 # `state._is_recorded_process` to a lambda that IGNORED its arguments, so the
 # pid+create-time mechanism they are named for never ran — rename the writer's
-# key or swap the call's arguments and DR3-4 died with a green suite. They now
+# key or swap the call's arguments and the live-elsewhere check died with a green suite. They now
 # drive the real thing: a real foreign child process for the pid, its real
 # create time for the stamp, and no stub over the identity call.
 # ---------------------------------------------------------------------------
@@ -729,8 +729,8 @@ def _stamp_driver(rid, pid, started):
 def _foreign_sleeper():
     """A REAL process that is neither this one nor driving anything.
 
-    A plain interpreter asleep in `time.sleep` — no engine, no model, no port
-    (§0.1). The caller owns it and reaps it in a `finally`."""
+    A plain interpreter asleep in `time.sleep` — no engine, no model, no port.
+    The caller owns it and reaps it in a `finally`."""
     return subprocess.Popen([sys.executable, "-c",
                              "import time; time.sleep(30)"])
 
@@ -776,7 +776,7 @@ def test_the_boot_reaper_skips_a_run_another_live_process_drives(home):
 
 
 def test_the_boot_reaper_reconciles_a_live_pid_with_a_different_create_time(home):
-    """DR42-n1: the create-time COMPARISON itself, on the driver path.
+    """The create-time COMPARISON itself, on the driver path.
 
     A live pid whose recorded create time DIFFERS is a recycled number — some
     other process owns it now — so the run is NOT being driven elsewhere and
@@ -785,7 +785,7 @@ def test_the_boot_reaper_reconciles_a_live_pid_with_a_different_create_time(home
     branch that compares the two times is what decides this. Replace the
     comparison in `state._recorded_identity_matches` with
     `psutil.Process(pid).create_time(); return True` and this test fails while
-    every other DR3-4/DR4-2 test stays green."""
+    every other live-elsewhere test stays green."""
     run = runs.create("m", "sess")
     rid = run["id"]
     runs.clear_active()
@@ -816,7 +816,7 @@ def test_the_boot_reaper_reconciles_a_live_pid_with_a_different_create_time(home
 
 def test_the_boot_reaper_still_reaps_a_run_whose_driver_is_gone(home):
     """The other direction, on a REAL dead process: the same stamp once the
-    child is gone is an orphan like any other — DR1-residual stays closed."""
+    child is gone is an orphan like any other."""
     run = runs.create("m", "sess")
     rid = run["id"]
     runs.clear_active()
@@ -838,9 +838,9 @@ def test_the_boot_reaper_still_reaps_a_run_whose_driver_is_gone(home):
 def test_a_run_this_process_stamped_is_still_reaped(home):
     """Our OWN stamp is never "live elsewhere": a `running` record this process
     wrote and then stopped driving is exactly the orphan the sweep is for, so
-    stamping must not make DR1-residual unreachable.
+    stamping must not make that case unreachable.
 
-    DR4-2, the WRITER half: this reads the stamp a REAL `runs.save` wrote and
+    The WRITER half: this reads the stamp a REAL `runs.save` wrote and
     checks it through the production helper, so a renamed writer key or a stamp
     of 0.0 is caught here (it used to be asserted only for `driver_pid`)."""
     run = runs.create("m", "sess")
@@ -866,7 +866,7 @@ def test_a_run_this_process_stamped_is_still_reaped(home):
 
 
 # ---------------------------------------------------------------------------
-# DR4-3: an UNKNOWN driver identity must read as "not live elsewhere", so the
+# An UNKNOWN driver identity must read as "not live elsewhere", so the
 # run IS reconciled. `_driver_stamp` writes 0.0 when it cannot read its own
 # create time, and reading that as "live" left active.json wedged — the
 # start_run 409 the boot sweep exists to clear. The process-KILLING path keeps

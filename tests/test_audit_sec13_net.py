@@ -9,7 +9,7 @@ import pytest
 
 from rigma import serve, tools
 
-# --- 13-1: the vetted address is the address that is dialed -------------------
+# --- The vetted address is the address that is dialed -------------------
 #
 # The resolver is stubbed, so no name is ever looked up and no socket is opened.
 
@@ -62,7 +62,7 @@ def test_a_private_target_is_refused_before_any_connect(monkeypatch):
         tools._pin_request(httpx.Request("GET", "http://evil.example/"))
 
 
-# --- 13-1/13-5: work-doing GETs need same-origin proof and a rate limit -------
+# --- Work-doing GETs need same-origin proof and a rate limit -------
 
 def test_a_cross_site_get_to_a_work_route_is_refused():
     h = "127.0.0.1:11500"
@@ -145,7 +145,7 @@ def test_the_middleware_admits_the_address_the_connection_arrived_on():
     # not crash - and since a private literal is now admitted on the Host alone,
     # the pod's own address still gets through without it. That is the case a
     # real pod hit: Rigma 0.12.1 running, and this comparison still refusing.
-    # (Only when bound off loopback: REVIEW-2026-11 serve-security-3.)
+    # (Only when bound off loopback.)
     called.clear()
     scope.pop("server")
     asyncio.run(serve.LocalOriginGuard(_app, off_loopback=True)(

@@ -40,7 +40,7 @@ def test_chat_unknown_session_exits(tmp_path, monkeypatch):
 
 
 def test_chat_ui_only_refuses_and_says_pick_a_model(tmp_path, monkeypatch):
-    """AUDIT F15-2: `rigma up` with no model writes model="" and unloaded=True.
+    """`rigma up` with no model writes model="" and unloaded=True.
     Treating that as "a model is loaded" opened a session whose first send died
     with `model unreachable`."""
     monkeypatch.setenv("RIGMA_HOME", str(tmp_path))

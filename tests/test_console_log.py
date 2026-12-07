@@ -1,9 +1,9 @@
-"""The terminal view (owner request 2026-10-23).
+"""The terminal view (2026-10-23).
 
 `rigma up` installed no log handler, so every `_log.info` was dropped and the
 only lines that reached the console came from third parties that bring their own
 logging — fastembed's missing-model ERRORs. A healthy server therefore looked
-broken in the one place the owner was watching, while the turn timings, tool
+broken in the one place the user was watching, while the turn timings, tool
 calls and job lifecycle it actually recorded were invisible.
 
 These cover the two halves of that: the handler is installed exactly once, and a
@@ -112,8 +112,8 @@ def test_brief_args_empty_for_no_arguments():
 
 
 def test_brief_args_names_keys_and_sizes_never_values():
-    # REVIEW-2026-11 serve-security-1: this line lands in the detached log and
-    # the container log, and argument values carry tokens and the owner's prose.
+    # This line lands in the detached log and
+    # the container log, and argument values carry tokens and the user's prose.
     line = serve._brief_args({
         "url": "https://example.invalid/?t=SYNTHETIC-url",
         "headers": {"Authorization": "Bearer sk-SYNTHETIC0123456789abcdef"},

@@ -1,4 +1,4 @@
-"""AUDIT 03-6: pause/resume/inject must 409 unless a driver will service them.
+"""Pause/resume/inject must 409 unless a driver will service them.
 
 All three wrote the field and returned the run without consulting the status
 or `_run_tasks`: resume on a `done` run answered 200, inject answered

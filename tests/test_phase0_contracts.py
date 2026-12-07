@@ -42,7 +42,7 @@ def test_run_python_no_output_still_reports_exit():
     assert out.startswith("exit 0") and "no output" in out
 
 
-# --- AUDIT F04-5/04-6: the confined profile really confines -------------------
+# --- the confined profile really confines -------------------
 def test_sample_files_cannot_glob_outside_the_workspace(tmp_path):
     ws = tmp_path / "ws"
     ws.mkdir()
@@ -85,7 +85,7 @@ def test_format_drive_still_blocked():
     assert out.startswith("error") and "blocked" in out
 
 
-# --- AUDIT F04-1/04-3: the cmdlets PowerShell actually runs -------------------
+# --- the cmdlets PowerShell actually runs -------------------
 #
 # These assert the guard REGEX on the command TEXT, per safety rule 7. Handing
 # any of these strings to run_shell would be handing a dangerous command to
@@ -119,7 +119,7 @@ def test_ordinary_commands_are_not_destructive():
     assert tools._BLOCKED_PY.search("import shutil; shutil.rmtree('build')") is None
 
 
-# --- AUDIT F04-4: rm flags in any order, long form, and $HOME -----------------
+# --- rm flags in any order, long form, and $HOME -----------------
 def test_rm_recursive_force_against_a_root_is_blocked():
     for cmd in ("rm -rf /", "rm -r -f /", "rm -fr /", "rm --recursive --force /",
                 "rm -rf ~/", "rm -rf $HOME", "rm -rf ${HOME}",
@@ -127,7 +127,7 @@ def test_rm_recursive_force_against_a_root_is_blocked():
         assert tools._BLOCKED_CMD.search(cmd), cmd
 
 
-# --- AUDIT F04-2: a rooted or relative rmtree, and shelled-out delete verbs ---
+# --- a rooted or relative rmtree, and shelled-out delete verbs ---
 def test_python_blocklist_covers_rooted_and_relative_rmtree():
     for code in ("import shutil; shutil.rmtree('/')",
                  "import shutil; shutil.rmtree('.')",
@@ -147,7 +147,7 @@ def test_no_delete_profile_knows_the_powershell_alias():
     assert tools._DELETE_CMD.search("tar -xzf ri.tar") is None
 
 
-# --- AUDIT F04-9: no-delete must know the rest of the removal family ----------
+# --- no-delete must know the rest of the removal family ----------
 # TEXT-ONLY check of the guard regex (safety rule 7) — nothing here is run.
 def test_no_delete_profile_covers_the_removal_family():
     for code in (
@@ -257,9 +257,9 @@ def test_cache_bytes_covers_all_offered_kv_types():
 
 
 def test_cache_bytes_and_offered_kv_types_are_one_table():
-    """AUDIT 06R3-3. The assertion above only checks the direction that cannot
+    """The assertion above only checks the direction that cannot
     fail: KV_CACHE_TYPES was a THIRD, narrower vocabulary, so bf16 / q4_1 / q5_0
-    were priced by the fit math (06-3 added them to CACHE_BYTES) and rejected by
+    were priced by the fit math (they were added to CACHE_BYTES) and rejected by
     every HTTP boundary with `400 kv must be one of f16, q8_0, q5_1, q4_0`.
     The Models-page explorer could not ask for a cache type quant_quality
     publishes a reference loss figure for. One table, both directions."""

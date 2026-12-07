@@ -22,9 +22,9 @@ import {
 } from "./commands";
 import { isSendKey, isStopKey, isTypingTarget } from "./keyboard";
 
-/** D3b: exported so a render test can reach the per-chat liveness dot. The wave-2
- *  verifier's lesson (W5F1a) is that a small render line inside an unexported
- *  component can be deleted with the whole suite green. */
+/** Exported so a render test can reach the per-chat liveness dot: a small
+ *  render line inside an unexported component can be deleted with the whole
+ *  suite green. */
 export function SessionRail() {
   const sessions = useChat((s) => s.sessions);
   const currentId = useChat((s) => s.currentId);
@@ -38,7 +38,7 @@ export function SessionRail() {
   const timer = useRef<number | null>(null);
   const filterRef = useRef<HTMLInputElement>(null);
 
-  // IMP-9: `/` focuses the filter when the user is not already typing, and the
+  // `/` focuses the filter when the user is not already typing, and the
   // palette's "Filter chats" command reaches it through Ctrl+K. Ctrl+K itself
   // stays the palette's — see lib/chatFilter.ts for why.
   useEffect(() => {
@@ -105,7 +105,7 @@ export function SessionRail() {
                     title="unsent draft"
                     className="shrink-0 pr-1 text-amber">•</span>
             ) : null}
-            {/* D3b: the server is still generating in this chat. Without it a
+            {/* The server is still generating in this chat. Without it a
                 reloaded rail showed a mid-turn chat as idle — the transcript's
                 `partial` message was the only clue, and it reads as "interrupted".
                 A dot rather than a word, like the draft marker: it is state, not
@@ -118,7 +118,7 @@ export function SessionRail() {
             {/* Always rendered, not `hidden group-hover:flex`: a display:none
                 control is outside the tab order, so export/duplicate/delete
                 could not be reached by keyboard at all, and a touch device has
-                no hover state so they did not exist there either (AUDIT F11-8).
+                no hover state so they did not exist there either.
                 Muted at rest; full contrast on row hover or when one of them
                 takes focus. */}
             <span className="flex items-center gap-0.5 pr-1.5 shrink-0 opacity-60
@@ -130,7 +130,7 @@ export function SessionRail() {
                       title="duplicate" aria-label={`duplicate ${s.title}`}
                       className="p-0.5 text-muted hover:text-primary"><Duplicate /></button>
               <button onClick={() => {
-                        // permanent since 2026-11-02 (owner request): say so,
+                        // permanent since 2026-11-02: say so,
                         // and say what goes, before it happens
                         if (window.confirm(
                               `delete "${s.title || "untitled"}" permanently? ` +
@@ -158,7 +158,7 @@ function ContextMeter() {
   // engine-reported prompt_tokens from the last message that HAS stats —
   // but if newer messages exist past that point (tool-heavy turns could
   // miss stats), extend with a char-based estimate so the meter never
-  // freezes on a stale number (owner report 2026-07-21: stuck at 8%)
+  // freezes on a stale number (seen 2026-07-21: stuck at 8%)
   let ptoks = 0;
   let statsAt = -1;
   for (let i = messages.length - 1; i >= 0; i--) {
@@ -233,9 +233,8 @@ function ContextMeter() {
 }
 
 /** Exported (like `SessionRail`) so a render test can reach the stop control
- *  for a remotely-owned turn — the wave-2 verifier's lesson (W5F1a) is that a
- *  small render line inside an unexported component can be deleted with the
- *  whole suite green. */
+ *  for a remotely-owned turn: a small render line inside an unexported
+ *  component can be deleted with the whole suite green. */
 export function Composer() {
   const send = useChat((s) => s.send);
   const notice = useChat((s) => s.notice);
@@ -244,7 +243,7 @@ export function Composer() {
   const stopRemote = useChat((s) => s.stopRemote);
   const streaming = useChat(selectStreaming);
   const currentId = useChat((s) => s.currentId);
-  // OD-13: the server is generating a turn THIS tab did not start. `streaming`
+  // The server is generating a turn THIS tab did not start. `streaming`
   // (the tab's own turn) is null here, so before this there was no control at
   // all — a reloaded chat could watch the turn but not cancel it.
   const remote = useChat((s) =>
@@ -314,10 +313,9 @@ export function Composer() {
       case "skills":
         useApp.getState().setSurface("skills");
         break;
-      // R6-EXPORT: the route has existed all along
-      // (`GET /api/sessions/{sid}/export`) and the per-session rail already links it;
-      // what was missing was a way to reach it FROM THE COMPOSER, which is where
-      // someone finishing a conversation actually is. No backend work.
+      // The route (`GET /api/sessions/{sid}/export`) already exists and the
+      // per-session rail links it; this reaches it from the composer, where
+      // someone finishing a conversation actually is.
       //
       // An <a> rather than a fetch: the route answers with
       // `Content-Disposition: attachment`, so the BROWSER owns the download and the
@@ -375,9 +373,9 @@ export function Composer() {
     // session when there is none, and the rail stays clickable across it.
     const key = useChat.getState().currentId ?? "";
     setDraft("", key);
-    // AUDIT F50: docs/audit-2026-09-04-full.md — the draft was cleared before
-    // send()'s first await. A backend that was restarting took the typed
-    // paragraph with it: no bubble, no error, no spinner, just an empty box.
+    // The draft is cleared before send()'s first await. Without the restore
+    // below, a backend that was restarting took the typed paragraph with it:
+    // no bubble, no error, no spinner, just an empty box.
     void send(text).then((started) => { if (!started) setDraft(text, key); });
   };
 
@@ -389,12 +387,12 @@ export function Composer() {
     el.style.height = Math.min(el.scrollHeight, 168) + "px";
   }, [draft]);
 
-  // IMP-9: switching chats puts the caret where the next message goes.
+  // Switching chats puts the caret where the next message goes.
   useEffect(() => {
     ref.current?.focus();
   }, [currentId]);
 
-  // IMP-9: Esc stops the turn — except when the palette owns Esc (it closes on
+  // Esc stops the turn — except when the palette owns Esc (it closes on
   // Esc) or focus is in a single-line input cancelling its own edit. See
   // chat/keyboard.ts for the rule.
   useEffect(() => {
@@ -449,7 +447,7 @@ export function Composer() {
           </button>
         </div>
       )}
-      {/* OD-13: a stop control for a turn this tab did NOT start — a reload
+      {/* A stop control for a turn this tab did NOT start — a reload
           mid-generation, or a second tab. The server's own `streaming` flag is
           what puts this row on screen, and it is what takes it away: the tab
           only REQUESTS a stop, so the button says "stop requested…" until the
@@ -564,7 +562,7 @@ export function Composer() {
           </button>
         )}
       </div>
-      {/* IMP-9: the key hints stay visible once the placeholder is gone. */}
+      {/* The key hints stay visible once the placeholder is gone. */}
       <div className="flex items-center gap-3 px-1 pt-1 font-mono text-[10.5px] text-muted">
         <span>enter send</span>
         <span>shift+enter newline</span>

@@ -1,4 +1,4 @@
-"""R6-ACP-TURN: driving a chat turn over the Agent Client Protocol.
+"""Driving a chat turn over the Agent Client Protocol.
 
 WHY THIS FILE EXISTS. Everything in `harness_mcode_acp` up to now was transport: a
 client that can talk to `mcode acp` and a mapper that turns its notifications into
@@ -9,8 +9,7 @@ here instead of through `mcode exec`.
 
 These tests drive `drive_turn_acp` against `tests/fake_acp_server.py`, which is a
 real subprocess speaking real JSON-RPC over real pipes. No model is loaded: the fake
-answers the handshake and the prompt itself, so the standing order is respected and
-the transport is still genuinely exercised.
+answers the handshake and the prompt itself, so the transport is still genuinely exercised.
 
 WHAT IS *NOT* TESTED HERE, and must not be implied by a green run: that mcode's own
 `session/prompt` behaves this way against a live engine. That calls a model.
@@ -550,7 +549,7 @@ def test_the_outcome_uses_the_vocabulary_the_governance_panel_reads():
 
 def test_an_acp_turn_runs_in_rigmas_profile_on_rigmas_provider(fake_acp):
     """The ACP child used to inherit Rigma's whole environment with no provider
-    setup, so it ran on the owner's own `~/.minimax` and whichever provider was
+    setup, so it ran on the user's own `~/.minimax` and whichever provider was
     active there instead of Rigma's engine."""
     _drive("hi", base_url="http://127.0.0.1:11500/v1", model="local-test",
            context_window=65536, max_tokens=2048)

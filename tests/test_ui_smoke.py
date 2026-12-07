@@ -31,7 +31,7 @@ def test_full_ui_conversation_flow(tmp_path, monkeypatch, oai_upstream):
     assert [m["role"] for m in s["messages"]] == ["user", "assistant"]
 
     # rename + grounded-chat toggle. Grounding no longer swaps the pipeline
-    # for a sidecar Q&A box (owner rework 2026-07-21) — the ENGINE still
+    # for a sidecar Q&A box (2026-07-21) — the ENGINE still
     # answers, with the sidecar up and search_my_documents advertised.
     assert c.post(f"/api/sessions/{s['id']}",
                   json={"title": "story"}).json()["title"] == "story"
@@ -80,7 +80,7 @@ def test_v2_ui_is_served(tmp_path, monkeypatch):
     monkeypatch.setenv("RIGMA_HOME", str(tmp_path))
     c = TestClient(build_app(upstream_port=1))
     r = c.get("/v2")
-    # AUDIT F12-2: 503 used to be accepted here, with every real assertion behind
+    # 503 used to be accepted here, with every real assertion behind
     # `if r.status_code == 200`. The dist is committed (src/rigma/data/ui_v2, 3
     # tracked files) and the wheel ships it, so a /v2 serving regression — the
     # built folder going missing or the route breaking — shipped green.
@@ -94,7 +94,7 @@ def test_v2_ui_is_served(tmp_path, monkeypatch):
     assert "immutable" in a.headers.get("cache-control", "")
     # traversal dies
     assert c.get("/v2/assets/..%2f..%2fserve.py").status_code == 404
-    # / serves v2 when the dist exists (owner cutover call 2026-07-21);
+    # / serves v2 when the dist exists (2026-07-21);
     # the complete legacy UI lives on at /rizz until parity
     root = c.get("/")
     assert root.status_code == 200

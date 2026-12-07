@@ -29,7 +29,7 @@ class _Engine(BaseHTTPRequestHandler):
     entered = None       # threading.Event: set the moment a turn is inside `gate`
     bodies = []          # every request body the engine received
     compile_reply = "not a spec"   # mission compiler falls back by default
-    usage = None         # AUDIT 03-2: engine usage to report on each turn
+    usage = None         # engine usage to report on each turn
     timings = None       # ...and its timings (predicted_n feeds tokens_used)
 
     def do_POST(self):
@@ -83,7 +83,7 @@ class _Engine(BaseHTTPRequestHandler):
                 {"index": j, "id": f"c{i}_{j}", "type": "function",
                  "function": {"name": nm, "arguments": json.dumps(ar)}}
                 for j, (nm, ar) in enumerate(steps)]}}]})
-        if _Engine.usage:                 # AUDIT 03-2: report usage/timings
+        if _Engine.usage:                 # report usage/timings
             sse({"choices": [{"delta": {}}], "usage": _Engine.usage,
                  "timings": _Engine.timings or {}})
         if _Engine.gate is not None:      # hold the turn open, deterministically
@@ -156,7 +156,7 @@ def _client(port):
 def _wait(client, rid, timeout=25):
     # a run now compiles its mission first — one extra engine round-trip before
     # the first turn — so this is a little longer than the original 15s
-    # R5-TESTWAIT: this used to `return client.get(...)` on timeout, i.e. hand
+    # This used to `return client.get(...)` on timeout, i.e. hand
     # back whatever the run happened to be — usually still `running`. Every caller
     # then asserted against a state the test had explicitly waited to leave, so a
     # timing failure surfaced as a wrong-state assertion far from the cause. It is
@@ -214,7 +214,7 @@ def test_run_reaches_done_with_verify_once(engine):
 
 
 def test_a_run_with_outstanding_steps_never_reports_done(engine):
-    """R3-RUN-2: the completion gate accepted the claim once the CHALLENGE
+    """The completion gate accepted the claim once the CHALLENGE
     budget was spent, whatever was still outstanding.
 
     This script completes only step 1 of a two-step plan and then calls
@@ -247,9 +247,7 @@ def test_a_run_with_outstanding_steps_never_reports_done(engine):
 
 
 def test_a_run_that_did_nothing_cannot_report_done(engine):
-    """R3-RUN-1: the reported hole.
-
-    When the mission compiler falls back — `parse_spec` returns None for any
+    """When the mission compiler falls back — `parse_spec` returns None for any
     reply that is not a valid spec object, a documented path — the plan stays
     EMPTY, so `pending` is empty; and the fallback step's verification is
     `type: none` with no artifact, so `missing` is empty. Both completion gates
@@ -384,7 +382,7 @@ def test_activity_feed_records_tool_calls(engine):
 # covered here. Under TestClient the run loop starves the HTTP portal and even a
 # gated fake engine finished before the first sample, so every attempt measured
 # the harness, not the product. The flush path itself is covered above (tool
-# events flush immediately; text throttles to 1.5s); the bug the owner actually
+# events flush immediately; text throttles to 1.5s); the bug actually
 # hit was UI-side — refreshAuto never repainted the panel, so it only appeared
 # on the full re-render that happens when a run ends.
 
@@ -406,7 +404,7 @@ def test_bookkeeping_only_turns_do_not_count_as_progress(engine):
 
 def test_checkpoint_never_restates_the_mission(engine, monkeypatch):
     # Re-injecting the mission as a user message makes a small model treat it as
-    # a NEW instruction and restart from phase 1 (owner hit exactly this). The
+    # a NEW instruction and restart from phase 1 (seen in practice). The
     # mission is already pinned in the system prompt every turn.
     from rigma import sessions
     monkeypatch.setattr(serve, "K_REMIND", 2)          # fire a checkpoint early
@@ -501,7 +499,7 @@ def test_one_action_lets_the_model_see_loaded_images(engine, tmp_path):
 
     # sentinel=True: a handler whose result IS a loop sentinel declares it at
     # registration, so run_tool passes it around the control-byte guard by
-    # property rather than by sniffing the text (AUDIT 04-7).
+    # property rather than by sniffing the text.
     @toolkit.tool("fake_view", "test-only image loader",
                   {"type": "object", "properties": {}}, sentinel=True)
     def _fake(args, ctx):
@@ -579,7 +577,7 @@ def test_start_requires_a_model(engine, tmp_path, monkeypatch):
 def test_run_control_endpoints(engine):
     from rigma import sessions
     c = _client(engine)
-    # AUDIT 03-6: a run with NO driver must refuse. The old code wrote the
+    # A run with NO driver must refuse. The old code wrote the
     # field and answered 200, so resume on a terminal run claimed an effect
     # nothing would service and inject queued guidance nothing would consume.
     sess = sessions.create()
@@ -626,7 +624,7 @@ def test_run_control_endpoints(engine):
 
 
 def test_restart_resets_every_per_attempt_counter(engine):
-    """AUDIT 03-7: restart rehydrated the streaks and step fields but left
+    """Restart rehydrated the streaks and step fields but left
     `frozen_streak`, `verified_once`, `completion_challenges` and `_echo_streak`
     spent, so a restarted `frozen` run re-froze after one freeze instead of two
     and a run that had spent both completion challenges had its first
@@ -745,7 +743,7 @@ def test_run_gets_anti_repetition_samplers_and_a_token_cap(engine):
 
 
 def test_a_run_halts_when_its_token_cap_is_spent(engine):
-    """AUDIT 03-2: `token_cap` could not be set through POST /api/runs and
+    """`token_cap` could not be set through POST /api/runs and
     `tokens_used` was never written, so budget_exceeded's token clause was
     unreachable. Each turn's engine usage is now charged to the run."""
     _Engine.script = [None]
@@ -802,7 +800,7 @@ def test_driving_line_states_the_work_not_the_protocol(engine):
 
 
 def test_prose_turn_is_saved_not_discarded(engine, tmp_path):
-    # the owner watched it generate ~60 prompts into a REPLY, which the loop
+    # it was seen generating ~60 prompts into a REPLY, which the loop
     # scored as unproductive and threw away. Prose in a run may BE the work.
     _Engine.script = [None]                     # narrates, never calls a tool
     c = _client(engine)
@@ -818,8 +816,7 @@ def test_prose_turn_is_saved_not_discarded(engine, tmp_path):
 def test_long_prose_is_written_to_a_draft_file(engine, tmp_path):
     """Prose in a run may BE the work. The test above covers the SHORT reply
     (which must not be saved); this is the case the name promises and which
-    nothing exercised — the body used to assert two module constants instead
-    (AUDIT F60)."""
+    nothing exercised — the body used to assert two module constants instead."""
     prose = "a cinematic prompt of a small airport at dawn. " * 12
     assert len(prose) >= serve.DRAFT_MIN_CHARS
     _Engine.script = [("__text__", prose), None]
@@ -936,7 +933,7 @@ def test_feed_marks_display_truncation(engine, tmp_path):
     assert results, "the sample result should be in the feed"
     long_one = max(results, key=len)
     # slack covers the truncation suffix, which grew when it was
-    # reworded to deny the owner's model-sees-less doubt
+    # reworded to deny the model-sees-less doubt
     assert len(long_one) <= _s.LIVE_RESULT_MAX + 60
     if len(long_one) > _s.LIVE_RESULT_MAX:
         assert "display clipped" in long_one
@@ -949,7 +946,7 @@ def test_feed_marks_display_truncation(engine, tmp_path):
 
 
 def test_server_advances_the_plan_after_real_work(engine):
-    # the owner watched it re-sample the same images three turns running: it had
+    # it was seen re-sampling the same images three turns running: it had
     # DONE step #1 but never called manage_plan(complete), so the driving line
     # said "Do this now: #1 ..." forever. The server advances the plan now.
     _Engine.compile_reply = json.dumps({
@@ -1016,7 +1013,7 @@ def test_sample_files_hint_is_not_callable_looking_text(tmp_path):
 
 
 def test_sample_files_never_names_view_sample_to_a_text_only_model(tmp_path):
-    """AUDIT 05-3: view_sample is gated needs="vision", so a model without
+    """`view_sample` is gated needs="vision", so a model without
     vision cannot call it. The result used to name it anyway, leaving the model
     with no usable next step from the sample it was told not to retype."""
     from rigma import runs as _r, tools as _t

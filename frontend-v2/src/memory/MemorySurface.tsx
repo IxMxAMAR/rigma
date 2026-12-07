@@ -34,8 +34,8 @@ export default function MemorySurface() {
   const [busyId, setBusyId] = useState<string | null>(null);
   const refresh = useCallback(async () => {
     // guard r.ok AND the shape: a server started before this endpoint existed
-    // 404s, and treating {error} as rows rendered pure darkness (owner report
-    // 2026-07-21). A surface must never be empty void - worst case it says
+    // 404s, and treating {error} as rows rendered pure darkness
+    // (2026-07-21). A surface must never be empty void - worst case it says
     // exactly what is wrong.
     try {
       const r = await fetch("/api/memory");
@@ -194,7 +194,7 @@ export default function MemorySurface() {
                       onClick={async () => {
                         setRowErr(null);
                         setBusyId(m.id);
-                        // AUDIT F11-4: this ignored r.ok and refreshed, so a refused
+                        // This ignored r.ok and refreshed, so a refused
                         // forget looked exactly like one that worked — the rule just
                         // stayed put with no reason.
                         try {

@@ -1,4 +1,4 @@
-"""R3-ORPHAN: an engine with no state file, and the only way back.
+"""An engine with no state file, and the only way back.
 
 `rigma up`'s `finally` is what stops the engine it started. A hard kill —
 closing the terminal, a power event, a crash — skips it, and the llama-server
@@ -140,7 +140,7 @@ def record_from_props(props: dict, pid: int, exe: str,
     # lookup fails. A record carrying a stem for a slug therefore makes the card
     # look full of someone else's memory, and the next context change is refused
     # with "tops out around 8,192" while the engine is running at 65,536.
-    # Measured on this machine: usable VRAM 6,254 MiB (refused) versus
+    # Measured: usable VRAM 6,254 MiB (refused) versus
     # 13,726 MiB (accepted) for the same card, differing only in this string.
     slug = ""
     quant = ""

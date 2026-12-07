@@ -25,7 +25,7 @@ DEFAULTS: dict = {
     # Minutes of inactivity after which the loaded model is unloaded to free
     # VRAM. 0 = NEVER, which is the current default and the safe direction: an
     # unload out from under a slow prefill looks like a bug to the user, and
-    # only the owner knows whether this machine has VRAM to spare.
+    # only the user knows whether the machine has VRAM to spare.
     "idle_unload_minutes": 0.0,
 }
 
@@ -101,10 +101,10 @@ def save(patch: dict) -> dict:
     cur = load()
     cur.update(clean)
     p = settings_path()
-    # R3-STORE-10: a fixed `<name>.tmp` beside the target collides under
+    # A fixed `<name>.tmp` beside the target collides under
     # concurrency, and this is the store the settings UI writes while the server
     # may be reading it. Shared writer: unique temp + retried replace.
-    # ODR-8: WRITER_LOCK, shared with the method writers and held by the
+    # WRITER_LOCK, shared with the method writers and held by the
     # restore for its whole region (see rigma.writelock for the lock order).
     with writelock.WRITER_LOCK:
         atomic_write_json(p, cur, indent=2)
@@ -115,7 +115,7 @@ def replace(clean: dict) -> dict:
     """Write EXACTLY these settings: every key the caller omits goes back to its
     default. Returns the whole settings dict.
 
-    OD-15 (option 1): `save` is a MERGE and must stay one — the settings UI sends
+    `save` is a MERGE and must stay one — the settings UI sends
     one key and means "change this one". A restore sends a whole backup document
     and means "the store IS this", so merging lets a key created after the backup
     survive the restore and the store never comes back to the file's state. This

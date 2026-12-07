@@ -21,7 +21,7 @@ class BenchResult(BaseModel):
     tg_tps: float
     prompt_tokens: int
     gen_tokens: int
-    # D1/S3: the DEPTH dimension. `depth` is the window occupancy the number was
+    # The DEPTH dimension. `depth` is the window occupancy the number was
     # measured at, and `ctx` the context the engine was launched with. A stored
     # result without them is from before depth existed: that is UNKNOWN, never
     # zero (see `measured_depth`). `prompt_tokens` is the size actually sent.
@@ -63,17 +63,17 @@ FILLER_GENERATION = "varied-v1"
 # The prompt used to be ONE sentence repeated: `"The quick brown fox jumps over
 # the lazy dog. " * (prompt_tokens // 8)`. Two things were wrong with that.
 #
-# 1. A MoE routes to a NARROW set of experts on repetitive text. The owner
-#    measured this on 2026-08-23: `n_cpu_moe 18` was crowned on filler, and on
+# 1. A MoE routes to a NARROW set of experts on repetitive text. Measured
+#    2026-08-23: `n_cpu_moe 18` was crowned on filler, and on
 #    varied text `n_cpu_moe 0` beat it by 24%. The benchmark therefore measured a
 #    routing pattern no real conversation produces, and could crown the wrong
 #    placement off it.
 # 2. There was no depth dimension at all. llama.cpp attends only over OCCUPIED
 #    cells (`get_n_kv` pads to 256), so a short run at a huge ctx measures
-#    nothing about that ctx; `docs/review/findings-r3/37-262k-context.md` §3.
+#    nothing about that ctx.
 #
 # So the filler is replaced with deterministic, seeded, lexically varied text,
-# generated here — never fetched and never the owner's prose. It is built once
+# generated here — never fetched and never a user's prose. It is built once
 # per size and cached, so it cannot come to dominate a benchmark that loads a
 # model per config. Its LENGTH is deliberately unchanged: `bench_text(n)` emits
 # the same 9*(n//8) words the old filler did, so the default measurement keeps
@@ -177,7 +177,7 @@ def bench_text(n_tokens: int) -> str:
     bytes while different budgets build different text.
 
     The INTENT of the variety is to avoid measuring a routing pattern that
-    repetitive text can produce: the owner measured on 2026-08-23 that
+    repetitive text can produce: measured on 2026-08-23,
     `n_cpu_moe 18` was crowned on filler while `n_cpu_moe 0` beat it by 24% on
     varied text (see the module comment above). Whether this particular text
     spreads any given MoE router is not measured here — no engine is run by this
@@ -212,7 +212,7 @@ def _recorded_depth(value) -> int | None:
     with: a positive, non-bool int. None, 0 and negatives all mean "no depth
     was recorded" — `run_bench` already treats a falsy depth as depth-less, so
     persisting the raw value would let ``"depth" in measured`` disagree with
-    `measured_depth` (D1d).
+    `measured_depth`.
     """
     if isinstance(value, bool) or not isinstance(value, int) or value <= 0:
         return None
@@ -267,7 +267,7 @@ def run_bench(port: int, prompt_tokens: int = 2048, gen_tokens: int = 128,
         timeout=1800)
     r.raise_for_status()
     t = r.json().get("timings")
-    # AUDIT F08-7: "the engine answered but did not report timings" used to be
+    # "The engine answered but did not report timings" used to be
     # collapsed into "the engine measured 0 tokens/s", with ok=True set from "no
     # exception". A build/proxy that omits timings then made every sweep row read
     # 0.0 while looking successful — and `crowned_row` could crown one, writing
@@ -300,8 +300,7 @@ def _is_moe(plan) -> bool:
 
     `n_cpu_moe > 0` was the test, so a MoE with every expert on the card was
     swept as a dense model: no graphics-queue row and no moe-more-offload row,
-    though the all-resident plan is the one most likely to be paging
-    (REVIEW-2026-11)."""
+    though the all-resident plan is the one most likely to be paging."""
     if plan.flags.n_cpu_moe > 0:
         return True
     try:
@@ -414,7 +413,7 @@ def calibration_key(model: str, quant: str, backend: str) -> str:
 
 
 def legacy_key(model: str, quant: str, backend: str) -> str:
-    """The key used before R3-CAL-1: model:quant:backend, no hardware.
+    """The key used before hardware identity: model:quant:backend, no hardware.
 
     Kept because entries written under it are still valid ON THE MACHINE THAT
     WROTE THEM — discarding every existing calibration on upgrade would make the
@@ -440,7 +439,7 @@ def calibration_entry(cal: dict, model: str, quant: str,
 def _base_calibration_key(k: str) -> str:
     """`model:quant:backend:<hardware digest>` -> `model:quant:backend`.
 
-    The identity digest is appended to the key (R3-CAL-1), so pruning has to
+    The identity digest is appended to the key, so pruning has to
     strip it to know WHICH model an entry belongs to. A legacy key has no
     trailing digest and is returned unchanged.
     """
@@ -450,12 +449,12 @@ def _base_calibration_key(k: str) -> str:
 def prune_calibration(cal: dict, keep_per_identity: int = 1) -> dict:
     """Keep only the newest `keep_per_identity` entries per (model, identity).
 
-    R3-CAL-2. This grouped by HARDWARE IDENTITY ALONE, so `keep_per_identity=1`
-    kept exactly ONE entry per GPU — across every model on it. Calibrating a
-    second model therefore evicted the first model's row, and because
+    Grouping by HARDWARE IDENTITY ALONE would be wrong: `keep_per_identity=1`
+    would keep exactly ONE entry per GPU, across every model on it. Calibrating a
+    second model would then evict the first model's row, and because
     `save_calibration` prunes unconditionally on every save, two models on one
-    card oscillated: each save destroyed the other's measurement, so neither
-    ever stayed calibrated and the expensive first-load sweep re-ran forever.
+    card would oscillate: each save would destroy the other's measurement, so
+    neither ever stayed calibrated and the expensive first-load sweep re-ran forever.
 
     The unit that may accumulate is "this model, measured on this hardware", so
     that is the grouping key. The identity stays in it because the point of the
@@ -514,15 +513,15 @@ def save_calibration(key: str, measured: dict, flags: dict | None = None,
     # kept being applied. `schema` marks entries that carry this; anything
     # without it is from before and is read leniently.
     entry["schema"] = 3
-    # R3-ENG-6: the MEASURED build, via the backend this calibration was taken on.
-    # Recording the manifest string here made this field useless: calibration_stale
-    # compared it against the same manifest string, so an engine change could never
-    # invalidate anything. On the owner's machine the fork in `rocm/` was labelled
-    # `b9867` for exactly this reason.
+    # The MEASURED build, via the backend this calibration was taken on.
+    # Recording the manifest string here would make this field useless:
+    # calibration_stale compares it against the same manifest string, so an engine
+    # change could never invalidate anything (a fork in `rocm/` was once labelled
+    # `b9867` for exactly this reason).
     # `engine` is the measured build of the binary that produced the numbers,
     # when the caller has it — a registered engine is not the backend's pin.
     entry["engine"] = engine or _engine_version(backend)
-    # R3-CAL-1: WHICH CARD. Without it a 3090 silently inherits a 4090's number,
+    # WHICH CARD. Without it a 3090 silently inherits a 4090's number,
     # which is the failure mode that is invisible rather than loud. The identity is
     # recorded as a field as well as being part of the key so a stale entry can
     # explain itself instead of just being absent.
@@ -543,7 +542,7 @@ def save_calibration(key: str, measured: dict, flags: dict | None = None,
     entry["date"] = datetime.date.today().isoformat()
     cal[key] = entry
     cal = prune_calibration(cal)
-    # R3-STORE-1: atomic. A torn calibration.json used to load as `{}`, and the
+    # Atomic write. A torn calibration.json used to load as `{}`, and the
     # NEXT save wrote that `{}` back plus one entry — so one interrupted write
     # destroyed every other measured model, permanently.
     atomic_write_json(calibration_path(), cal)
@@ -567,7 +566,7 @@ def calibration_stale(entry: dict, vram_used_mb: float | None,
     is holding VRAM. A calibration taken while a browser held 4GB describes a
     machine that no longer exists once the browser closes.
 
-    R3-CAL-1 adds two more ways to be stale, and they are NOT the same:
+    Hardware identity adds two more ways to be stale, and they are NOT the same:
       * a different CARD (hard) — the number is about other hardware entirely;
       * the same card under a new DRIVER (soft) — real, but a re-measure rather
         than a discard. A driver update made non-FA PP 5% and FA 15% faster.
@@ -616,7 +615,7 @@ def is_calibrated(model: str, quant: str, backend: str, flags=None) -> bool:
     """True once a model+quant+backend has been auto-tuned on THIS HARDWARE —
     so first-load calibration runs exactly once, never on every load.
 
-    R3-CAL-1: the lookup is identity-aware, so a calibration measured on another
+    The lookup is identity-aware, so a calibration measured on another
     GPU does not count as calibrated here. The legacy key is still honoured for
     the machine that wrote it, which is why this is not simply a key change.
 
@@ -711,7 +710,7 @@ def _log_rows(plan, rows: list[dict], best: dict | None) -> None:
             # Omit rather than null: "no depth recorded" must not be spelled the
             # same way as a recorded value (see BenchResult.as_measured). The
             # gate is `measured_depth`'s predicate, so a non-positive depth the
-            # sweep was handed is not written as a "recorded" one (D1d).
+            # sweep was handed is not written as a "recorded" one.
             recorded = _recorded_depth(r.get("depth"))
             if recorded is not None:
                 entry["depth"] = recorded
@@ -742,9 +741,9 @@ def _engine_version(backend: str = "") -> str:
     """Which llama.cpp build produced these numbers. A calibration measured on
     one engine is not evidence about another, and nothing recorded this.
 
-    R3-ENG-6: takes the backend because the builds on disk can differ per backend —
-    on the owner's machine `rocm` held a third-party fork while `vulkan`/`cpu` held
-    the pin — and `server_ops.engine_version` now measures the binary rather than
+    Takes the backend because the builds on disk can differ per backend (a
+    `rocm` install may hold a third-party fork while `vulkan`/`cpu` hold the
+    pin), and `server_ops.engine_version` now measures the binary rather than
     returning the manifest string.
     """
     try:
@@ -754,7 +753,7 @@ def _engine_version(backend: str = "") -> str:
         return ""
 
 
-# C11: engine env vars that turn OFF a quality-preserving default. A sweep
+# Engine env vars that turn OFF a quality-preserving default. A sweep
 # scores tokens/sec only, so a row carrying one of these may be MEASURED but
 # must not be crowned — and so never persisted into calibration, which
 # `resolve()` then applies to EVERY later launch.
@@ -834,7 +833,7 @@ def _effective_env(plan_flags, override: dict) -> dict:
 def _effective_flags(plan_flags, override: dict):
     """The flags a trial ACTUALLY runs with.
 
-    DR3-2: a guard that inspects the OVERRIDE alone is blind to a value the PLAN
+    A guard that inspects the OVERRIDE alone is blind to a value the PLAN
     already carries. That matters for the KV cache type:
     `cache_type_k`/`cache_type_v` are in `resolve._CALIBRATION_PLACEMENT_KEYS`,
     so a calibration row (written when the slug was not yet known to be
@@ -866,7 +865,7 @@ def crowned_row(rows: list[dict],
     speculation config must beat the best non-spec row decisively or the
     non-spec row is crowned instead.
 
-    The quality gate (C11): a row that carries a quality-degrading env lever is
+    The quality gate: a row that carries a quality-degrading env lever is
     not a candidate at all unless `allow_quality_levers` is set. Both readers
     call this with the default, so the winner the CLI announces and the flags
     `run_sweep` saves cannot disagree.
@@ -912,11 +911,11 @@ def sweep_configs(base: ComboFlags, moe: bool,
     """Flag-override sets to A/B on this machine. Baseline first; each entry is
     a partial ComboFlags update. Axes come from the RDNA4 findings: FA gates the
     fast KV path, symmetric KV precision, prefill batch, Vulkan coopmat,
-    host-side KV-op placement (C2 `--no-op-offload`), attention-rotation
-    disabling (C11 `LLAMA_ATTN_ROT_DISABLE`), and (MoE only) graphics-queue +
+    host-side KV-op placement (`--no-op-offload`), attention-rotation
+    disabling (`LLAMA_ATTN_ROT_DISABLE`), and (MoE only) graphics-queue +
     offload depth.
 
-    Whether the C11 axis may be TRIALLED and whether its row may be CROWNED are
+    Whether the rotation axis may be TRIALLED and whether its row may be CROWNED are
     decided by `run_sweep` (tools-capable models drop it; no model crowns it
     without an explicit opt-in), not here — this function only lists the axes.
     """
@@ -926,7 +925,7 @@ def sweep_configs(base: ComboFlags, moe: bool,
     cfgs.append(("kv-q4", {"cache_type_k": "q4_0", "cache_type_v": "q4_0"}))
     cfgs.append(("batch-big", {"batch": 16384, "ubatch": 2048}))
     cfgs.append(("coopmat-off", {"env": {"GGML_VK_DISABLE_COOPMAT": "1"}}))
-    # C2: keep the KV KQ/KQV ops on the CPU (llama.cpp `--no-op-offload`). Same
+    # Keep the KV KQ/KQV ops on the CPU (llama.cpp `--no-op-offload`). Same
     # class as the driver env toggles above — a per-machine placement lever whose
     # direction on RDNA4 is a measurement, not a derivation. The engine accepts
     # it at both pins and its compiled default is op-offload ON, so the OFF case
@@ -935,8 +934,8 @@ def sweep_configs(base: ComboFlags, moe: bool,
     # NOT in quick_configs: a default load must not change. See
     # ComboFlags.no_op_offload for the upstream URLs/lines and the PREDICTION.
     cfgs.append(("no-op-offload", {"no_op_offload": True}))
-    # C11: disable the Hadamard attention rotation. There is NO argv flag for
-    # this at either pin — only the env `LLAMA_ATTN_ROT_DISABLE` — so unlike C2
+    # Disable the Hadamard attention rotation. There is NO argv flag for
+    # this at either pin — only the env `LLAMA_ATTN_ROT_DISABLE` — so unlike the KV-op axis
     # it is trialled through the engine-spawn env (`ComboFlags.env`), exactly
     # like the GGML_VK_* driver toggles above. Provenance:
     #   PrismML-Eng/llama.cpp@87268f77 src/llama-kv-cache.cpp L316-326
@@ -947,7 +946,7 @@ def sweep_configs(base: ComboFlags, moe: bool,
     # LLAMA_ARCH_DEEPSEEK32 / DEEPSEEK4 / GLM_DSA / DOTS3NOTE, when
     # n_embd_head_k_full == indexer_head_size, `attn_rot_k` is forced back to
     # true AFTER the `!attn_rot_disable` expression — so on those archs this
-    # axis disables only V rotation. The general path above is what the owner's
+    # axis disables only V rotation. The general path above is what the
     # current load runs.
     # `getenv` returning null is the engine default, so the OFF case sets
     # nothing at all and every pre-existing trial's child environment is
@@ -996,9 +995,9 @@ def quick_configs(base: ComboFlags, moe: bool,
     cfgs.append(("coopmat-off", {"env": {"GGML_VK_DISABLE_COOPMAT": "1"}}))
     if moe:
         cfgs.append(("gfxqueue-on", {"env": {"GGML_VK_ALLOW_GRAPHICS_QUEUE": "1"}}))
-    # NOTE: the C2 `--no-op-offload` axis is deliberately NOT in the first-load
+    # NOTE: the `--no-op-offload` axis is deliberately NOT in the first-load
     # set either: it is a sweep-only trial, so a default load's argv is unchanged
-    # whether or not the sweep has ever been run. The C11 `LLAMA_ATTN_ROT_DISABLE`
+    # whether or not the sweep has ever been run. The `LLAMA_ATTN_ROT_DISABLE`
     # axis is omitted for the same reason, and because it is a quality lever: a
     # default load must not acquire it.
     # NOTE: spec-mtp trials deliberately NOT in the auto first-load set.
@@ -1013,7 +1012,7 @@ def quick_configs(base: ComboFlags, moe: bool,
 def _drop_uncalibratable(flags, configs) -> list:
     """The configs `run_sweep` drops on a tools-capable model.
 
-    C11 + DR3-2: a trial that would actually run q4_0 KV or a quality-degrading
+    A trial that would actually run q4_0 KV or a quality-degrading
     env lever is not trialled. ONE predicate, because the sweep's drop guard and
     the "nothing to calibrate" decision below must not be two rules that can
     drift: the decision is exactly "this filter keeps nothing".
@@ -1089,7 +1088,7 @@ def run_sweep(plan: RunPlan, exe, model_path, port: int = 11601,
     a sweep can A/B at a FILLED window rather than the almost-empty one a short
     prompt leaves (see `run_bench`).
 
-    Quality levers (C11): a config that flips a quality-degrading engine env var
+    Quality levers: a config that flips a quality-degrading engine env var
     (`_carries_quality_env_lever`) is treated like the q4_0 KV cache is on a
     tools-capable model — it is not crowned, and so never persisted into
     calibration and applied to every later launch. On a tools-capable model it
@@ -1103,7 +1102,7 @@ def run_sweep(plan: RunPlan, exe, model_path, port: int = 11601,
     # launch. Calibration replay hands `rigma sweep` whatever was crowned
     # before - possibly on an older copy of this file, or hand-edited - and
     # every trial, the baseline included, inherits plan.flags. draft-mtp on a
-    # gguf without the MTP tensors resets the Vulkan driver (REVIEW-2026-11).
+    # gguf without the MTP tensors resets the Vulkan driver.
     from .spec_decode import TARGET_HEAD
     head = TARGET_HEAD.get(plan.flags.spec_type)
     if head and head not in _sweepable_caps(plan):
@@ -1116,13 +1115,13 @@ def run_sweep(plan: RunPlan, exe, model_path, port: int = 11601,
     # own function-calling docs warn extreme KV quantization significantly
     # degrades tool calling, and the sweep scores tokens/sec only — it would
     # trade a silent quality regression for a speed win. (Mirrors the
-    # registry's DeltaNet q8_0 cache policy.) C11's rotation env toggle is the
+    # registry's DeltaNet q8_0 cache policy.) The rotation env toggle is the
     # same class of hazard through the child environment, so it is dropped here
     # too; on a non-tools model `crowned_row` still refuses to crown it.
-    # C11-nits: ask about the EFFECTIVE env (`_effective_env`), not the override
+    # Ask about the EFFECTIVE env (`_effective_env`), not the override
     # alone — the plan may already carry the lever (a merged calibration row),
     # in which case every env-less override would inherit it.
-    # DR3-2: and ask about the EFFECTIVE flags for the cache type, for exactly
+    # Ask about the EFFECTIVE flags for the cache type, for exactly
     # the same reason — the plan may already carry q4_0 (it is a calibration
     # placement key), in which case every override that does not itself name a
     # cache type would run the cache this guard exists to avoid. The filter is
@@ -1158,7 +1157,7 @@ def run_sweep(plan: RunPlan, exe, model_path, port: int = 11601,
         # `depth` is added only when one was requested: a depth-less row must not
         # carry a null that a reader could mistake for a recorded value, and a
         # non-positive one is depth-less too (`run_bench` ignores it), so it is
-        # gated on the same predicate `measured_depth` reads back with (D1d).
+        # gated on the same predicate `measured_depth` reads back with.
         base = {"label": label, "flags": override,
                 "filler": FILLER_GENERATION}
         recorded = _recorded_depth(depth)
@@ -1213,7 +1212,7 @@ def auto_calibrate(plan: RunPlan, exe, model_path, port: int = 11601,
     ident = _identity_cache_key(plan.backend)
     _, entry = calibration_entry(load_calibration(), plan.model_slug,
                                 plan.gguf.quant, plan.backend)
-    # R3-CAL-1: an entry measured on other hardware is not a calibration for this
+    # An entry measured on other hardware is not a calibration for this
     # one. Ignore it (rather than erroring) and re-measure.
     if entry and hwid.hard_mismatch(entry, ident):
         entry = {}

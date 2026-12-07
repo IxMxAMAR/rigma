@@ -1,6 +1,6 @@
 """The Models page's fit + quality columns.
 
-Owner report 2026-07-30: 21 quants offered with nothing but a file size to
+Reported 2026-07-30: 21 quants offered with nothing but a file size to
 choose between them, no "does this fit my VRAM", no context per quant, and one
 model whose three rows all read "GGUF".
 """
@@ -157,14 +157,14 @@ def test_fit_is_computed_when_a_profile_is_given(tmp_path, monkeypatch):
     assert small["fit"]["speed"] in ("gpu", "light", "offload")
     assert huge["fit"]["ok"] is False          # 60GB on a 16GB card
     assert huge["fit"]["speed"] == "no"
-    # ... and a genuine "does not fit" is NOT marked as a broken fit (06R3-7)
+    # ... and a genuine "does not fit" is NOT marked as a broken fit
     assert "error" not in huge["fit"]
     assert card["recommended"] == "Q4_K_M"     # the only one that runs
 
 
 def test_a_fit_exception_is_recorded_not_rendered_as_no_profile(
         tmp_path, monkeypatch, caplog):
-    """06R3-7: `except Exception: pass` left `fits` as `[{} for _ in ggufs]`,
+    """`except Exception: pass` left `fits` as `[{} for _ in ggufs]`,
     which renders exactly like "no profile was passed" — so a KeyError inside
     the fit arithmetic was invisible on the page AND in the log. The rows must
     carry an explicit failure, and the exception must be logged."""
@@ -378,7 +378,7 @@ def test_overrides_never_mutate_the_shared_spec():
 
 def test_a_prefixed_label_still_finds_its_format():
     """jaromer ships RVN-Q6_K.gguf. Demanding an exact table match left every
-    row of that repo showing an em dash (owner, 2026-07-30). Enumerating every
+    row of that repo showing an em dash (2026-07-30). Enumerating every
     quanter's invented prefix is a losing race, so the format token is found
     INSIDE the label."""
     for label, want in [("RVN-Q6_K", "Q6_K"), ("Q4_K_M (RVN)", "Q4_K_M"),

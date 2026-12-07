@@ -34,7 +34,7 @@ def _profile(vram=16368, ram_free=9100):
                            disk_free_gb=400.0)
 
 
-# --- F17: a calibration is evidence about one machine state ------------------
+# --- a calibration is evidence about one machine state ------------------
 
 _COMBO_KEY = "qwen3.6-35b-a3b:UD-Q3_K_XL:vulkan"
 
@@ -95,7 +95,7 @@ def test_a_placement_measured_at_another_context_is_not_replayed(home, monkeypat
 def test_a_placement_measured_on_another_engine_is_not_replayed(home, monkeypatch):
     from rigma import server_ops
     monkeypatch.setattr(probe, "gpu_used_mb", lambda: 1100.0)
-    # R3-ENG-6: engine_version now takes the backend, because the builds on disk can
+    # engine_version now takes the backend, because the builds on disk can
     # differ per backend. The stub has to accept it or the lookup raises, falls back
     # to "" and silently disables the very check under test.
     monkeypatch.setattr(server_ops, "engine_version", lambda backend="": "b9867")
@@ -121,7 +121,7 @@ def test_an_unreadable_vram_counter_does_not_retire_the_calibration(
     assert plan.origin.endswith("+calibrated")
 
 
-# --- F19: the second, window-sized KV cache ----------------------------------
+# --- the second, window-sized KV cache ----------------------------------
 
 class _SwaSpec(ModelSpec):
     """A ModelSpec carrying the windowed geometry `gguf_meta` now reads.
@@ -237,7 +237,7 @@ def test_a_file_with_no_sliding_window_reports_none(tmp_path):
     assert f["swa_layers"] == 0 and f["swa_window"] == 0
 
 
-# --- F20: an iGPU's system RAM is not video RAM ------------------------------
+# --- an iGPU's system RAM is not video RAM ------------------------------
 
 def _raw(name, vram_mb, vendor_id=0x1002, device_type=None):
     d = {"vendor_id": vendor_id, "name": name, "vram_mb": vram_mb}
@@ -279,7 +279,7 @@ def test_an_igpu_only_machine_keeps_its_igpu():
     assert len(p.gpus) == 1 and p.primary_gpu.vendor == "intel"
 
 
-# --- F21: a model smaller than the floor ------------------------------------
+# --- a model smaller than the floor ------------------------------------
 
 def _small_ctx_registry(native_ctx=2048, size_gb=1.0):
     spec = ModelSpec(slug="tiny", family="llama", kind="dense", n_layers=22,

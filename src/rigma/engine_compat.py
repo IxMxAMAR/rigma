@@ -1,4 +1,4 @@
-"""Can this engine load this model? Ask the file, before launching (R3-ENG-2).
+"""Can this engine load this model? Ask the file, before launching.
 
 The failure this exists for:
 

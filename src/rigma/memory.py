@@ -89,7 +89,7 @@ def _eviction_key(m: dict):
 def _cap_rows(rows: list[dict], cap: int = MAX_PITFALLS) -> bool:
     """Bound EVERY kind, not just pitfalls. True when anything was evicted.
 
-    AUDIT 10-10: the cap was written for pitfalls only, and the technique path
+    The cap was written for pitfalls only, and the technique path
     (one `"When stuck: " + tech` per advisor-assisted step, serve.py) was added
     later without one. Techniques therefore accumulated forever, and every
     `retrieve` re-scored the whole unbounded list on each step change.
@@ -105,7 +105,7 @@ def _cap_rows(rows: list[dict], cap: int = MAX_PITFALLS) -> bool:
             rows.remove(victim)
             evicted = True
             # ids, never rule text: these lines reach the console and the
-            # detached log at INFO (REVIEW-2026-11 serve-security-1)
+            # detached log at INFO
             log.info("memory: %s cap reached, evicted %s", kind,
                      victim.get("id"))
     return evicted
@@ -121,7 +121,7 @@ _UNC_PATH = re.compile(r"\\\\[^\\]+\\")
 # quadratic backtrackers on a long token containing no dot / no "(" — the
 # second one worse than the first. `looks_like_raw_trace` runs on every stored
 # rule and every edit, and the store is fed by a local model, so the length is
-# not something a caller controls. Measured on this box (AUDIT R3-10-11), on a
+# not something a caller controls. Measured on one machine, on a
 # 200 000-char run of "A": 76 s for the filename pattern and 130 s for the call
 # pattern, synchronously on whichever thread called add()/update(). The leading
 # \b is what removes the ambiguity — a token can only start at a word boundary
@@ -306,7 +306,7 @@ class MemoryStore:
         # writers exist: serve.py dispatches scoring through to_thread into
         # tools.py, and asyncio.ensure_future runs add_consolidated alongside.
         self._lock = threading.RLock()
-        # AUDIT 10-1r: the same read-modify-write is also reachable from a
+        # The same read-modify-write is also reachable from a
         # second PROCESS, which the RLock cannot see. Held for the whole
         # transaction, and re-entrant within one thread (add_consolidated holds
         # it while calling add) via the depth counter.
@@ -423,7 +423,7 @@ class MemoryStore:
         # Held across the read AND the write: two threads that both read the
         # file and then both write it back lose one add entirely. A plain
         # interleaving, single event loop or not. _xlock also takes the
-        # cross-process file lock (AUDIT 10-1r).
+        # cross-process file lock.
         with self._xlock():
             rows = self.all()
             for r in rows:
@@ -438,7 +438,7 @@ class MemoryStore:
                    "kind": kind, "text": text, "status": "draft",
                    "seen_count": 1, "outcome_score": 0,
                    "vec": embed_one(text, purpose="doc"),
-                   # R3-MEM-1: WHICH embedding space `vec` lives in. A row with no
+                   # WHICH embedding space `vec` lives in. A row with no
                    # tag predates this and is still compared (the length check
                    # covers the case that actually breaks); a tagged row from a
                    # different embedder is not, because a cosine across two
@@ -446,7 +446,7 @@ class MemoryStore:
                    "embed": _embedder_name,
                    "born": time.time(), "last_seen": time.time(), **extra}
             rows.append(rec)
-            # AUDIT 10-10: bounded for EVERY kind, with the same least-proven
+            # Bounded for EVERY kind, with the same least-proven
             # eviction key. Nothing but this new line changed if nothing was
             # evicted, so append it (O(1)) instead of rewriting the whole store
             # on every add — the cost used to grow with the store.
@@ -526,12 +526,12 @@ class MemoryStore:
             hit.update(changes)
             if "text" in changes:
                 hit["vec"] = embed_one(hit["text"], purpose="doc")
-                # R3-MEM-1: a recomputed vector belongs to the LIVE space, so the
+                # A recomputed vector belongs to the LIVE space, so the
                 # tag has to move with it. Without this an edited row would keep
                 # the old tag and be refused against its own new vector.
                 hit["embed"] = _embedder_name
             hit["edited"] = time.time()
-            # AUDIT R3-10-15: an edit that changes `kind` moves a row into
+            # An edit that changes `kind` moves a row into
             # another kind's group, and nothing re-applied that kind's cap. The
             # store then sat one row over, and the NEXT add evicted two rows to
             # get back under it — one more rule silently dropped than the cap
@@ -611,8 +611,8 @@ def store_for(path: str | Path) -> MemoryStore:
 # --- embeddings (optional, never load-bearing) -------------------------------
 
 # Providers in preference order. nomic-embed-text-v1.5 is the research pick
-# (task prefixes match the short-rule/long-query asymmetry; owner authorised
-# its download 2026-07-20); bge-small is the fallback already on disk from
+# (task prefixes match the short-rule/long-query asymmetry;
+# first downloaded 2026-07-20); bge-small is the fallback already on disk from
 # Raggity. STRICTLY offline at import: HF_HUB_OFFLINE is set before fastembed
 # loads, so this module itself can never start a download — a missing model
 # means lexical-only, which is a working (if weaker) retrieval mode, not an
@@ -622,7 +622,7 @@ _embedder = None
 _embedder_tried = False
 # Which of `_EMBED_MODELS` actually loaded, or "" when none did.
 #
-# R3-MEM-1: a stored `vec` carried no record of the embedder that produced it,
+# A stored `vec` carried no record of the embedder that produced it,
 # and the preference list has TWO entries. So a machine that lost its cached
 # nomic (a cleared TEMP, an offline HF cache) silently fell back to bge — and
 # then every memory written by the first was compared against queries embedded by
@@ -649,7 +649,7 @@ def _cache_has_model(path: str) -> bool:
 
     fastembed's own layout: `models--<org>--<name>/` for a HuggingFace fetch, or
     `<name>.tar.gz` for the GCS path it logs about. Either counts. An empty
-    directory does NOT — `%TEMP%\\fastembed_cache` exists on this machine and
+    directory does NOT — `%TEMP%\\fastembed_cache` exists on typical Windows machines and
     holds nothing, and treating "the folder is there" as "the model is there" is
     what let the fallback stay invisible.
     """
@@ -668,7 +668,7 @@ def _embed_cache_dir() -> str:
 
     It used to be `%TEMP%/fastembed_cache`, and %TEMP% is exactly the directory
     Windows empties — Storage Sense, Disk Cleanup, and "delete temporary files"
-    during an update. The nomic model the owner authorised on 2026-07-20 was
+    during an update. The nomic model downloaded on 2026-07-20 was
     simply gone on 2026-10-23, and nothing said so: retrieval dropped to
     lexical-only behind four ERROR lines from fastembed. A 500 MB model is not a
     temporary file, so it belongs beside `models/` and `engines/` where the rest
@@ -711,7 +711,7 @@ def _quiet_fastembed_logs() -> None:
     whatever level the process configured. On a machine whose TEMP was cleared
     that is four red ERROR lines at startup for the exact state this module
     calls supported: "lexical-only, which is a working (if weaker) retrieval
-    mode, not an error". The owner read them as a failure, which is the right
+    mode, not an error". Users read them as a failure, which is the right
     reading of an ERROR line and the wrong reading of this situation.
 
     So the probe runs quiet and the outcome is reported ONCE, in Rigma's own
@@ -744,7 +744,7 @@ def get_embedder():
         for name in _EMBED_MODELS:
             try:
                 _embedder = TextEmbedding(name, cache_dir=cache)
-                _embedder_name = name       # R3-MEM-1: remember WHICH space
+                _embedder_name = name       # remember WHICH space
                 log.info("memory: dense retrieval via %s", name)
                 break
             except Exception as e:
@@ -765,7 +765,7 @@ def get_embedder():
 def embedder_name() -> str:
     """Which embedding space is live, or "" for lexical-only.
 
-    R3-MEM-1. Stored vectors are tagged with this so a row written under one
+    Stored vectors are tagged with this so a row written under one
     embedder is never compared against a query embedded by another."""
     get_embedder()
     return _embedder_name
@@ -794,7 +794,7 @@ def embed_one(text: str, purpose: str = "doc") -> list | None:
 def _cos(a, b, *, tag_a: str = "", tag_b: str = "") -> float:
     """Cosine similarity, or 0.0 when the two vectors are not comparable.
 
-    R3-MEM-1: `zip` stops at the shorter input, so two vectors of DIFFERENT
+    `zip` stops at the shorter input, so two vectors of DIFFERENT
     lengths were silently compared element-wise over the overlap and the result
     was treated as a real similarity. Combined with the untagged embedder that
     meant a fallback from nomic (768-d) to bge (384-d) produced a cosine over the
@@ -897,7 +897,7 @@ def retrieve(rows: list[dict], query: str, kinds: tuple = ("pitfall",
             # the moment dense was available — injecting garbage that then got
             # falsely punished by outcome scoring. Subtract the ambient
             # baseline so zero means "unrelated", not "orthogonal".
-            # R3-MEM-1: the row records the embedder that wrote it, and a row
+            # The row records the embedder that wrote it, and a row
             # from a different space scores on the lexical half alone.
             s += 0.5 * max(0.0, (_cos(qv, r["vec"], tag_a=_embedder_name,
                                       tag_b=str(r.get("embed") or ""))
@@ -1039,7 +1039,7 @@ def score_memories(store: MemoryStore, ids: list[str], delta: int,
     the fourth tiebreak when evicting at the cap. An unused memory is retired by
     nothing but the cap and the Memory UI's delete button. Said plainly here
     because a comment describing a safeguard that does not exist is worse than
-    no comment: it is the reason nobody went looking (audit 2026-08-18).
+    no comment: it is the reason nobody went looking.
 
     Graduation rides on the same signal: a draft that helped a run OTHER than
     the one that wrote it has proven it generalises, which is the exact claim
@@ -1050,7 +1050,7 @@ def score_memories(store: MemoryStore, ids: list[str], delta: int,
         # lock across the whole read-modify-write: scoring read the file, then
         # wrote the snapshot back, so a +1 committed while add_consolidated
         # awaited the conflict gate was silently clobbered. _xlock adds the
-        # cross-process file lock (AUDIT 10-1r).
+        # cross-process file lock.
         with store._xlock():
             rows = store.all()
             hit = False
@@ -1138,7 +1138,7 @@ async def add_consolidated(store: MemoryStore, kind: str, text: str,
     # row during the gate — `await complete(...)` can take 1-120 s. The id is
     # stable, so the row found under the lock may now say something else
     # entirely, and a CONFLICT verdict applied to it would retire or demote a
-    # rule on the strength of a comparison that was never true (10-R3-16).
+    # rule on the strength of a comparison that was never true.
     # The lock is deliberately NOT held across `complete`: that is I/O, and
     # every writer in both processes would block behind it. Instead the
     # nomination is re-validated here — same id AND same text — and a

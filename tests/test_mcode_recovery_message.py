@@ -1,4 +1,4 @@
-"""R6-ACP-REACH: the code told a stuck user that the fix does not exist.
+"""The code told a stuck user that the fix does not exist.
 
 TWO DEFECTS, both about the product asserting something false.
 

@@ -93,8 +93,8 @@ def test_linux_python_313_on_amd_is_blocked_too(monkeypatch):
 
 
 def test_linux_python_312_on_gfx1201_is_runnable(monkeypatch):
-    """The owner's card (RX 9070 XT = gfx1201) IS on vLLM's supported ROCm
-    list — the blocker on this machine is Windows, not the GPU."""
+    """The user's card (RX 9070 XT = gfx1201) IS on vLLM's supported ROCm
+    list — the blocker is Windows, not the GPU."""
     _probe(monkeypatch, os_name="linux", python=(3, 12), executable="/usr/bin/vllm",
            arch="gfx1201", glibc=(2, 39))
     av = engines.vllm_availability()
@@ -479,7 +479,7 @@ def test_the_launch_loop_returns_a_handle_when_health_answers(tmp_path, monkeypa
 def test_a_crashing_launch_reports_the_log_tail_and_the_real_cause(tmp_path, monkeypatch):
     """The readiness failure has to carry the engine's own words plus the one
     sentence that turns them into a diagnosis — the llama.cpp path learned this
-    the hard way (AUDIT F15-3's neighbours)."""
+    the hard way."""
     monkeypatch.setenv("RIGMA_HOME", str(tmp_path))
     argv = engines.vllm_argv("Qwen/Qwen3-8B", port=11499)
     with pytest.raises(RuntimeError) as e:

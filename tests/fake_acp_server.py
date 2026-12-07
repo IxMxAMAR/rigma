@@ -1,7 +1,7 @@
 """A scripted `mcode acp` server, for testing Rigma's ACP client.
 
 WHY A FAKE AND NOT THE REAL THING. The real server answers `session/prompt` by
-calling a model, and the user's standing order forbids loading one. So the client's
+calling a model, and the tests must not load a model. So the client's
 transport is exercised against this: a real child process, real pipes, real
 newline-delimited JSON-RPC, real bidirectional requests — everything except the
 model.
@@ -206,7 +206,7 @@ def main(argv: list[str]) -> int:
              #   function po(e){let t=e._meta?.["minimax-code/extensions"];
              #     return t===!0||oh(t)&&t.version===1&&t.notifications===!0}
              "extensions_enabled": False,
-             # R6-ACP-TURN: the resume surface. `resume_renames` makes the server
+             # The resume surface. `resume_renames` makes the server
              # answer with a DIFFERENT id than the one asked for, which the real
              # server may do and which a client trusting its own id would miss.
              # `resume_unknown` errors an id the server does not have, so the

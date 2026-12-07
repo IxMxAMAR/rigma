@@ -4,7 +4,7 @@
 anything outside `runs.PROFILES` to "all" — the profile that grants the full
 network and delete surface. A typo, or a client that sent "read-only", therefore
 started the MOST permissive run and was told nothing. The default when the field
-is ABSENT stays "all" (the owner's OD-1 choice); a value that is PRESENT must be
+is ABSENT stays "all" (the deliberate default); a value that is PRESENT must be
 one of the four names. `/api/runs` is the only route in serve.py that accepts a
 run profile (`POST /api/sessions/{sid}` cannot write `run_profile` — it is not
 in `sessions.MUTABLE_FIELDS`), so it is the only route this covers.
@@ -108,7 +108,7 @@ def test_an_unknown_profile_is_400_and_names_the_allowed_set(engine, bad):
 
 
 def test_an_absent_profile_still_defaults_to_all(engine):
-    """OD-1: the DEFAULT is the owner's and is unchanged. Absent means "all"."""
+    """The DEFAULT is unchanged. Absent means "all"."""
     c = _client(engine)
     r = c.post("/api/runs", json={"mission": "x", "budget_hours": 1})
     assert r.status_code == 200, r.text

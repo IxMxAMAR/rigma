@@ -1,6 +1,6 @@
 """A launch never pages a cache the fit rejected.
 
-The owner's model pins `q8_0` KV and the resolver's ladder was being defeated
+A user's model pins `q8_0` KV and the resolver's ladder was being defeated
 two ways at once:
 
   * `cache_type_policy.pinned` (documented as the Models-page EXPLORER's knob,
@@ -10,11 +10,11 @@ two ways at once:
 
 On a 16GB card at ctx 262144 that is 15,576MB against a 14,954MB budget:
 Windows/WDDM accepts the allocation, pages 622MB to system RAM and prints no
-error, and decode drops from 54.5 t/s to ~12.6 (findings-r3/36). These tests
+error, and decode drops from 54.5 t/s to ~12.6. These tests
 pin the corrected behaviour: the requested type is a CEILING, fitted in, and a
 step-down is reported rather than silent.
 
-Geometry is the owner's real model (Ternary-Bonsai-2-27B, qwen35 hybrid).
+Geometry is a real model (Ternary-Bonsai-2-27B, qwen35 hybrid).
 """
 import json
 import os
@@ -178,7 +178,7 @@ def env(tmp_path, monkeypatch):
 
 
 def test_perform_switch_yields_the_all_gpu_plan_and_a_notice(env):
-    """The owner's exact scenario: stored ctx 262144 + kv q8_0 on a 16GB card.
+    """A real scenario: stored ctx 262144 + kv q8_0 on a 16GB card.
     It must come up on q5_1 with every layer on the GPU, and say why."""
     reg, seen = env
     out = server_ops.perform_switch(SLUG, reg, _profile())
@@ -248,7 +248,7 @@ def test_an_unverified_backend_keeps_the_historical_ladder():
 
 
 def test_vulkan_at_262144_keeps_q5_1_and_rocm_steps_to_q4_0():
-    """The owner's numbers: 16GB card, model 6872MB, ctx 262144. On Vulkan q5_1
+    """Real numbers: 16GB card, model 6872MB, ctx 262144. On Vulkan q5_1
     fuses and fits fully (13,016MB against 14,954MB); on ROCm it cannot fuse, so
     the fit lands on q4_0 rather than putting attention on the CPU."""
     spec, prof = _spec(pinned=False), _profile()

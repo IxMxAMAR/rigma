@@ -1,6 +1,6 @@
 """The resolver, checked against configurations that were actually run.
 
-Every number here comes from a measured rung on the owner's RX 9070 XT
+Every number here comes from a measured rung on an RX 9070 XT
 (16,304 MiB, desktop holding ~1,095 MiB) on 2026-08-21. The point is that the
 planner must not refuse, or degrade, a configuration that demonstrably works:
 
@@ -103,8 +103,8 @@ def test_a_projector_that_will_not_be_loaded_is_not_reserved(profile, spec):
 
 
 def test_speculation_reserves_its_draft_cache(profile, spec):
-    """draft-mtp allocates a second KV cache for the draft head. Measured on
-    this machine at n=1: ~465 MiB (dedicated went 14,650 -> 15,549 for a file
+    """draft-mtp allocates a second KV cache for the draft head. Measured
+    at n=1: ~465 MiB (dedicated went 14,650 -> 15,549 for a file
     only 434 MiB larger). Planning without it produced a config that fit on
     paper and paged in practice."""
     from rigma.resolve import draft_cache_mb

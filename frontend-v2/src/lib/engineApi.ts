@@ -42,7 +42,7 @@ export interface ServerInfo {
    *
    *  Undefined/null when the record predates the field or the launch did not name
    *  one, and the UI must show NOTHING in that case rather than assume llama.cpp:
-   *  a wrong label here is worse than no label. (R3-VLLM-4) */
+   *  a wrong label here is worse than no label. */
   engine?: string | null;
   /** WHICH BINARY is serving — `{kind, name, path, source}`, or null.
    *
@@ -51,7 +51,7 @@ export interface ServerInfo {
    *  third-party build can now be selected over Rigma's pin when it is the only one
    *  that can load a model's tensor types — so "which engine is running" is no longer
    *  answerable from the version string. null for a record written before a launch
-   *  named its binary; show nothing rather than assume the pin. (R3-ENG-9) */
+   *  named its binary; show nothing rather than assume the pin. */
   engine_binary?: {
     kind: "registered" | "pinned";
     name: string;
@@ -83,7 +83,7 @@ export interface SwitchOption {
   reason: string;
 }
 
-/** R3-VLLM-4: what the Sidecar should say about the running engine, or null to
+/** What the Sidecar should say about the running engine, or null to
  *  say nothing.
  *
  *  Pure and separate from the component so it can be tested, which matters here
@@ -177,19 +177,19 @@ export interface Budget {
   over_mb: number;
   ctx: number;
   kv_type: string;
-  /** A2b: the recurrent-state term the fit charges for a hybrid's SSM/linear
+  /** The recurrent-state term the fit charges for a hybrid's SSM/linear
    *  attention buffers, times `LAUNCH_PARALLEL`. It was missing from this row,
    *  so a row could read "fits" while the fit it described offloaded a layer.
-   *  Optional because a server older than A2b does not send it. */
+   *  Optional because an older server does not send it. */
   rs_mb?: number;
-  /** A2d-budget: `true` when the model gives evidence of recurrent layers but
+  /** `true` when the model gives evidence of recurrent layers but
    *  no geometry to size them with, so `rs_mb` is an ESTIMATE (or a 0 charged
    *  for lack of evidence, not because there is nothing to allocate). A boolean
    *  BESIDE `rs_mb` on purpose — the term is still charged, and every numeric
    *  consumer of the row is untouched.
    *
    *  Optional, and ABSENT is its own state rather than a synonym for `false`:
-   *  a backend older than A2d-budget sends no marker, and a consumer must not
+   *  an older backend sends no marker, and a consumer must not
    *  read that silence as "measured" — `budgetHint` labels a charged term whose
    *  provenance is unstated instead of printing a bare figure. */
   rs_unknown?: boolean;
@@ -281,7 +281,7 @@ export interface LaunchDefaults {
   spec_type?: string | null;
   spec_n_max?: number | null;
   backend?: string | null;
-  /** C10: `-b`/`-ub`/`-ngl`. 0 on either batch field and -1 on `ngl` are the
+  /** `-b`/`-ub`/`-ngl`. 0 on either batch field and -1 on `ngl` are the
    *  "no opinion" sentinels, so a caller that means to CLEAR one sends null and
    *  not the sentinel. `-ngl 0` is a real request (every layer on the CPU). */
   batch?: number | null;
@@ -363,14 +363,14 @@ export interface EngineFinding {
   severity: "info" | "warn";
   message: string;
   count: number;
-  /** Observed in this machine's own logs, as opposed to matched best-effort
+  /** Observed in the engine's own logs, as opposed to matched best-effort
    *  from upstream reports. */
   confirmed_here: boolean;
   example: string;
 }
 
 /** The lifetime odometer, read from ~/.rigma/stats.json by serve.server_stats.
- *  `by_model` maps a model id to the tokens IT generated. The IMP-7 enrichment
+ *  `by_model` maps a model id to the tokens IT generated. The enrichment
  *  adds a pre-sorted `models[]` with a per-model turn count and a last-used
  *  stamp; all three are optional because an older server does not send them. */
 export interface UsageStats {
@@ -388,7 +388,7 @@ export interface UsageStats {
  *  It is the new server state plus, when the switch had something to say, a
  *  `notice` — today the KV-cache restore being refused (server_ops.py:856-874).
  *  Both routes returned it all along; `j<unknown>` erased it and every caller
- *  discarded the value, so the sentence never reached the screen (A8c). */
+ *  discarded the value, so the sentence never reached the screen. */
 export interface SwitchResult {
   notice?: string;
   [k: string]: unknown;
@@ -427,10 +427,10 @@ export const engineApi = {
   /** Read from the WHOLE log, not the tail: these land in the first few hundred
    *  lines of a launch and are long gone by the time anyone looks. */
   findings: () => j<{ findings: EngineFinding[] }>("GET", "/api/server/findings"),
-  /** Lifetime tokens/turns and the per-model split (IMP-7). */
+  /** Lifetime tokens/turns and the per-model split. */
   stats: () => j<UsageStats>("GET", "/api/server/stats"),
   log: async (lines = 120): Promise<string> => {
-    // R3-UI-2: this resolved to "" on a non-ok response, and "" is exactly what
+    // This resolved to "" on a non-ok response, and "" is exactly what
     // an EMPTY log looks like. The caller then rendered "(empty)" with no
     // explanation, contradicting its own comment ("a read failure leaves the
     // previous text rather than blanking the panel"). A read that failed is not

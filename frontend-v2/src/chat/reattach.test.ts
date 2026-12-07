@@ -3,10 +3,10 @@ import { describe, expect, it } from "vitest";
 import type { ChatMessage } from "../lib/api";
 import { liveTail } from "./reattach";
 
-// D3b. The server checkpoints a turn every 20 s into a `partial` message whose
+// The server checkpoints a turn every 20 s into a `partial` message whose
 // own notice reads "this reply was interrupted". On a RELOAD the reader did
 // nothing to interrupt anything — the turn is still running — so that sentence is
-// false. The rule that decides is `streaming` (D3a) and `partial` (AUDIT F7), and
+// false. The rule that decides is `streaming` and `partial`, and
 // it lives here so a test can reach it without a renderer.
 //
 // The notice string is copied from `serve.py`'s `_partial_message`.

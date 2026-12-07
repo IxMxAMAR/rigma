@@ -1,4 +1,4 @@
-"""R3-CAL-1 — the calibration cache is keyed by the hardware it was measured on.
+"""The calibration cache is keyed by the hardware it was measured on.
 
 The unit rules live in `test_r3_hwid.py`. This file covers the INTEGRATION: that
 the bench-side helpers actually use identity, that entries written before identity

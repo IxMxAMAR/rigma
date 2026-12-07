@@ -153,7 +153,7 @@ from .harness import TurnEvent          # noqa: E402
 from . import harness as _harness       # noqa: E402
 from .atomicio import atomic_write_text  # noqa: E402
 
-# R6-ACP-TURN: the SECOND transport, re-exported so it is reachable as
+# The SECOND transport, re-exported so it is reachable as
 # `adapter.drive_turn_acp`. The seam in `serve.py` looks for this attribute rather
 # than testing the module's name, because a name test keeps answering True after a
 # rename and would report the ACP path as taken while `exec` silently ran.
@@ -204,8 +204,8 @@ _DRIFT_SAID = False
 # One JSON event is one line, and mcode puts tool results inside those lines.
 # `for line in proc.stdout` held one whole line in memory before parsing and
 # json.loads then made a second copy, in the process that also holds every chat
-# session. The MCP client got this bound after AUDIT F55; mcode's stdout and
-# stderr need the same one (09-4).
+# session. The MCP client has this bound; mcode's stdout and stderr need the
+# same one.
 _FRAME_MAX = 4_000_000
 # mcode's documented exit codes. The number alone sends a reader to look it up;
 # the number AND the meaning makes a transcript self-explaining.
@@ -287,7 +287,7 @@ def data_home() -> Path:
     """Where mcode keeps its config, its provider list and its sessions.
 
     Rigma-owned and pointed at with `MINIMAX_DATA_DIR`, so a turn cannot read or
-    write the owner's own mcode setup — and so two Rigma installs cannot fight
+    write a user's own mcode setup — and so two Rigma installs cannot fight
     over one provider list.
     """
     from . import runtime
@@ -296,17 +296,17 @@ def data_home() -> Path:
     return path
 
 
-# AUDIT 13-6: mcode is a third-party autonomous agent with its own shell and
+# mcode is a third-party autonomous agent with its own shell and
 # network tools, so `{**os.environ}` handed it HF_TOKEN, GEMINI_API_KEY,
-# TAVILY_API_KEY and every other secret the owner had exported — readable by
+# TAVILY_API_KEY and every other secret the user had exported — readable by
 # `printenv` and by anything mcode spawns. Only what a CLI needs to START and
 # find its own caches is passed. A setup that genuinely needs one more name opts
 # it in explicitly with RIGMA_HARNESS_ENV_PASSTHROUGH (comma-separated names; a
 # trailing `*` passes a whole namespace), which keeps the old behaviour
 # reachable without making it the default.
 #
-# R3-HARN-6: the list moved to `harness.HARNESS_ENV_ALLOWLIST` and this function
-# became a thin wrapper. AUDIT 13-6 fixed mcode and left DSH copying the whole
+# The list lives in `harness.HARNESS_ENV_ALLOWLIST` and this function
+# became a thin wrapper. The old fix covered mcode and left DSH copying the whole
 # environment, so the identical leak survived in the sibling adapter for as long
 # as the two lists were separate. One list, one function, no second copy to
 # forget.
@@ -327,7 +327,7 @@ def _env() -> dict:
 # says otherwise — on by default in 0.5.4 and 0.8.4 alike, BYOK included, and
 # separate from the telemetry switches (README, "TUI usage telemetry"). The
 # profile is `<MINIMAX_DATA_DIR>/config.yaml`, which Rigma owns, and the model
-# behind the provider is the owner's local one.
+# behind the provider is the user's local one.
 _CONFIG_OPT_OUT = "dataContribution:\n  enabled: false\n"
 
 
@@ -799,7 +799,7 @@ def ensure_provider(exe: str, base_url: str, model: str, context_window: int,
 def _flatten(out) -> str:
     """A tool result as text. mcode wraps it as `{content:[{type,text}],details}`.
 
-    R5-MCODE-CONTENT: a content block that is not text is now NAMED rather than
+    A content block that is not text is NAMED rather than
     silently dropped. `content` is a block list — the same shape the SDK's own
     `final_response` reads — and this kept only blocks carrying `text`, so an
     `image` block (which carries its payload elsewhere) vanished with no trace
@@ -990,16 +990,14 @@ def _interaction_dead_end(stderr_tail: str) -> str:
     Both the guard's message and the in-band failure carry the same distinctive
     phrases, so this keys on those rather than on an exit code, which is generic.
 
-    R6-ACP-REACH: this docstring used to say the dead end was "not fixable here"
-    because "mcode's ACP path" was unavailable to Rigma and "ACP needs `mcode
-    login`". BOTH claims are false, and both had ALREADY been corrected elsewhere:
-    `c9f9f4a` established that ACP needs no login (the earlier "blocked on
-    authentication" was a probe bug — stdin was attached to a file, so mcode hit EOF
-    before it answered), and `a7caded` shipped Rigma's own ACP client. The correction
-    reached the docs and never reached this function, so the code went on telling a
-    stuck user that the one thing which fixes their chat does not exist.
+    An earlier version of this docstring called the dead end "not fixable here".
+    That was false: ACP needs no `mcode login` (an earlier
+    "blocked on authentication" claim was a probe bug — stdin was attached to a
+    file, so mcode hit EOF before it answered; see `c9f9f4a`), and `a7caded`
+    shipped Rigma's own ACP client. The message must not tell a stuck user that
+    the one thing which fixes their chat does not exist.
 
-    WHAT IS TRUE NOW. The chat is still blocked on `exec`: the pending request is
+    WHAT IS TRUE. The chat is still blocked on `exec`: the pending request is
     durable in mcode's own store and `exec` has no host to answer it, so every later
     turn fails the same way. But `acp` IS such a host — it is the whole reason Rigma
     grew an ACP client — so switching this chat's transport is a real remedy rather
@@ -1029,7 +1027,7 @@ def _interaction_dead_end(stderr_tail: str) -> str:
 def _ok_of(call: dict) -> bool | None:
     """Whether the call succeeded, from the wire's own status.
 
-    RESOLVED (R6-OKOF), from the enum's DEFINITION rather than from a sample. The
+    Resolved from the enum's DEFINITION rather than from a sample. The
     value is a thrift enum, found at `chunk-QWAB5G2D.js` byte 6132401 in the
     installed @minimax-ai/code 0.5.4:
 
@@ -1097,12 +1095,12 @@ def map_event(obj: dict, seen: dict) -> list[TurnEvent]:
     kind = obj.get("type")
     if kind == "turn.failed":
         # `error` is whatever mcode put there. `.get` on a string or a list
-        # raised straight out of the read loop (09-R3-1), so the shape is
+        # raised straight out of the read loop, so the shape is
         # checked before it is used — the same guard the outer object gets.
         err = obj.get("error")
         msg = str(err.get("message") or "the mcode turn failed") \
             if isinstance(err, dict) else "the mcode turn failed"
-        # R5-MCODE-ERR: the envelope carries more than a message and all of it was
+        # The envelope carries more than a message and all of it was
         # dropped. `code` is the important one: mcode rewrites an
         # `awaiting-user-continuation` turn to
         # `{category:"runtime", code:"INTERACTION_NOT_AVAILABLE", retryable:false}`
@@ -1126,7 +1124,7 @@ def map_event(obj: dict, seen: dict) -> list[TurnEvent]:
     item = obj.get("item")
     if not isinstance(item, dict):
         # A malformed nested object must cost one event, not the turn. The
-        # outer object was already guarded; this is the level 09-R3-1 was at.
+        # outer object was already guarded; this is the level that used to raise.
         return []
     iid = str(item.get("id") or "")
     itype = item.get("type")
@@ -1214,7 +1212,7 @@ def _bounded_lines(stream):
     `for line in stream` holds one whole line in memory before yielding it, and
     a JSON parse makes a second copy of it. An oversize frame is skipped with
     `oversize=True` after draining past its newline, so framing stays in sync;
-    an unterminated one ends the stream rather than spinning the drain (09-4).
+    an unterminated one ends the stream rather than spinning the drain.
     """
     while True:
         line = stream.readline(_FRAME_MAX + 1)
@@ -1369,7 +1367,7 @@ def _drive_turn(*, base_url: str, model: str, prompt: str,
     def _drain() -> None:
         """Keep mcode's stderr from filling its pipe and blocking the child.
         The tail is only read if the turn dies without saying why. The deque
-        bounds the COUNT; the line length is bounded here too (09-4)."""
+        bounds the COUNT; the line length is bounded here too."""
         for ln, oversize in _bounded_lines(proc.stderr):
             if oversize:
                 err_lines.append("(stderr line over the frame bound, skipped)")
@@ -1390,7 +1388,7 @@ def _drive_turn(*, base_url: str, model: str, prompt: str,
         _harness.kill_tree(proc)
 
     def _watch_cancel() -> None:
-        """Kill the child the moment the owner asks, not at the next line.
+        """Kill the child the moment the user asks, not at the next line.
 
         Waiting on the event rather than checking it inside the read loop is the
         whole point: mcode says nothing while it is thinking, and a silent turn
@@ -1444,7 +1442,7 @@ def _drive_turn(*, base_url: str, model: str, prompt: str,
                 continue
             if kind == "turn.completed":
                 usage = obj.get("usage") or {}
-                # R5-MCODE-ERR: `turn.completed` also carries `durationMs`,
+                # `turn.completed` also carries `durationMs`,
                 # `model` and `usageIncomplete` as SIBLINGS of `usage` — the
                 # projector spreads them in (`run-exec-command-EXGGKYPR.js`,
                 # the `turn.completed` arm). Only `usage` was read, so a turn's
@@ -1546,7 +1544,7 @@ def _drive_turn(*, base_url: str, model: str, prompt: str,
         return
     if proc.returncode not in (0, None) and not failed:
         tail = " / ".join(list(err_lines)[-4:])[:400]
-        # R5-MCODE-DEADEND: a blocked-on-interaction failure is not a generic exit.
+        # A blocked-on-interaction failure is not a generic exit.
         # Said first, because it is the one failure a retry cannot clear.
         dead_end = _interaction_dead_end(" ".join(err_lines))
         if dead_end:
@@ -1566,10 +1564,10 @@ def _drive_turn(*, base_url: str, model: str, prompt: str,
         return
     # An exit 0 with no `exec.completed` is not a finished turn. Without this the
     # generator ended silently and the caller saved an empty assistant reply as a
-    # success — the DSH adapter has the equivalent `done` check (09-7).
+    # success — the DSH adapter has the equivalent `done` check.
     if not saw_end and not failed:
         tail = " / ".join(list(err_lines)[-4:])[:400]
-        # R5-MCODE-DEADEND: the guard throws before the projector exists, so the
+        # The guard throws before the projector exists, so the
         # blocked-on-interaction case usually lands HERE — exit 0 with no
         # `exec.completed` and the reason on stderr — not in the non-zero branch
         # above. Both are checked, because which one it is depends on how the CLI

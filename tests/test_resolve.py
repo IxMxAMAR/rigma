@@ -41,7 +41,7 @@ def test_exact_combo_wins():
 
 
 def test_a_lower_ram_tier_combo_is_used_and_named(tmp_path, monkeypatch):
-    """AUDIT F15-4: the reference box measures 31.4 GB (tier 32) and the verified
+    """The reference box measures 31.4 GB (tier 32) and the verified
     9070 XT combo is filed at ram-16. find_combo must fall back to it — and say
     in `explain` which tier it came from."""
     monkeypatch.setenv("RIGMA_HOME", str(tmp_path))
@@ -59,7 +59,7 @@ def test_a_lower_ram_tier_combo_is_used_and_named(tmp_path, monkeypatch):
 
 def test_calculator_kicks_in_for_unknown_gpu(tmp_path, monkeypatch):
     # RIGMA_HOME isolated: the resolver now prefers ON-DISK quants, so with
-    # the real home this test would see the owner's models and pick a
+    # the real home this test would see a user's models and pick a
     # calibrated on-disk quant instead of the pure calculator answer
     monkeypatch.setenv("RIGMA_HOME", str(tmp_path))
     p = _profile(vram=20480, slug="future-card-20g")  # no combo, no class file
@@ -77,7 +77,7 @@ def test_floor_never_fails():
 
 
 def test_calculator_grows_ctx_to_fit(monkeypatch):
-    """Owner finding 2026-07-16: ctx was capped at CTX_DEFAULT even when far
+    """Finding 2026-07-16: ctx was capped at CTX_DEFAULT even when far
     more KV fit in VRAM. Calculator plans must grow toward native_ctx."""
     from rigma.models import (CachePolicy, CpuInfo, GgufFile, GpuInfo,
                               HardwareProfile, ModelSpec)
@@ -312,7 +312,7 @@ def test_resolver_prefers_on_disk_quants(tmp_path, monkeypatch):
     assert plan.gguf.quant == "IQ3_M",         f"picked {plan.gguf.quant} — locality must beat quality"
 
 
-# --- F23/F24: the curated-combo path had no fit check and could crash ---------
+# --- the curated-combo path had no fit check and could crash ---------
 
 COMBO_REL = "amd/amd-radeon-rx-9070-xt-16g/ram-16/coding.json"
 
@@ -343,7 +343,7 @@ def test_a_combo_naming_an_unknown_model_raises_resolve_error():
     """`spec = registry.models[combo.model]` was an unguarded subscript, so a
     registry snapshot that dropped a model killed up/plan/sweep with a raw
     KeyError where every other failure raises ResolveError — and cli.py catches
-    only ResolveError (AUDIT F24)."""
+    only ResolveError."""
     import pytest
 
     from rigma.resolve import ResolveError
@@ -356,7 +356,7 @@ def test_a_combo_naming_an_unknown_model_raises_resolve_error():
 
 def test_a_combo_naming_an_unknown_quant_raises_resolve_error():
     """The bare `next(...)` raised StopIteration, which is not even an
-    Exception subclass a caller could have caught (AUDIT F24)."""
+    Exception subclass a caller could have caught."""
     import pytest
 
     from rigma.resolve import ResolveError
@@ -371,7 +371,7 @@ def test_a_combo_verified_for_more_headroom_than_this_box_has_is_rejected():
     """The combo path returned its stored flags with no fit check at all — the
     combo's own declared `budget` was read nowhere in the codebase — so on a
     pressured desktop `rigma sweep` benchmarked an over-budget config and could
-    crown a winner picked by paging noise (AUDIT F23).
+    crown a winner picked by paging noise.
 
     The ram-16 coding combo declares `budget.vram_mb = 15200`; a desktop
     holding 8.7GB of the card leaves 7.4GB usable."""
@@ -400,7 +400,7 @@ def test_a_combo_env_quality_lever_is_dropped_with_a_visible_note():
     """w13b2 NIT 2: `resolve()` copied `combo.flags` onto the plan with no
     `_without_quality_env_levers` pass, so a hand-edited registry combo carrying
     `LLAMA_ATTN_ROT_DISABLE` (or a lowercase variant) reached a plain launch —
-    the silent quality regression C11 closed for the calibration merge. The lever
+    the silent quality regression already closed for the calibration merge. The lever
     is dropped and the drop is named in `explain`; an unrelated env var rides
     along untouched."""
     for spelling in ("LLAMA_ATTN_ROT_DISABLE", "llama_attn_rot_disable"):
@@ -430,7 +430,7 @@ def test_a_combo_env_without_a_quality_lever_is_untouched():
 def test_a_combo_whose_placement_no_longer_exists_falls_through():
     """Even with no declared budget the placement has to still EXIST: a combo
     verified at 32K is not usable on a box that can no longer place it at
-    all (AUDIT F23)."""
+    all."""
     broken = _broken_combo_registry(budget=None)
     plan = resolve(_profile(vram=1024, ram_free=1000), broken,
                    use_case="coding")

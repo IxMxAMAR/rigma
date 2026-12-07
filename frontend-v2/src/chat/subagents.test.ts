@@ -159,7 +159,7 @@ describe("foldSubagent", () => {
 });
 
 
-// R4-MCODE-2: the shape the SERVER actually produces.
+// The shape the SERVER actually produces.
 //
 // The block above folds mcode's payload FLAT, but the server wraps every
 // subagent payload as `{event, data}` (serve.py, the `_ev.startswith("subagent")`
@@ -192,7 +192,7 @@ describe("foldSubagent — mcode WRAPPED by the server (the real wire shape)", (
   });
 });
 
-// R4-MCODE-2: DSH carries a subagent's NAME, just not on the lifecycle pair.
+// DSH carries a subagent's NAME, just not on the lifecycle pair.
 //
 // `subagent.started` is `{parentSessionId, childSessionId}` and nothing else, so
 // a row could only ever read "subagent running". `subagent/descriptor` and
@@ -229,7 +229,7 @@ describe("foldSubagent — the name DSH sends on subagent/catalog", () => {
   });
 
   it("ignores subagent/descriptor, which carries no child id at all", () => {
-    // F5 CORRECTION. This test used to justify the ignore with "its `label` is the
+    // This test used to justify the ignore with "its `label` is the
     // provider's name, not a child's" — and the FIXTURE was built to match, with
     // `label: "spawn"` equal to `provider: "spawn"`. That shape is one DSH does not
     // produce, so the fixture confirmed the error instead of catching it.

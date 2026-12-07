@@ -41,12 +41,12 @@ export function EngineCard() {
   const [srv, setSrv] = useState<ServerInfo | null>(null);
   const [busy, setBusy] = useState<string | null>(null);
   const [err, setErr] = useState<string | null>(null);
-  // AUDIT F1: docs/audit-2026-09-04-full.md — one engine serves every chat,
+  // One engine serves every chat,
   // so a relaunch has to wait for ANY reply in flight, not just this pane's.
   const anyStreaming = useChat(selectAnyStreaming);
   // Staged, not applied. Every control used to relaunch the engine the instant
   // it changed, so reaching a config that differs in context AND cache cost two
-  // full reloads of a 13GB model to get to one setup (owner, 2026-08-19). The
+  // full reloads of a 13GB model to get to one setup. The
   // endpoint has always accepted all three together; only the UI insisted on
   // one at a time.
   const [want, setWant] = useState<{ctx?: number; kv?: string;
@@ -173,7 +173,7 @@ measure rather than assume.">
         </label>
       )}
 
-      {/* R3-VLLM-4: the ENGINE is a different axis from `backend` above, and it is
+      {/* The ENGINE is a different axis from `backend` above, and it is
           READ-ONLY here on purpose. The engine is chosen when Rigma starts
           (`rigma up --engine …`) because switching it means stopping one server
           and starting another with different weights and different fit
@@ -318,12 +318,12 @@ interface RagCandidate {
   why: string;
 }
 
-/** Exported so a render test can reach the OD-3 rebuild control without
+/** Exported so a render test can reach the rebuild control without
  *  mounting the whole sidecar (the same reason `EngineCard`, `SamplingCard` and
  *  `MethodCard` are exported). */
 export function GroundingCard() {
   const currentId = useChat((s) => s.currentId);
-  // R3-UI-1: the Grounded toggle writes to a chat, so it needs the same
+  // The Grounded toggle writes to a chat, so it needs the same
   // create-on-demand path the rest of the panel uses.
   const ensureSession = useChat((s) => s.ensureSession);
   const [status, setStatus] = useState<RagStatus | null>(null);
@@ -333,7 +333,7 @@ export function GroundingCard() {
   const [adding, setAdding] = useState<string | null>(null);
   const [removeErr, setRemoveErr] = useState<string | null>(null);
   const [addErr, setAddErr] = useState<string | null>(null);
-  // OD-3 option 2: the rebuild control's own state. A refused rebuild reports
+  // The rebuild control's own state. A refused rebuild reports
   // through the same `role="alert"` channel as `addErr`/`removeErr`; `rebuildMsg`
   // is the local acknowledgement that the 202 landed.
   const [rebuilding, setRebuilding] = useState(false);
@@ -345,7 +345,7 @@ export function GroundingCard() {
       const r = await fetch("/api/rag/status");
       setStatus((await r.json()) as RagStatus);
     } catch {
-      // AUDIT F48: keep the last known status rather than clearing it. Setting
+      // Keep the last known status rather than clearing it. Setting
       // null makes `status?.indexing` undefined, which tears down the 2 s poll
       // below — so one dropped fetch during an ingest permanently froze the
       // card on "indexing…", which is the exact failure the poll was added to
@@ -373,7 +373,7 @@ export function GroundingCard() {
         headers: { "content-type": "application/json" },
         body: JSON.stringify({ path: folder }),
       });
-      // R3-UI-2: `r.ok` was never examined. The server answers 400 with
+      // `r.ok` was never examined. The server answers 400 with
       // `path does not exist: X` for a typo'd or missing folder, and that
       // sentence was thrown away — the card then re-rendered from
       // /api/rag/status, whose `error` is the INGEST error (empty here), so a
@@ -396,7 +396,7 @@ export function GroundingCard() {
     setRebuilding(true);
     try {
       const r = await fetch("/api/rag/reindex", { method: "POST" });
-      // The `r.ok` check `addFolder` needed (R3-UI-2) applies here for the same
+      // The `r.ok` check `addFolder` needed applies here for the same
       // reason: 409 (an ingest is already running) and 400 (raggity is not
       // installed) both carry the server's own sentence, and dropping it would
       // leave the button looking like it started a rebuild that is not running.
@@ -437,7 +437,7 @@ export function GroundingCard() {
     void loadSuggestions();
   }, [status, loadSuggestions]);
 
-  // AUDIT F48: docs/audit-2026-09-04-full.md — the card used to read the
+  // The card used to read the
   // status exactly twice (mount, and after the POST), so an ingest that
   // finished — or failed — after that left "indexing…" on screen for as long
   // as the panel stayed open. Same 2 s beat the v1 UI used.
@@ -453,7 +453,7 @@ export function GroundingCard() {
   }, [currentId]);
 
   const toggle = async () => {
-    // R3-UI-1: this checkbox renders with no chat open, so `if (!currentId)
+    // This checkbox renders with no chat open, so `if (!currentId)
     // return` made it a switch that visibly flipped and saved nothing.
     const sid = await ensureSession();
     if (!sid) return;
@@ -490,7 +490,7 @@ export function GroundingCard() {
               aria-label={`stop indexing ${src}`}
               onClick={async () => {
                 setRemoveErr(null);
-                // AUDIT F11-4: this ignored r.ok and refreshed, so a refused
+                // This ignored r.ok and refreshed, so a refused
                 // removal looked exactly like one that worked.
                 const r = await fetch("/api/rag/sources", {
                   method: "DELETE",
@@ -515,7 +515,7 @@ export function GroundingCard() {
           {removeErr}
         </p>
       )}
-      {/* R3-UI-2: a refused add, said out loud. Without this the server's
+      {/* A refused add, said out loud. Without this the server's
           "path does not exist: X" never reached the screen. */}
       {addErr && (
         <p role="alert" className="font-mono text-[11px] text-red mt-1">
@@ -569,12 +569,12 @@ export function GroundingCard() {
         />
         <button className="rounded-md bg-surface hover:bg-float px-2 text-[13px]">+</button>
       </form>
-      {/* OD-3 option 2 (accepted). The credential-`exclude` denylist (R3-11 /
-          R3-17) applies to NEW indexing only, so an index built before it can
+      {/* The credential-`exclude` denylist
+          applies to NEW indexing only, so an index built before it can
           still hold whatever the walk read then — `.env`, `.ssh/id_rsa`, browser
-          cookie DBs. Rebuilding is the fix, but it re-reads the owner's
-          documents, so this is deliberately owner-triggered and NEVER automatic
-          (§0.8): the decision stays with the person whose files they are. */}
+          cookie DBs. Rebuilding is the fix, but it re-reads the user's
+          documents, so this is deliberately user-triggered and NEVER automatic:
+          the decision stays with the person whose files they are. */}
       <div className="mt-2 flex items-center gap-2">
         <button
           type="button"
@@ -655,9 +655,9 @@ function harnessShort(h: HarnessInfo): string {
 export function SamplingCard() {
   const currentId = useChat((s) => s.currentId);
   // the cap follows the ENGINE's context — a hardcoded 32768 silently
-  // clamped a 131072 the user had set (owner report 2026-07-21)
+  // clamped a 131072 the user had set
   const maxTok = useApp((s) => s.server?.ctx) || 262144;
-  // AUDIT F11-2: the bounds come from the server (sessions.PARAM_RANGES, which
+  // The bounds come from the server (sessions.PARAM_RANGES, which
   // /api/server publishes) instead of a second table declared here. That table
   // had drifted: the panel offered a repeat_penalty the server 400s and capped
   // temperature below what it accepts.
@@ -680,18 +680,18 @@ export function SamplingCard() {
   const setHarness = useChat((s) => s.setHarness);
   const permission = useChat((s) => s.permission);
   const setPermission = useChat((s) => s.setPermission);
-  // R6-ACP-TURN: which of mcode's two wires drives this chat.
+  // Which of mcode's two wires drives this chat.
   const mcodeTransport = useChat((s) => s.mcodeTransport);
   const setMcodeTransport = useChat((s) => s.setMcodeTransport);
-  // R3-UI-1: creates the chat a per-chat setting belongs to, rather than
+  // Creates the chat a per-chat setting belongs to, rather than
   // dropping the write when none is open yet.
   const ensureSession = useChat((s) => s.ensureSession);
-  // IMP-4 / AUDIT 13-3: the per-chat tool grants. Held LOCALLY rather than in
+  // The per-chat tool grants. Held LOCALLY rather than in
   // the chat store because only this card renders them, and the session body
   // is already fetched below for the sampling fields.
   const [grants, setGrants] = useState<Grants>(NO_GRANTS);
   const [grantErr, setGrantErr] = useState<string | null>(null);
-  // R6-ACP-CONTROL: the id MCODE knows this chat by, which is not the chat's own id.
+  // The id MCODE knows this chat by, which is not the chat's own id.
   // Read from the fetch below rather than fetched again — the control plane acts on an
   // mcode SESSION, and there is none until the first turn has run.
   const [mcodeSession, setMcpSession] = useState("");
@@ -704,7 +704,7 @@ export function SamplingCard() {
   // The one backend that moved, if any. Only INSTALLED ones count: a backend
   // that is not here cannot have drifted, and reporting it would be noise.
   const drifted = menu.find((h) => h.installed && h.drift === true);
-  // R3-HARN-1: the backend this chat is actually on, so the disclosure under
+  // The backend this chat is actually on, so the disclosure under
   // the picker can describe the SELECTED one rather than only the unusable ones.
   // The stored name may not be on the menu (a moved checkout), so the fallback
   // is the name itself with nothing known about it.
@@ -728,7 +728,7 @@ export function SamplingCard() {
 
   useEffect(() => {
     if (!currentId) return;
-    // (REVIEW-2026-11 frontend-2) a slower answer for the chat just left must not
+    // A slower answer for the chat just left must not
     // land its prompt, params and grants in this one, where Save would write them.
     let live = true;
     api.getSession(currentId).then((s) => {
@@ -758,7 +758,7 @@ export function SamplingCard() {
     return () => { live = false; };
   }, [currentId]);
 
-  // R7-CONTROL-SESSION: the backend session id is CREATED BY A TURN, and a turn does not
+  // The backend session id is CREATED BY A TURN, and a turn does not
   // change `currentId` — so the effect above never re-ran and the control panel stayed
   // blocked with "it appears after the first turn" for the life of the chat, describing a
   // transition it could not observe.
@@ -790,7 +790,7 @@ export function SamplingCard() {
   // a bad value and the checkbox must not keep showing a permission the chat
   // does not have. Optimistic, then rolled back with the server's sentence.
   //
-  // R3-UI-1: `ensureSession`, not `if (!currentId) return`. There is no chat
+  // `ensureSession`, not `if (!currentId) return`. There is no chat
   // until one is opened or a first message is sent, and this fieldset renders
   // anyway — so the old guard made every box silently un-tickable on a fresh
   // page, which reads as a broken UI rather than a missing chat.
@@ -802,7 +802,7 @@ export function SamplingCard() {
     try {
       await api.updateSession(sid, { [key]: on });
     } catch (e) {
-      // R3-UI-2: undo THIS key, not a whole-object snapshot. prev = grants
+      // Undo THIS key, not a whole-object snapshot. prev = grants
       // was captured by this render, so ticking a second box during the first
       // write and then failing rolled the second box back too — the screen
       // stopped matching a grant whose own write had succeeded.
@@ -812,7 +812,7 @@ export function SamplingCard() {
   };
 
   const save = async () => {
-    // R3-UI-1: Save is on screen whenever the panel is, so it must not be a
+    // Save is on screen whenever the panel is, so it must not be a
     // button that does nothing. It makes the chat it is saving into.
     const sid = await ensureSession();
     if (!sid) return;
@@ -865,7 +865,7 @@ export function SamplingCard() {
         }}
         onBlur={() => {
           // the min/max attributes only gate the SPINNER; typing walks straight
-          // past them (owner demonstrated with 2,500,000 max tokens). Clamp to
+          // past them (e.g. 2,500,000 max tokens). Clamp to
           // the SERVER's range for real once focus leaves, and drop a value
           // that is not a number at all.
           setParams((p) => {
@@ -905,7 +905,7 @@ export function SamplingCard() {
           aria-label="Thinking effort"
           onChange={async (e) => {
             const v = e.target.value;
-            // R3-UI-2: create the chat rather than drop the write, like the
+            // Create the chat rather than drop the write, like the
             // harness and permission pickers above.
             const sid = await ensureSession();
             if (!sid) return;
@@ -964,7 +964,7 @@ export function SamplingCard() {
       </label>
       {/* Native <option> never renders `title` — the popup is drawn by the OS,
           not the page — so the sentence explaining WHY a backend is greyed out
-          sat on the one element that cannot show it (AUDIT F11-11). A disabled
+          sat on the one element that cannot show it. A disabled
           option cannot be selected either, so the reason was unreachable by any
           route. Render it for every unusable backend, under the picker. */}
       {menu.some((h) => !h.runnable || !h.installed) && (
@@ -1004,7 +1004,7 @@ export function SamplingCard() {
           </select>
         </label>
       )}
-      {/* R6-ACP-TURN: mcode is driven over ONE of two wires, and they are not
+      {/* Mcode is driven over ONE of two wires, and they are not
           equivalent. `exec` projects a single turn; ACP holds a session, so it can
           report the queue, the delegation tree, the plan review and the live
           model/permission selects — and, the reason this control exists at all, it can
@@ -1036,7 +1036,7 @@ export function SamplingCard() {
           </select>
         </label>
       )}
-      {/* R6-ACP-CONTROL: the operations, under the selector that decides whether they
+      {/* The operations, under the selector that decides whether they
           are available. The panel renders its own reason when they are not, because
           `exec` is the DEFAULT and a panel that vanished would leave a user with no idea
           the control plane exists. */}
@@ -1044,7 +1044,7 @@ export function SamplingCard() {
         <ControlPanel sessionId={currentId} harness={harness}
                       transport={mcodeTransport} hasSession={mcodeSession !== ""} />
       )}
-      {/* R6-ACP-REACH: the two selectors above have to AGREE, and until now nothing
+      {/* The two selectors above have to AGREE, and until now nothing
           said so at the point of choice. `smart` means "ask", and on `exec` there is
           nobody to ask — so mcode raises a permission request, the turn fails, and its
           guard then refuses to start ANY later session in this chat. The chat is
@@ -1059,11 +1059,11 @@ export function SamplingCard() {
           {permissionTrap(harness, permission, mcodeTransport)}
         </p>
       )}
-      {/* IMP-4 / AUDIT 13-3: the server gates run_shell / start_job /
-          run_python behind the session field `confirm_exec`, and 13-2 gates
+      {/* The server gates run_shell / start_job /
+          run_python behind the session field `confirm_exec`, and
           absolute reads and outbound POSTs behind two more. NO session
           defaults any of them and NO surface wrote them, so code execution
-          was silently OFF for every chat — the owner's own tools were
+          was silently OFF for every chat — Rigma's own tools were
           unreachable with nothing on screen to say why. Rendered for EVERY
           harness, not just an external agent: these gate Rigma's own loop
           too. Off is the honest starting point; turning one on is a real
@@ -1102,7 +1102,7 @@ export function SamplingCard() {
           value={presetId}
           onChange={async (e) => {
             const v = e.target.value;
-            // R3-UI-2: create the chat rather than drop the write.
+            // Create the chat rather than drop the write.
             const sid = await ensureSession();
             if (!sid) return;
             const prev = presetId;
@@ -1169,7 +1169,7 @@ export function MethodCard({ onApplied }: { onApplied?: () => void }) {
   const currentId = useChat((s) => s.currentId);
   const open = useChat((s) => s.open);
   const loadSessions = useChat((s) => s.loadSessions);
-  // R3-UI-1: a method is applied to a chat; make one rather than drop the click.
+  // A method is applied to a chat; make one rather than drop the click.
   const ensureSession = useChat((s) => s.ensureSession);
   const [making, setMaking] = useState(false);
   const [importError, setImportError] = useState("");
@@ -1221,7 +1221,7 @@ export function MethodCard({ onApplied }: { onApplied?: () => void }) {
   };
 
   const apply = async (id: string) => {
-    // R3-UI-1: a method is applied TO a chat, so make the chat rather than
+    // A method is applied TO a chat, so make the chat rather than
     // dropping the click. The error path below already exists because a refused
     // apply used to be indistinguishable from a dead button — the guard was the
     // same dead button, one line earlier.
@@ -1235,7 +1235,7 @@ export function MethodCard({ onApplied }: { onApplied?: () => void }) {
         body: JSON.stringify({ id }),
       });
       if (!r.ok) {
-        // AUDIT F11-4: a refused apply used to do nothing at all — no state,
+        // A refused apply used to do nothing at all — no state,
         // no message, no way to tell it from a dead button.
         setImportError(await responseError(r));
         return;
@@ -1413,7 +1413,7 @@ export function MethodCard({ onApplied }: { onApplied?: () => void }) {
 export default function Sidecar() {
   // applying a method rewrites prompt/params server-side; remount the cards
   // below so they re-fetch — without this the panel looked unchanged and
-  // the apply button read as broken (owner report 2026-07-21)
+  // the apply button read as broken
   const [rev, setRev] = useState(0);
   const currentId = useChat((s) => s.currentId);
   const [draftId, setDraftId] = useState("");
@@ -1432,7 +1432,7 @@ export default function Sidecar() {
 
   if (draftId) return <MethodBuilder draftId={draftId} />;
 
-  // Order is deliberate and owner-chosen (2026-07-30): what you touch every
+  // Order is deliberate: what you touch every
   // turn first, what you set up occasionally next, what you configure once
   // last. Methods used to lead — six cards of setup above the two controls
   // actually reached for mid-conversation.

@@ -1,9 +1,8 @@
 """HTTP surface for Methods: catalog CRUD, macro preview, macro run.
 
 This lives outside serve.py on purpose. serve.py is 3.3K lines of closures
-inside build_app and a router split was already deferred once
-(docs/backlog-post-audit.md); a whole feature's endpoints piled on top is
-exactly what that note was warning about. Everything serve.py owns -- the SSE
+inside build_app and a router split was already deferred once; a whole feature's endpoints piled on top is
+exactly what that deferral was meant to avoid. Everything serve.py owns -- the SSE
 encoder, a real chat turn, the aux slot, the tool context -- arrives by
 injection instead.
 """
@@ -18,7 +17,7 @@ from . import macros, method_drafts, methods as _methods, sessions
 _NO_STORE = {"cache-control": "no-store"}
 
 # SHORT and action-first, and that is a measured constraint rather than a
-# style preference. Live A/B on the owner's 35B (2026-07-21): no system
+# style preference. Live A/B on a 35B (2026-07-21): no system
 # message -> 3K chars of thinking and a clean tool call; a 9-rule doctrine ->
 # 15.7K chars of spiralling and NO reply at all; a 5-rule rewrite -> 870
 # chars, a reply and the call. Every meta-rule is something to reason ABOUT
@@ -102,11 +101,11 @@ def register(app, *, sse, drive_turn, aux_complete, tool_ctx_for) -> None:
     async def import_method(body: dict):
         """Take someone else's method file. NEVER overwrites an existing id
         and NEVER carries trust: 'always allow' is a decision this machine's
-        owner made, and it lives in ~/.rigma/macro_trust.json, not in a
+        user made, and it lives in ~/.rigma/macro_trust.json, not in a
         document that travelled here from somewhere else."""
         doc = dict(body or {})
         doc.pop("always_allow", None)
-        # AUDIT 10-2: run the shape guard BEFORE the strip below. `dict(c)` on a
+        # Run the shape guard BEFORE the strip below. `dict(c)` on a
         # wrong-typed component list ("macros": "boom") raised TypeError/
         # ValueError straight out of this comprehension, so the one endpoint
         # you use to REPAIR a broken method file answered a 500 instead of the
@@ -162,7 +161,7 @@ def register(app, *, sse, drive_turn, aux_complete, tool_ctx_for) -> None:
 
     # 10-R3-17: an abandoned creation chat left its draft on disk and a client
     # had no way to throw one away. Both spellings are registered so the
-    # plural path the backlog names and the singular one its siblings use both
+    # plural path and the singular one its siblings use both
     # resolve; the body is the same delete_method idiom as above.
     @app.delete("/api/methods/draft/{did}")
     @app.delete("/api/methods/drafts/{did}")

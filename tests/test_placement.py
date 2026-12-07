@@ -202,7 +202,7 @@ def _card(vram_mb=16304):
     """A 16 GB RDNA4 card with a stated desktop load.
 
     `vram_used_mb` is set explicitly because the probe otherwise reports what
-    this machine's desktop is holding RIGHT NOW — and with a model loaded that
+    the local desktop is holding RIGHT NOW — and with a model loaded that
     is most of the card, which would make the budget (and this test) depend on
     whether a server happened to be running.
     """
@@ -211,8 +211,8 @@ def _card(vram_mb=16304):
         {"vendor_id": 0x1002, "name": "AMD Radeon RX 9070 XT",
          "vram_mb": vram_mb, "device_type": 2}])
     p.vram_used_mb = 512.0
-    # RAM as well. The probe reports what this machine has FREE right now, so a
-    # model load — the owner's, or a benchmark running in another window — moves
+    # RAM as well. The probe reports what the local machine has FREE right now, so a
+    # model load — or a benchmark running in another window — moves
     # these tests' verdicts: with 4.8GB free instead of 7GB the curated combo
     # stopped passing its own budget check and three tests failed for a reason
     # that had nothing to do with the code. Pin both and the budget is a
@@ -305,7 +305,7 @@ def test_the_receipt_matches_the_flags_that_launch(tmp_path, monkeypatch):
     both can move `n_cpu_moe` — so a receipt drawn inside the fit would state a
     split the launch never uses, which is worse than stating none.
 
-    (REVIEW-2026-11 placement-6) This used to run with an empty home, so nothing
+    This used to run with an empty home, so nothing
     moved `n_cpu_moe` and the assertion held even with the receipt drawn before
     calibration. Now a calibration entry moves it, and the receipt must follow.
     """
@@ -445,7 +445,7 @@ def test_the_real_registry_combo_reports_its_placement():
 
 
 def test_a_dense_partial_offload_charges_only_the_layers_on_the_card(tmp_path, monkeypatch):
-    """(REVIEW-2026-11 placement-1) A dense model larger than the card spills to
+    """A dense model larger than the card spills to
     `-ngl N`. The receipt used to charge the whole file to the card, so the
     plan that actually fits was reported as 5GB over budget, with a WARNING,
     and described as "all 64 layers on the card"."""
@@ -475,7 +475,7 @@ def _tiered(spec, **flags):
 
 
 def test_the_tier_plan_prices_the_launch_that_runs(tmp_path, monkeypatch):
-    """(REVIEW-2026-11 placement-3) The receipt re-derived its terms from the raw
+    """The receipt re-derived its terms from the raw
     spec: it charged a projector the model is pinned off, no draft cache for
     the speculation calibration switched on, and the compute buffer of the
     spec's ubatch instead of the plan's."""
@@ -499,7 +499,7 @@ def test_the_tier_plan_prices_the_launch_that_runs(tmp_path, monkeypatch):
 
 
 def test_a_refit_replaces_the_placement_note(tmp_path, monkeypatch):
-    """(REVIEW-2026-11 placement-3) `rigma up` re-fits after resolve and draws the
+    """`rigma up` re-fits after resolve and draws the
     note again; the earlier summary and WARNING must not stay beside it."""
     from rigma.resolve import _note_tier_plan
     monkeypatch.setenv("RIGMA_HOME", str(tmp_path))
@@ -515,7 +515,7 @@ def test_a_refit_replaces_the_placement_note(tmp_path, monkeypatch):
 
 
 def test_a_combo_whose_experts_exceed_free_ram_says_so(tmp_path, monkeypatch):
-    """(REVIEW-2026-11 placement-4) The combo check read only the VRAM half of
+    """The combo check read only the VRAM half of
     the budget. A placement that fits the card but needs more host RAM than the
     machine has free passed silently and then paged its experts from disk."""
     from rigma.resolve import _fits_with_slack, _note_tier_plan
@@ -533,7 +533,7 @@ def test_a_combo_whose_experts_exceed_free_ram_says_so(tmp_path, monkeypatch):
 
 
 def test_expert_bytes_are_kept_per_block(tmp_path):
-    """(REVIEW-2026-11 placement-2) A leading dense block has no expert tensors,
+    """A leading dense block has no expert tensors,
     and `--n-cpu-moe` counts blocks from 0, so the table has to say which block
     each expert byte belongs to."""
     p = tmp_path / "b.gguf"
@@ -550,7 +550,7 @@ def test_expert_bytes_are_kept_per_block(tmp_path):
 
 
 def test_split_counts_only_the_experts_the_first_blocks_hold():
-    """(REVIEW-2026-11 placement-2) Block 0 is dense, so offloading it frees
+    """Block 0 is dense, so offloading it frees
     nothing. The average (2250MB a block) said two blocks free 4500MB and fit;
     they free 3000MB against a 3200MB need."""
     blocks = (0.0, 3000.0, 3000.0, 3000.0)

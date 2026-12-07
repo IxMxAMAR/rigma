@@ -1,4 +1,4 @@
-// The four per-chat tool grants added by AUDIT 13-2 / 13-3 / R3-TOOL-4.
+// The four per-chat tool grants.
 //
 // The server gates run_shell / start_job / run_python behind the session field
 // `confirm_exec`, absolute reads behind `allow_absolute_reads`, outbound POSTs
@@ -6,12 +6,12 @@
 // workspace behind `allow_absolute_writes` (sessions.MUTABLE_FIELDS, read in
 // serve.chat into the tool context). NO session defaults any of them
 // and NO surface wrote them, so code execution was silently OFF for every
-// existing chat: the owner's own tools were unreachable and nothing on screen
+// existing chat: the user's own tools were unreachable and nothing on screen
 // said why. This module is the single place that names them, so the
 // checkbox list cannot drift from the server's fields.
 //
-// IMP-4. The wording is deliberately a statement of what turning the grant ON
-// permits, not a warning label — the honest default is off, and an owner who
+// The wording is deliberately a statement of what turning the grant ON
+// permits, not a warning label — the honest default is off, and a user who
 // wants their own tools back should not have to feel they are doing something
 // reckless to get them.
 
@@ -52,7 +52,7 @@ export const GRANTS: readonly GrantDef[] = [
       + "files can leave this machine.",
   },
   {
-    // R3-TOOL-4. Separate from the reads grant on purpose: reading a file and
+    // Separate from the reads grant on purpose: reading a file and
     // replacing one are different risks, and a user who granted the first did
     // not grant the second.
     key: "allow_absolute_writes",

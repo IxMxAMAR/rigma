@@ -6,7 +6,7 @@ template (the durable 'bible' that survives compaction), and a short guide
 for how to work — because each activity has a right way to use a small
 local model, and the user shouldn't have to rediscover it per chat.
 
-Owner request 2026-07-21 ("there are only so many things, and there's a
+Born on 2026-07-21 ("there are only so many things, and there's a
 Method for them"), born from the book-writing question: 6 chapters had eaten
 21% of context because the manuscript lived in the conversation instead of
 on disk with a bible in Notes.
@@ -138,7 +138,7 @@ METHODS: list[dict] = [
             "updates itself and a fresh chat opens for the next one",
         ],
         # the components are what make this a METHOD, not a preset: the
-        # workflow moves themselves are buttons (owner critique 2026-07-21:
+        # workflow moves themselves are buttons (critique 2026-07-21:
         # "this is simply a system preset"). `finish_chapter` is the old
         # hardcoded book_next_chapter ritual, now an ordinary step list.
         "vars": {
@@ -454,7 +454,6 @@ def _method_file(method_id: str) -> Path:
     ~/.rigma. Reject rather than sanitise, the way skills._path_for does: a
     silently rewritten name unlinks a file nobody asked about. The pattern is
     ms._ID_RE because that is what the save path already validates against.
-    # AUDIT F40: docs/audit-2026-09-04-full.md
     """
     mid = str(method_id or "")
     if not ms._ID_RE.match(mid) or _WIN_DEVICE.match(mid):
@@ -470,7 +469,7 @@ def _method_file(method_id: str) -> Path:
 # .items(). Checking them here is what turns a type-confused document into the
 # documented 400 with a self-correcting `errors` array instead of a traceback:
 # validate() is itself unsafe on the same inputs, so ordering alone would not
-# have been enough.  # AUDIT F43: docs/audit-2026-09-04-full.md
+# have been enough.
 _SHAPES = {"apply": dict, "vars": dict, "guide": list, "rules": list,
            "macros": list, "workflows": list}
 
@@ -490,7 +489,7 @@ def _shape_errors(doc) -> list[str]:
         for k, v in doc["vars"].items():
             if not isinstance(v, dict):
                 errs.append(f"var '{k}': must be an object with a 'kind'")
-    # AUDIT 10-3: `apply` being a dict was checked, its VALUES were not.
+    # `apply` being a dict was checked, its VALUES were not.
     # apply_to_session unpacks apply.params with `**` and stores
     # use_tools/allow_code/notes_template/system_prompt verbatim, so a method
     # with "params": "hot" saved cleanly and then 500'd on every apply
@@ -536,7 +535,7 @@ def user_methods() -> list[dict]:
         # caller-supplied fields, so a file that was valid JSON with one
         # wrong-typed key ("version": "two") raised straight out of catalog()
         # and took down GET /api/methods -- including the import endpoint you
-        # would have used to undo it.  # AUDIT F43: docs/audit-2026-09-04-full.md
+        # would have used to undo it.
         try:
             raw = json.loads(f.read_text(encoding="utf-8"))
             if not (isinstance(raw, dict) and raw.get("id")):
@@ -578,7 +577,7 @@ def tool_names() -> set[str]:
 def validate_user(doc: dict) -> tuple[dict | None, list[str]]:
     """Validate and normalize a user method WITHOUT writing it.
 
-    Split out of save_user so a multi-document import (IMP-12 restore) can
+    Split out of save_user so a multi-document import (restore) can
     check every method before writing any of them: a restore that fails on the
     fourth method must not have applied the first three.
     Returns (normalized, []) or (None, errors).
@@ -603,11 +602,11 @@ def save_user(doc: dict) -> tuple[dict | None, list[str]]:
     full, errs = validate_user(doc)
     if errs:
         return None, errs
-    # ODR-4: `write_text` truncates in place, so a crash mid-write left a torn
+    # `write_text` truncates in place, so a crash mid-write left a torn
     # method file that `user_methods()` then skips — the prior bytes existed
     # only in RAM. Temp-beside-target + `os.replace`, the same writer the store
     # uses, so the file is either the old one or the new one, never half of it.
-    # ODR-8: WRITER_LOCK, so the restore cannot delete this file in the window
+    # WRITER_LOCK, so the restore cannot delete this file in the window
     # between the caller being told "saved" and the bytes landing.
     with writelock.WRITER_LOCK:
         atomic_write_text(_method_file(full["id"]), json.dumps(full, indent=2))
@@ -615,7 +614,7 @@ def save_user(doc: dict) -> tuple[dict | None, list[str]]:
 
 
 def delete_user(method_id: str) -> bool:
-    # ODR-8: same lock as save_user, so a delete and a save cannot interleave
+    # Same lock as save_user, so a delete and a save cannot interleave
     # with each other or with a restore's deletion set.
     with writelock.WRITER_LOCK:
         try:
@@ -644,7 +643,7 @@ def apply_to_session(session: dict, method_id: str) -> dict | None:
     if not str(session.get("notes") or "").strip():
         session["notes"] = a["notes_template"]
     session["method"] = method_id
-    # AUDIT F46: `method_applied` was declared in TRIGGER_EVENTS, accepted by
+    # `method_applied` was declared in TRIGGER_EVENTS, accepted by
     # validate() and matched by triggers._matches — and produced by nothing, so
     # a rule watching it validated cleanly and was silently dead. Stamp the
     # session at this single choke point (both the apply endpoint and the macros

@@ -1,6 +1,6 @@
-"""A2d-kv: `kv_mb` must not be a confident number when the geometry is missing.
+"""`kv_mb` must not be a confident number when the geometry is missing.
 
-The A2 family removed the same "silent confidence" for the split baseline, the
+Earlier changes removed the same "silent confidence" for the split baseline, the
 VRAM divergence and the recurrent geometry. The KV cache was the last term that
 could read as measured while resting on a guess: `kv_bytes_per_token` returns 0
 when `attention.head_count_kv` is absent, and `swa_kv_bytes` returns 0 when the
@@ -177,7 +177,7 @@ def _kv_line(explain: list[str]) -> str:
 
 
 def _flag(spec) -> bool:
-    """`kv_geometry_unknown` is new in A2d-kv. Imported here rather than at module
+    """`kv_geometry_unknown` is new. Imported here rather than at module
     scope so this file still COLLECTS against the pre-change source and every
     case fails on its own assertion instead of one collection error."""
     from rigma.resolve import kv_geometry_unknown as _kgu
@@ -252,7 +252,7 @@ def test_a_declared_recurrent_split_over_a_scalar_kv_is_unknown(tmp_path):
 
 def test_a_complete_dense_header_is_unflagged_and_byte_identical(tmp_path):
     """Complete geometry must not move: same number, same explain bytes, no flag.
-    The prefix asserted here is exactly what the fit printed before A2d-kv."""
+    The prefix asserted here is exactly what the fit printed before the flag existed."""
     spec = _spec(tmp_path, _dense_kvs())
     assert spec.kv_geometry_unknown is False
     assert not _flag(spec)
@@ -271,7 +271,7 @@ def test_a_complete_dense_header_is_unflagged_and_byte_identical(tmp_path):
 
 
 def test_a_complete_swa_geometry_charges_the_window_and_is_unflagged(tmp_path):
-    """The owner's real shape: pattern AND window. All three swa_* numbers are
+    """A real model shape: pattern AND window. All three swa_* numbers are
     present, so the second cache is charged and nothing is labelled."""
     spec = _spec(tmp_path, _swa_kvs(window=True))
     assert spec.swa_layers == 5 and spec.swa_kv_heads == 8
@@ -295,7 +295,7 @@ def test_a_complete_swa_geometry_charges_the_window_and_is_unflagged(tmp_path):
 
 def test_the_interval_hybrid_without_the_array_keeps_its_confident_kv(tmp_path):
     """Negative control for the declared-recurrent shape: the same header with NO
-    explicit array is the owner's real uniform hybrid and must keep its number."""
+    explicit array is a real uniform hybrid and must keep its number."""
     spec = _spec(tmp_path, _hybrid_kvs(declared=False))
     assert spec.kv_geometry_unknown is False
     assert not _flag(spec)
@@ -312,7 +312,7 @@ def test_the_interval_hybrid_without_the_array_keeps_its_confident_kv(tmp_path):
 
 
 def test_a_real_mamba_header_is_not_flagged_for_kv(tmp_path):
-    """Regression guard for the A2d-kv verifier FAIL: the derived clause flagged
+    """Regression guard for a verifier failure: the derived clause flagged
     EVERY pure-Mamba spec `kv=unknown`, because the probe reads a Mamba header as
     `full_attn_layers == n_layers` (48) with `kv_heads == 0`, so the old
     `full_attn_layers > 0 and kv_heads <= 0` fired. `head_dim == 0` is the
@@ -344,7 +344,7 @@ def test_a_real_mamba_header_is_not_flagged_for_kv(tmp_path):
 
 
 def test_a_window_without_a_pattern_is_not_flagged(tmp_path):
-    """A2d-kv verifier nit, decided: a mainstream Mistral-style scalar header
+    """A mainstream Mistral-style scalar header
     declares `attention.sliding_window` but no `sliding_window_pattern`.
     llama.cpp reads that as all layers windowed; this module cannot represent
     it, so it charges every layer at full ctx — a safe OVER-estimate, not an

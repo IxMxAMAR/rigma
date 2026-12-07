@@ -1,4 +1,4 @@
-"""REC-1 / OD-16: a second FULL suite must refuse to start, with a sentence.
+"""A second FULL suite must refuse to start, with a sentence.
 
 Two overlapping full runs froze twice (0 CPU over 25 s, 72 orphaned
 `fake_acp_server.py` processes). The shared resource was a fixed port and is
@@ -12,7 +12,7 @@ would wedge the suite forever there — is a lock file whose owner is **gone**,
 one whose owner pid is **alive but is a different process** (a recycled pid),
 and one whose contents are **unreadable**. All must be taken over, not honoured.
 
-SUITELOCK-n1 adds the opposite case: an owner that is **alive** but whose
+The opposite case is also pinned: an owner that is **alive** but whose
 recorded create time is `0.0` — the value `_acquire_suite_lock` itself writes
 when psutil cannot read its own create time. That one must be HONOURED: an
 unreadable identity must not make a live owner's lock stealable.
@@ -168,10 +168,10 @@ def test_a_recycled_pid_does_not_wedge_the_suite(tmp_path):
 
 
 def test_an_unreadable_create_time_does_not_make_a_live_owners_lock_stealable(tmp_path):
-    """SUITELOCK-n1: `_acquire_suite_lock` writes `started_at = 0.0` when psutil
+    """`_acquire_suite_lock` writes `started_at = 0.0` when psutil
     cannot read the owner's OWN create time, so 0.0 must mean "unknown", not
     "dead". A LIVE pid with a 0.0 stamp is an owner we cannot attribute, and
-    stealing its lock is exactly the two-concurrent-full-suites case (REC-1)
+    stealing its lock is exactly the two-concurrent-full-suites case
     the lock exists to prevent. This is the opposite of the recycled-pid case
     above, which carries a RECORDED time that disagrees with the live pid."""
     lock = tmp_path / "s.lock"
@@ -189,7 +189,7 @@ def test_an_unreadable_create_time_does_not_make_a_live_owners_lock_stealable(tm
 
 def test_a_lock_written_after_a_psutil_failure_is_not_immediately_stealable(
         tmp_path, monkeypatch):
-    """The exact writer→reader path SUITELOCK-n1 is about: when psutil cannot
+    """The exact writer→reader path: when psutil cannot
     read our OWN create time, `_acquire_suite_lock` writes `started_at: 0.0`;
     the very next acquire in the same live process must still see the owner as
     alive, or a psutil hiccup turns the lock into a no-op for the two concurrent
@@ -223,7 +223,7 @@ def test_a_lock_written_after_a_psutil_failure_is_not_immediately_stealable(
 
 
 def test_an_unreadable_create_time_on_a_dead_pid_is_still_taken_over(tmp_path):
-    """The other bound of SUITELOCK-n1: treating 0.0 as "alive" must not wedge
+    """The other bound: treating 0.0 as "alive" must not wedge
     the suite on a lock whose owner is GONE. A dead pid fails the psutil call,
     so its leftover 0.0 lock is taken over like any other crash residue."""
     dead = subprocess.Popen([sys.executable, "-c", "pass"])
@@ -334,7 +334,7 @@ def _run(cmd, cwd, env, timeout=120):
 
 def test_end_to_end_second_full_run_is_refused_but_targeted_is_not(tmp_path):
     """A real full run holds the lock in a subprocess; a second full run exits
-    non-zero with the REC-1 sentence, a named-file run still passes, and after
+    non-zero with the refusal sentence, a named-file run still passes, and after
     the owner is KILLED a later full run takes the dead lock over and passes."""
     root = tmp_path / "checkout"
     tests = root / "tests"

@@ -1,8 +1,8 @@
-"""Which engine build is actually running — measured, not assumed (R3-ENG-1).
+"""Which engine build is actually running — measured, not assumed.
 
 Rigma identified its engine by the **manifest's version string**. That is a claim
-about what was downloaded, not a fact about what is on disk, and on the owner's
-machine the two had diverged badly: four directories all under
+about what was downloaded, not a fact about what is on disk, and on a real
+install the two had diverged badly: four directories all under
 `~/.rigma/engines/b9867/`, i.e. all claiming to be the pin, and one of them was a
 third-party fork roughly 1,800 builds newer.
 
@@ -215,7 +215,7 @@ _BUILD_CACHE: dict[tuple, EngineBuild] = {}
 def _file_key(exe: Path) -> tuple:
     """The file identity the memo is keyed on.
 
-    A13d: this used `int(st_mtime)`, i.e. whole seconds, so a same-size
+    This used `int(st_mtime)`, i.e. whole seconds, so a same-size
     replacement written inside one second served the OLD build's identity —
     `--version` was never re-run and a stale build keyed the KV cache and the
     calibration provenance. NANOSECOND mtime is the fix: it is free (no I/O
@@ -244,7 +244,7 @@ def cached_build(exe: str | Path, *, popen=subprocess.run) -> EngineBuild:
     at the same path — which is exactly how a hand-installed fork arrives —
     invalidates the cache instead of reporting the old build forever. Whole-second
     mtime was not enough: a same-size swap inside one second served the old
-    identity (A13d; see `_file_key`).
+    identity (see `_file_key`).
     """
     exe = Path(exe)
     key = _file_key(exe)
@@ -276,8 +276,8 @@ def same_build(a: str, b: str) -> bool:
     """Whether two engine strings name the same build.
 
     Engine strings are written by two different producers and must compare equal
-    across both, or a calibration measured before R3-ENG-6 would be discarded the
-    moment R3-ENG-6 started recording a fuller answer:
+    across both, or a calibration measured before the fuller form existed would
+    be discarded the moment the newer producer started recording it:
 
       * `"b9867"`             — the manifest version, recorded by older entries
       * `"b9867+152d337fa"`   — the measured identity recorded now

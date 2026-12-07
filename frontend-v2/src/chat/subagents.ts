@@ -29,7 +29,7 @@ export interface Subagent {
   /**
    * A human name for the child, when the backend has one.
    *
-   * R4-MCODE-2. DSH's lifecycle pair carries no name — `subagent.started` is
+   * DSH's lifecycle pair carries no name — `subagent.started` is
    * `{parentSessionId, childSessionId}` and nothing else — so a row could only
    * ever say "subagent running", which is unreadable the moment there are two.
    * The name arrives on `subagent/catalog` as `label`, keyed by `childId`. mcode

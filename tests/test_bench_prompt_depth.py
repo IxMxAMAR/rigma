@@ -1,4 +1,4 @@
-"""D1 / S3 — the benchmark prompt must be varied, and it must carry its depth.
+"""The benchmark prompt must be varied, and it must carry its depth.
 
 The old prompt was ONE repeated sentence::
 
@@ -7,7 +7,7 @@ The old prompt was ONE repeated sentence::
 Two things follow from that:
 
 * a MoE router sends every token of repetitive text to the same narrow expert
-  set. The owner measured this on 2026-08-23: ``n_cpu_moe 18`` was crowned on
+  set. Measured on 2026-08-23: ``n_cpu_moe 18`` was crowned on
   filler, and on varied text ``n_cpu_moe 0`` beat it by 24% — so the sweep can
   pick the wrong placement off this prompt.
 * there is no depth dimension. llama.cpp attends only over OCCUPIED cells
@@ -271,7 +271,7 @@ def test_run_sweep_default_records_unknown_depth(monkeypatch, tmp_path):
 
 
 def test_as_measured_omits_a_nonpositive_depth():
-    """D1d: `run_bench` already treats a falsy depth as depth-less
+    """`run_bench` already treats a falsy depth as depth-less
     (``max(prompt_tokens, depth) if depth else prompt_tokens``), and
     `measured_depth` reads a stored 0/negative value as UNKNOWN. The write path
     gated on ``is not None`` instead, so a caller doing ``"depth" in measured``
@@ -283,7 +283,7 @@ def test_as_measured_omits_a_nonpositive_depth():
 
 
 def test_run_sweep_never_persists_a_nonpositive_depth(monkeypatch, tmp_path):
-    """D1d: the row, log and calibration entry must all agree with
+    """The row, log and calibration entry must all agree with
     `measured_depth` that a non-positive depth is UNKNOWN. Before the fix the
     sweep wrote ``"depth": 0`` / ``"depth": -5`` into all three, so
     ``"depth" in measured`` was not a valid test for ``depth <= 0``."""

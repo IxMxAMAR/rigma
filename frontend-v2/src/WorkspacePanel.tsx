@@ -1,4 +1,4 @@
-// Sidebar workspace browser (owner request 2026-07-21): the active chat's
+// Sidebar workspace browser (2026-07-21): the active chat's
 // workspace folder, always visible — what the model's file tools can touch.
 // Refreshes when the chat changes and when a streaming turn finishes (that
 // is when files appear).
@@ -31,7 +31,7 @@ export default function WorkspacePanel() {
     try {
       const r = await fetch(`/api/sessions/${currentId}/workspace`);
       const d: unknown = await r.json();
-      // (REVIEW-2026-11 frontend-5) a listing for the chat just left must not
+      // A listing for the chat just left must not
       // repaint this one, nor publish its folder to the header.
       if (useChat.getState().currentId !== currentId) return;
       if (r.ok && d && typeof d === "object" && "entries" in (d as object))
@@ -56,7 +56,7 @@ export default function WorkspacePanel() {
   const [editing, setEditing] = useState(false);
   const [draft, setDraft] = useState("");
   const [pickError, setPickError] = useState("");
-  // (REVIEW-2026-11 frontend-3) The Explorer dialog deactivates the window, which
+  // The Explorer dialog deactivates the window, which
   // blurs the input; that blur must not save the half-typed path or close the form.
   const picking = useRef(false);
   if (!currentId) return null;
@@ -89,7 +89,7 @@ export default function WorkspacePanel() {
   };
   return (
     // flex-1: take the sidebar's leftover height instead of hugging the
-    // list and leaving a dead gap above the footer (owner report 2026-07-21:
+    // list and leaving a dead gap above the footer (2026-07-21:
     // "I have to scroll — what is all this space below it for?")
     <div className="px-2 pt-3 border-t border-white/5 mx-2 min-h-0 flex-1 flex flex-col">
       <div className="flex items-center gap-1.5 px-2 pb-0.5">
@@ -124,7 +124,7 @@ export default function WorkspacePanel() {
                  placeholder="D:\Writing"
                  aria-label="Workspace folder path"
                  className="w-full rounded-md bg-surface px-2 py-1 font-mono text-[11.5px] outline-none placeholder:text-muted" />
-          {/* Owner request 2026-10-05: an Explorer picker instead of typing a
+          {/* 2026-10-05: an Explorer picker instead of typing a
               path from memory. onMouseDown preventsDefault so the input's blur
               does not fire savePath before the dialog even opens. */}
           <div className="flex items-center gap-1.5 pt-1">

@@ -6,14 +6,14 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { useChat } from "./chatStore";
 import { MethodCard } from "./Sidecar";
 
-// D4d. `DELETE /api/methods/{mid}` had no caller: a method the user built could
+// `DELETE /api/methods/{mid}` had no caller: a method the user built could
 // be applied, exported and imported, but never removed. The route answers 400
 // with its own sentence for a built-in, so the UI offers no button for one and
 // still shows that sentence if the server ever returns it.
 //
 // `GET /api/methods/{mid}` has no separate UI on purpose: the catalog GET
 // already carries every method's full body. `POST /api/methods` is redundant
-// with draft→promote and stays unwired (removing a route is an owner decision).
+// with draft→promote and stays unwired (removing a route is a product decision).
 
 function reply(status: number, body: unknown): Response {
   return {

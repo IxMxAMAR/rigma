@@ -1,12 +1,12 @@
-"""R3-2: the run loop's remaining unguarded whole-row session saves.
+"""The run loop's remaining unguarded whole-row session saves.
 
-AUDIT F1 gave the session store `base_rev`, and run 2's 03-5 fix used it for the
-run loop's DRIVING-LINE write. The loop's post-turn section still took "ONE load
+The session store has `base_rev`, which the run loop uses for its
+DRIVING-LINE write. The loop's post-turn section still took "ONE load
 for the whole post-turn section" and wrote that snapshot back from three more
 places with no guard — the tool-result append, the `run_profile` flip, and the
 `finally` cleanup that clears `mission`/`run_id`. Every one of them is a
 whole-row replace, so any writer that landed between the load and the write
-(a rename, a PATCH, the owner typing the instant the run stops) was erased.
+(a rename, a PATCH, the user typing the instant the run stops) was erased.
 
 The race is injected at the loop's OWN write, so the test also asserts that the
 write the loop issued CARRIED a `base_rev` — otherwise the marker could survive
@@ -105,7 +105,7 @@ def _client(port):
 
 
 def _wait(client, rid, timeout=30):
-    # R5-TESTWAIT: this used to `return client.get(...)` on timeout, i.e. hand
+    # This used to `return client.get(...)` on timeout, i.e. hand
     # back whatever the run happened to be — usually still `running`. Every caller
     # then asserted against a state the test had explicitly waited to leave, so a
     # timing failure surfaced as a wrong-state assertion far from the cause. It is

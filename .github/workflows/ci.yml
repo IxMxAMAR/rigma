@@ -22,7 +22,7 @@ jobs:
       - run: ruff check src tests
       - run: pytest -m "not hardware"
 
-  # AUDIT F61: nothing in CI ran Node, so a TypeScript error, a failing
+  # Nothing in CI ran Node, so a TypeScript error, a failing
   # frontend test or an un-rebuilt bundle all shipped silently. `src/rigma/data/
   # ui_v2/` is a COMMITTED build artifact that the pip wheel ships — the user's
   # machine never runs Node — so a change under frontend-v2/src that is not
@@ -51,7 +51,7 @@ jobs:
             exit 1
           fi
 
-  # AUDIT F61: every dependency in pyproject.toml is a `>=` floor and CI only
+  # Every dependency in pyproject.toml is a `>=` floor and CI only
   # ever installed the NEWEST of each, so the floors were a claim nothing
   # tested — `pip install rigma` on a machine that already had pydantic 2.7
   # could break in ways this repo would never see. Install exactly the declared

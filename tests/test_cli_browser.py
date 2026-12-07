@@ -1,6 +1,6 @@
 """The browser opens only once the UI port accepts a connection.
 
-AUDIT F16-2: `webbrowser.open` ran before `serve.run_ui`, so on a cold start the
+`webbrowser.open` ran before `serve.run_ui`, so on a cold start the
 browser could reach the URL before uvicorn had bound it and show "can't reach
 this site". The poll helper is tested against an in-process listener; the `up`
 ordering is asserted with a stubbed helper so no browser is ever launched.
@@ -86,7 +86,7 @@ def test_no_browser_still_skips_the_poll(tmp_path, monkeypatch):
     assert res.exit_code == 0 and calls == []
 
 
-# R3 09-7: the poll gave up silently. `rigma up` printed "chat UI: http://…" and
+# The poll gave up silently. `rigma up` printed "chat UI: http://…" and
 # then no browser ever appeared and nothing said why. The measurement was a 0.62 s
 # return for a 0.5 s deadline with `opened == []` and no output.
 #
@@ -94,7 +94,7 @@ def test_no_browser_still_skips_the_poll(tmp_path, monkeypatch):
 # stderr from a daemon thread that can outlive the terminal's Ctrl+C". That risk is
 # real but it is not the interesting half: 15 s is simply too short for the case
 # this helper exists for. A cold start is uvicorn importing FastAPI, building the
-# app, and spawning a 13 GB model load — the exact slow first run F16-2 was written
+# app, and spawning a 13 GB model load — the exact slow first run this was written
 # about. Giving up at 15 s means the automatic open fails precisely when the user is
 # most likely to be waiting, and it is not retried. So the deadline is now long
 # enough to outlast a real cold start, and reaching it says so.
@@ -116,7 +116,7 @@ def test_open_when_listening_keeps_waiting_past_the_old_15s_deadline(monkeypatch
     """The regression this fixes: 15 s is shorter than a real cold start.
 
     A cold start is uvicorn importing FastAPI, building the app, and spawning a
-    13 GB model load — the exact slow first run F16-2 was written about. So the
+    13 GB model load — the exact slow first run this was written about. So the
     DEFAULT deadline must outlast it, and both call sites must take the default
     rather than passing a short one. Pinned as a contract, because the failure mode
     is a number nobody looks at again.

@@ -30,7 +30,7 @@ def test_probe_with_injected_gpus():
     assert p.os in ("windows", "linux", "darwin")
 
 
-# --- AUDIT F56: the Vulkan properties struct must match the C ABI ------------
+# --- the Vulkan properties struct must match the C ABI ------------
 #
 # This needs NO Vulkan device, which is the point. `vkGetPhysicalDeviceProperties`
 # writes sizeof(VkPhysicalDeviceProperties) bytes into whatever buffer it is

@@ -3,8 +3,7 @@
 // "nothing here".
 //
 // Its partner is LoadError, and the split is the point: "there is nothing here"
-// and "the request failed" must never render as the same thing (AUDIT F11-3,
-// F11-5). An empty state means the fetch SUCCEEDED and returned nothing; a
+// and "the request failed" must never render as the same thing. An empty state means the fetch SUCCEEDED and returned nothing; a
 // failed one gets LoadError with a retry.
 export default function EmptyState({ title, body, actionLabel, onAction }: {
   title: string;

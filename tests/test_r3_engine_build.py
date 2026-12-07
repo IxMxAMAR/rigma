@@ -1,6 +1,6 @@
-"""R3-ENG-1 — the engine build must be measured, not assumed.
+"""The engine build must be measured, not assumed.
 
-Every `--version` string in here was captured from a REAL binary on the owner's
+Every `--version` string in here was captured from a REAL binary on a real
 machine. The four directories below all sit under `~/.rigma/engines/b9867/`, i.e.
 all claim to be the manifest's pin, and one of them is a third-party fork about
 1,800 builds newer. Rigma's engine resolution checked only `exe.exists()` plus a
@@ -37,7 +37,7 @@ def test_the_legacy_scheme_puts_the_build_in_the_version_field():
 
 
 def test_the_modern_scheme_states_the_build_separately():
-    """The fork that can load the owner's ternary model. A parser that only knew
+    """The fork that can load a ternary model. A parser that only knew
     the legacy scheme would report no version for it — i.e. exactly the build that
     matters most would be the one it could not identify."""
     b = engine_build.parse_version(MODERN)
@@ -205,7 +205,7 @@ def test_cached_build_spawns_once(tmp_path):
 
 
 def test_replacing_the_binary_invalidates_the_cache(tmp_path):
-    """Exactly how the owner's fork arrived: a different binary written to the same
+    """Exactly how a fork arrived: a different binary written to the same
     path. A path-keyed cache would report the old build forever and hide it."""
     exe = _exe(tmp_path)
     modern = {"v": False}
@@ -291,9 +291,9 @@ def test_verify_engine_accepts_the_real_pin(tmp_path):
 
 
 # --- comparing engine strings from two producers ------------------------------
-# Engine strings are written by two different producers and must compare equal across
-# both, or every calibration measured before R3-ENG-6 would be discarded the moment
-# R3-ENG-6 started recording the fuller answer.
+# Engine strings are written by two different producers and must compare equal
+# across both, or every calibration measured before the fuller form existed would
+# be discarded the moment it started recording the fuller answer.
 
 def test_the_bare_manifest_form_matches_the_measured_identity():
     """`b9867` (what older entries recorded) vs `b9867+152d337fa` (what is recorded
@@ -303,7 +303,7 @@ def test_the_bare_manifest_form_matches_the_measured_identity():
 
 
 def test_the_fork_does_not_match_the_pin():
-    """The whole point. The owner's rocm directory held build 10709 while the
+    """The whole point. A rocm directory held build 10709 while the
     manifest said b9867, and a calibration measured on the fork must not be replayed
     as if it described the pin."""
     assert engine_build.same_build("b10709+9a9394a89", "b9867+152d337fa") is False

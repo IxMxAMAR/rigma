@@ -67,13 +67,13 @@ _START_TIMEOUT = 20.0     # server boot + initialize handshake
 _CALL_TIMEOUT = 60.0
 # A server that accepts a request and never answers is DEAD for our purposes,
 # but a timeout changed no state — so `reader_error` stayed empty and `_ensure`
-# kept the mute process in `_servers` forever, costing a worker thread per call
-# (09-5). Consecutive timeouts past this mark it wedged and restart it.
+# kept the mute process in `_servers` forever, costing a worker thread per call.
+# Consecutive timeouts past this mark it wedged and restart it.
 _WEDGE_AFTER = 2
 _RESULT_MAX = 8000        # same cap philosophy as built-in tools
 # One JSON-RPC frame is one line, and a legitimate "read this big file" call can
 # be huge — but it must not be held in memory whole, twice, before the 8000-char
-# display cap is applied (AUDIT F55).
+# display cap is applied.
 _FRAME_MAX = 4_000_000
 _ID_RE = re.compile(r'"id"\s*:\s*(\d+)')
 
@@ -129,7 +129,7 @@ def artifact_dir(chat: str = "") -> Path:
     this path and may use it several turns later, and the OS temp cleaner is
     entitled to delete anything in %TEMP% whenever it likes.
 
-    One folder per chat (owner request 2026-11-02, permanent delete): an
+    One folder per chat (2026-11-02, permanent delete): an
     artifact is the chat's own output, and deleting the chat removes its
     folder. Content addressing still holds within a chat. No chat — a call
     from outside a chat turn — files it at the top, unattributed.
@@ -270,7 +270,7 @@ def _save_artifact(b64: str, mime: str, label: str, chat: str = "") -> str:
         from . import db
         if not db.is_live(chat):
             # the chat was deleted while its turn was still running: its
-            # output goes with it (review 2026-11)
+            # output goes with it
             purge_artifacts(chat)
             return f"[{label}: not saved — this chat was deleted]"
     return (f"{label} saved to {path} ({len(raw)} bytes, "
@@ -324,7 +324,7 @@ def load_config() -> dict:
         raw = json.loads(config_path().read_text(encoding="utf-8"))
         # A JSON array/string/null is not a config: `.get` raised AttributeError,
         # which is not in the caught tuple, so every MCP tool vanished with no
-        # explanation and /api/mcp showed the Python error (09-8).
+        # explanation and /api/mcp showed the Python error.
         if not isinstance(raw, dict):
             return {}
         servers = raw.get("mcpServers") or {}
@@ -355,12 +355,12 @@ class McpServer:
         self._replies: dict[int, queue.Queue] = {}
         # A reader that exited is a DEAD server even while proc.poll() still says
         # alive: every later call would otherwise block a worker thread for the
-        # full timeout with no explanation (AUDIT F55).
+        # full timeout with no explanation.
         self.reader_error: str = ""
         self.oversize_frames = 0
         # Consecutive call timeouts, and the flag they set. A live-but-mute
         # server is the same worker-thread tax as a dead reader, so it has to
-        # become visible to `_ensure` the same way (09-5).
+        # become visible to `_ensure` the same way.
         self.timeouts = 0
         self.wedged = False
 
@@ -376,7 +376,7 @@ class McpServer:
         # json.loads may return a list, string, number or null. `.get` on one of
         # those raised inside `_reader`'s try, which ended the reader for good —
         # and `_ensure` then tore down and rebuilt EVERY configured server for a
-        # line that carries no protocol meaning (09-2).
+        # line that carries no protocol meaning.
         if not isinstance(msg, dict):
             return
         mid = msg.get("id")
@@ -424,8 +424,7 @@ class McpServer:
         also holds the chat sessions. Worse, a MemoryError was swallowed by the
         bare `except`, the thread exited for good, and `proc.poll()` still
         reported the child alive, so every later call blocked a worker for the
-        full 60s with no explanation and `_ensure()` would not rebuild it
-        (AUDIT F55)."""
+        full 60s with no explanation and `_ensure()` would not rebuild it."""
         pending = ""
         try:
             while True:
@@ -501,7 +500,7 @@ class McpServer:
     def start(self) -> None:
         # A string `args` is iterable, so `[str(a) for a in args]` launched the
         # server with one argv element per character; anything else non-list was
-        # a TypeError that never named the field (09-9).
+        # a TypeError that never named the field.
         args = self.spec.get("args") or []
         if isinstance(args, str):
             args = [args]
@@ -562,8 +561,7 @@ class McpServer:
         grandchild running. The codebase gets this right four other times
         (runtime.py, state.py, rag.py, tools._kill_tree); this mirrors
         ServerProcess.stop: terminate -> wait -> kill -> wait, then close the
-        pipes. Closing stdin is also the MCP graceful-shutdown signal
-        (AUDIT F54)."""
+        pipes. Closing stdin is also the MCP graceful-shutdown signal."""
         proc, self.proc = self.proc, None
         if proc is None:
             return
@@ -612,7 +610,7 @@ class McpServer:
         result = self._send("tools/call",
                             {"name": tool, "arguments": args or {}}) or {}
         # A `result` that is not an object is the same trap as a non-object
-        # JSON-RPC line (09-2), one level down: `.get` on a string or a list
+        # JSON-RPC line, one level down: `.get` on a string or a list
         # raises, and the caller sees "mcp fake/shout: 'str' object has no
         # attribute 'get'" instead of anything about the server.
         if not isinstance(result, dict):
@@ -701,8 +699,8 @@ class McpManager:
                 srv.stop()
             # 2. A server whose READER died is dead even though its process is
             #    alive: it can never answer again, so it must not be left in
-            #    `_servers` to block a worker thread per call (AUDIT F55). The
-            #    same is true of one that accepted calls and went mute (09-5).
+            #    `_servers` to block a worker thread per call. The
+            #    same is true of one that accepted calls and went mute.
             for name in [n for n, s in self._servers.items() if s.reader_error]:
                 srv = self._servers.pop(name)
                 self._failed[name] = srv.reader_error
@@ -749,7 +747,7 @@ class McpManager:
 
         Names are matched against the known server names LONGEST FIRST, because
         `split("__", 2)` assumes a server name contains no `__` — and a server
-        named `my__server` then routed every call to `my` (09-10). An unknown
+        named `my__server` then routed every call to `my`. An unknown
         name falls back to the first `__` so the error can name it.
         """
         if not namespaced.startswith("mcp__"):

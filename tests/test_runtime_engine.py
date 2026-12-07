@@ -35,7 +35,7 @@ def test_ensure_engine_downloads_extracts_and_locks(tmp_path, monkeypatch, fake_
 
 def test_a_torn_lock_json_does_not_kill_ensure_engine(tmp_path, monkeypatch,
                                                       fake_engine_zip):
-    """AUDIT F08-4: a crash mid-write left lock.json unparseable and every later
+    """A crash mid-write left lock.json unparseable and every later
     `rigma up` died on it with a raw JSONDecodeError."""
     home = tmp_path / "home"
     monkeypatch.setenv("RIGMA_HOME", str(home))
@@ -66,10 +66,10 @@ def test_a_non_dict_lock_json_is_rebuilt_too(tmp_path, monkeypatch,
 
 
 def test_the_lock_is_written_atomically(tmp_path, monkeypatch, fake_engine_zip):
-    """AUDIT F08-4: the lock must land via a temp + replace, so a crash cannot
+    """The lock must land via a temp + replace, so a crash cannot
     leave a half-written lock.json behind.
 
-    R3-STORE-10: the assertion used to name the temp `lock.tmp`, which pinned the
+    the assertion used to name the temp `lock.tmp`, which pinned the
     FIXED name the store was moved off — the temp is now unique per write, so the
     test checks the SHAPE (a temp beside the target, renamed onto it) rather than
     one spelling of it. `atomicio` replaces via `os.replace`, which `Path.replace`

@@ -1,8 +1,8 @@
-"""R6-ACP-APPROVE: answering a permission request that is BLOCKING a turn.
+"""Answering a permission request that is BLOCKING a turn.
 
 WHY THIS IS THE LAST PIECE. Over `exec`, mcode has no interaction host, so when `smart`
 decided to ask, nobody could answer and mcode's own guard then refused to start another
-session — the chat was blocked PERMANENTLY (R5-MCODE-DEADEND). Over ACP the server asks
+session — the chat was blocked PERMANENTLY. Over ACP the server asks
 and WAITS, so the answer has to come from somewhere: from the user, through the UI.
 
 The handshake crosses two threads — the ACP client's reader thread blocks inside the
@@ -82,7 +82,7 @@ def test_the_awaiting_flag_is_what_arms_the_button():
     src = inspect.getsource(serve.build_app)
     assert '"awaiting": True' in src
     # And the driver sets it only on the ACP path, which is the only one with a handler.
-    # B4 added `on_question` on the same call, so this no longer ends the argument
+    # `on_question` is passed on the same call, so this no longer ends the argument
     # list — assert the call, not the trailing paren.
     assert "on_permission=_answer_permission" in src
 

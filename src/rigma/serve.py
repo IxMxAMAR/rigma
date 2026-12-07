@@ -47,19 +47,19 @@ _FALLBACK_HTML = "<!doctype html><html><body><h1>Rigma</h1></body></html>"
 _HOP_HEADERS = {"host", "content-length", "transfer-encoding", "connection"}
 _NO_STORE = {"Cache-Control": "no-store"}
 
-# IMP-12: the backup document's schema version. Bump it whenever the shape of
+# The backup document's schema version. Bump it whenever the shape of
 # /api/backup changes, and restore refuses anything it does not recognise —
 # applying an unknown version's fields "best effort" is how a restore silently
 # half-works and the user loses the data they were trying to recover.
 BACKUP_VERSION = 1
 
-# --- who is allowed to talk to this server (AUDIT F39) -----------------------
-# docs/audit-2026-09-04-full.md. rigma binds 127.0.0.1 and has no auth — a
+# --- who is allowed to talk to this server -----------------------
+# Rigma binds 127.0.0.1 and has no auth — a
 # documented decision, made when the surface was a chat proxy. It is now ~79
 # routes including arbitrary command execution, and the undocumented half was
 # that nothing checked Host or Origin. Two things follow from that:
 #
-#   * Any page the owner visits could drive every POST that takes no request
+#   * Any page the user visits could drive every POST that takes no request
 #     body — unload, load, recalibrate (a multi-minute GPU sweep), workspace
 #     open (os.startfile), the run pause/stop/restart routes — because a
 #     cross-origin simple POST needs no preflight. It DOES carry an `Origin`
@@ -96,7 +96,7 @@ def _is_local_host(host: str) -> bool:
     if h in ("localhost", "::1", "0:0:0:0:0:0:0:1") or h.endswith(".localhost"):
         return True
     if h.startswith("127."):
-        # AUDIT F01-1: a loopback LITERAL, not merely a string that starts with
+        # A loopback LITERAL, not merely a string that starts with
         # "127.". `Host: 127.0.0.1.evil.example` is a name the attacker can
         # publish and point at this server — the exact rebinding case this
         # guard exists for — and `startswith` waved it through.
@@ -192,7 +192,7 @@ def guard_request(host: str, origin: str, *, sec_fetch_site: str = "",
     `server` is `scope["server"][0]`: the address this connection arrived on.
     `off_loopback` is whether the UI is bound off loopback (`--host 0.0.0.0`).
 
-    (REVIEW-2026-11 serve-security-3) `_is_private_literal` admits a Host only
+    `_is_private_literal` admits a Host only
     in that mode. It exists for a container behind a proxy that rewrites Host,
     and the argument that makes it safe - "Host is not the attacker's to
     choose" - stops holding exactly when such a proxy forwards a rebound name
@@ -214,7 +214,7 @@ def guard_request(host: str, origin: str, *, sec_fetch_site: str = "",
         if "://" not in o:
             return "refusing a request with an opaque Origin"
         netloc = o.split("://", 1)[1].split("/", 1)[0].lower()
-        # (REVIEW-2026-11 serve-security-2) Behind a Host-rewriting proxy the
+        # Behind a Host-rewriting proxy the
         # Origin is the public URL and never equals the rewritten Host, so
         # every POST from the page was refused. Accept it there when the
         # browser itself says same-origin (a page can neither forge nor
@@ -228,7 +228,7 @@ def guard_request(host: str, origin: str, *, sec_fetch_site: str = "",
         if netloc != (host or "").strip().lower() and not proxied_page:
             return (f"refusing a cross-origin request from {o} — this server "
                     "answers only its own page")
-    # AUDIT 13-1/13-5: a no-Origin GET is admitted by the Host/Origin rule, and
+    # A no-Origin GET is admitted by the Host/Origin rule, and
     # three GET routes do outbound or expensive work, so they need their own
     # proof that the caller is Rigma's page and not an attacker's <img>.
     if _work_route(path) and (method or "GET").upper() == "GET":
@@ -238,7 +238,7 @@ def guard_request(host: str, origin: str, *, sec_fetch_site: str = "",
     return ""
 
 
-# AUDIT 13-1/13-5: routes that DO work on a GET — an outbound API call, a disk
+# Routes that DO work on a GET — an outbound API call, a disk
 # walk, or tens of MB of ranged reads and parsing. A page can drive these with
 # <img>/<script>/<link>, which send no Origin, so the Host/Origin check alone
 # does not cover them.
@@ -264,7 +264,7 @@ def _work_route_refusal(sec_fetch_site: str) -> str:
             "only Rigma's own page (Sec-Fetch-Site: same-origin) may call it")
 
 
-# AUDIT 13-1/13-5: a page that gets past the guard can still LOOP a work-doing
+# A page that gets past the guard can still LOOP a work-doing
 # GET. A per-route sliding window, in-process, is enough to stop the loop from
 # pinning every worker thread and holding tens of MB each.
 _RATE_WINDOW_S = 10.0
@@ -288,7 +288,7 @@ def work_route_rate_limited(path: str, now: float | None = None) -> bool:
 
 
 class LocalOriginGuard:
-    """Pure-ASGI so it cannot interfere with the SSE streams (AUDIT F39)."""
+    """Pure-ASGI so it cannot interfere with the SSE streams."""
 
     def __init__(self, app, off_loopback: bool = False):
         self.app = app
@@ -321,7 +321,7 @@ class LocalOriginGuard:
 
 # A drag-dropped model is streamed straight to disk, so the only thing that
 # bounds it is what the sender declares. 512 GiB is far above any GGUF that
-# ships today and far below "fill the volume by accident" (AUDIT F39).
+# ships today and far below "fill the volume by accident".
 UPLOAD_MAX_BYTES = 512 * 2**30
 UPLOAD_FREE_MARGIN_BYTES = 2 * 2**30
 
@@ -332,7 +332,7 @@ def _sse(data: dict, event: str = "") -> bytes:
 
 
 def _brief_args(args, limit: int = 3, width: int = 48) -> str:
-    """A tool call's arguments on ONE console line (owner request 2026-10-23).
+    """A tool call's arguments on ONE console line.
 
     The arguments are the most useful thing to see when a turn looks stuck: the
     difference between progress and a loop is usually `path=a` versus `path=b`,
@@ -341,9 +341,9 @@ def _brief_args(args, limit: int = 3, width: int = 48) -> str:
     this keeps the first few pairs, clips each, and says how many were dropped
     instead of ending mid-word. ASCII only: a Windows console is not UTF-8.
 
-    (REVIEW-2026-11 serve-security-1) Keys and value SIZES, never values. This
+    Keys and value SIZES, never values. This
     line lands in the detached log and the container log, and a value is an
-    Authorization header, a `--token` on a command line, or the owner's own
+    Authorization header, a `--token` on a command line, or the user's own
     prose handed to `remember` - printed before the call is even allowed. A
     size still tells a loop (`path:12` twice) from progress (`content:4012`).
     """
@@ -419,7 +419,7 @@ def _save_external_reply(sid: str, text: str, trace: list,
     The backend owns its own transcript, so this is not the same record — this
     is the one the rail, the export and the context meter read. Loaded fresh and
     written under a revision guard, so a reply that took minutes cannot land on
-    top of a rename or a second turn (the AUDIT F1/F4 shape).
+    top of a rename or a second turn.
 
     `harness` is recorded on the message so the badge survives a reload. It is
     only ever set for an EXTERNAL backend: a native reply needs no marker, and
@@ -495,7 +495,7 @@ MAX_COMPLETION_CHALLENGES = 2   # refuse a premature task_complete at most
                                 # twice, so a bad plan can't trap the run
 SPILL_CHARS = 12000     # above this a tool result goes to DISK, not context
 SPILL_PREVIEW = 1500    # how much of it the model sees inline
-# R3-RUN-3: the spill directory was never pruned, so a long run that polled
+# The spill directory was never pruned, so a long run that polled
 # `job_output` every turn left thousands of full-size files behind. Bounded by
 # BOTH count and total bytes, because either alone can be defeated (a few huge
 # pages, or very many small ones).
@@ -507,16 +507,14 @@ RESULT_MAX = 8000       # persisted tool-result cap. In one-action mode this
                         # silently turns read_file into 'read the first N bytes'
 # How often a turn in flight writes what it has generated so far into the
 # session as a `partial` message. 20s is a compromise measured against the
-# cost: one save re-serialises the row (~1ms after the F16 digest guard), and
+# cost: one save re-serialises the row (~1ms after the digest guard), and
 # a refresh at the worst possible moment costs at most 20s of prose instead of
 # the whole eight-minute reply.
-# AUDIT F7: docs/audit-2026-09-04-full.md
 CHECKPOINT_SECS = 20.0
 
 # SSE events that mean "the engine is about to do a long silent piece of work"
 # — the headless watchdog grants the generous PREFILL budget after one of
 # these instead of the tight inter-token budget.
-# AUDIT F12: docs/audit-2026-09-04-full.md
 PREFILL_EVENTS = (b"event: tool", b"event: housekeeping")
 
 # SSE events that are NOT engine output. They say something about the turn
@@ -568,15 +566,15 @@ AUX_SLOT = 1
 # that engine process is the one running: a switch away and back, a crash plus
 # a manual Load, or `rigma up` under a UI that stayed alive all leave the same
 # snapshot keyed identically but slot 0 empty. A bare key then skipped the
-# restore and re-prefilled the whole history from a snapshot sitting on disk
-# (AUDIT 02-2). The generation changes on every launch, so the assertion cannot
+# restore and re-prefilled the whole history from a snapshot sitting on disk.
+# The generation changes on every launch, so the assertion cannot
 # outlive the process it describes.
 #
 # `last_points` is keyed by (config fingerprint, session), NOT one value for the
 # whole process. The growth heuristic is per-prefix-chain: with one global
 # `last_point`, a long chat A made a new short chat B look like it had not grown
 # ("behind" A by token count and message count), so B was never snapshotted and
-# re-prefilled from zero after a restart (AUDIT 02-5). Keying by fingerprint as
+# re-prefilled from zero after a restart. Keying by fingerprint as
 # well means a config change starts a fresh growth measurement instead of
 # comparing against a chain whose snapshots no longer apply.
 _PREFIX_STATE: dict = {"warm_key": "", "last_points": {}}
@@ -606,7 +604,7 @@ def _note_slot0(chat: str | None) -> None:
     """Record what the running engine's slot 0 is about to hold: `chat`, or
     None when llama-server picks the slot and so nobody knows.
 
-    A permanent delete (owner request 2026-11-02) erases the deleted chat from
+    A permanent delete erases the deleted chat from
     the live engine, and reads this to avoid erasing a DIFFERENT chat's
     multi-minute prefill for nothing. Never raises."""
     try:
@@ -628,7 +626,7 @@ def _prefix_warm(msgs: list[dict], chain: str = "") -> None:
     Skipped when the slot is already warm for that exact prefix: the live slot
     holds at least as much as the snapshot and restoring would be a slower way
     to arrive at the same place. `chain` names the conversation, so the growth
-    bookkeeping below is per-chain rather than process-wide (AUDIT 02-5).
+    bookkeeping below is per-chain rather than process-wide.
     """
     # every turn that reaches here is about to put `chain` in slot 0, warm or
     # not — "" (no id) is the one case that cannot say whose it is
@@ -668,8 +666,8 @@ def _prefix_snapshot(msgs: list[dict], chain: str = "") -> None:
         last = _PREFIX_STATE["last_points"].get((fp, chain))
         if not prefixcache.should_snapshot(tip, last):
             return
-        # `chat` and `fp` are what a permanent delete (owner request
-        # 2026-11-02) needs to find this dump again: the key alone says
+        # `chat` and `fp` are what a permanent delete
+        # needs to find this dump again: the key alone says
         # neither whose conversation it is nor which config it was keyed under
         if prefixcache.snapshot(port, save_dir, tip.key, slot=MAIN_SLOT,
                                 meta={"n_messages": tip.n_messages,
@@ -751,11 +749,11 @@ PREFILL_SECS = 420.0    # first-token CEILING (not a delay): prefill on a big co
                         # the engine is genuinely dead; a normal turn starts instantly
 TICK_SECS = 5.0         # how often a waiting turn reports "still working" to the UI
 KEEPALIVE_POLL_SECS = 30.0   # how often idle auto-unload looks at the clock
-# B4: how long the ACP reader thread waits for the user to answer an elicitation
+# How long the ACP reader thread waits for the user to answer an elicitation
 # (`ask_user`) before declining. SHORTER than the permission wait on purpose —
 # NO CLIENT RENDERS ELICITATION YET, so a long wait would hang the turn for the
 # full permission timeout before the same decline. Raise this toward
-# `_APPROVAL_WAIT_SECS` when the UI ships the question card. See OD-8.
+# `_APPROVAL_WAIT_SECS` when the UI ships the question card.
 QUESTION_WAIT_SECS = 5.0
 LIVE_MAX = 80           # rolling live-activity entries kept on a run for the UI
 DELETE_WAIT_SECS = 15.0  # how long a delete waits for the chat's turn to stop
@@ -766,10 +764,10 @@ _BOOKKEEPING_TOOLS = {"manage_plan", "task_complete"}
 K_ERROR = 8             # consecutive all-error turns before "stalled"
 K_LAZY = 3              # consecutive no-tool / repeat turns before "stalled"
 # How long a run may sit paused waiting for an ANSWER (the model paused itself
-# with `ask_user`) before the slot is released. An owner-initiated pause — the
+# with `ask_user`) before the slot is released. A user-initiated pause — the
 # pause button, with no pending question — is a deliberate choice and is never
 # expired; this bound is for the run asking a question and then holding the one
-# run slot indefinitely (AUDIT F44).
+# run slot indefinitely.
 PAUSE_MAX_SECS = 3600
 K_STEP_ATTEMPTS = 6     # turns spent on ONE plan step before it's marked
                         # blocked and the run routes around it — the graded
@@ -821,7 +819,7 @@ def _prompt_caps(registry=None, *, run_id: str = "run",
     """The capabilities the agent prompt may describe: what the model can do,
     and what its surface actually carries.
 
-    `profile` is the run profile, and it is load-bearing (AUDIT 05-1):
+    `profile` is the run profile, and it is load-bearing:
     `tools.tool_specs` withholds `kind == "exec"` under `confined` and the
     network tools under `no-network`, so a prompt built without the profile told
     a confined run to call `run_shell`/`run_python` — tools its own surface had
@@ -854,7 +852,7 @@ def _engine_has_vision(registry=None) -> bool:
 
 
 # Sessions with a turn streaming in them right now. MODULE scope, not a
-# `build_app` local: D3a — a reloaded chat has to be able to ask whether a turn
+# `build_app` local: a reloaded chat has to be able to ask whether a turn
 # is still running, and a test has to be able to say so without an engine.
 # `build_app` keeps a local alias (`_streaming = STREAMING`) so the routes'
 # closure cells are unchanged for the tests that read them. In-memory on
@@ -865,7 +863,7 @@ STREAMING: set[str] = set()
 def _model_last_used() -> dict:
     """The `last_used` map from stats.json — {model slug: epoch seconds}.
 
-    D2: the nearest honest first-load signal. Usage stats are best-effort (the
+    The nearest honest first-load signal. Usage stats are best-effort (the
     turn loop swallows their write failures), so a missing or unreadable file
     means "no evidence", never an error on a read-only route.
     """
@@ -881,11 +879,11 @@ def _model_last_used() -> dict:
 def _run_is_drivable(run) -> bool:
     """Can the run loop actually drive this loaded record?
 
-    A18c. `runs.load` is a bare `json.loads`, so a VALID-JSON file that is not
+    `runs.load` is a bare `json.loads`, so a VALID-JSON file that is not
     the record the loop needs parses fine and is still unusable: `{}` (no
     `session_id` at all), `[]` (not even a dict), or `{"session_id": null}` /
-    `{"session_id": ""}`. A18 only guarded `load` returning None, so these died
-    at `run["session_id"]` exactly as the unreadable case did — same wedge, same
+    `{"session_id": ""}`. The earlier guard only covered `load` returning None, so these
+    died at `run["session_id"]` exactly as the unreadable case did — same wedge, same
     claimed slot, same "run has no driver" 409s.
 
     "Drivable" is the minimum the loop dereferences before it can do anything: a
@@ -904,14 +902,14 @@ def _run_is_drivable(run) -> bool:
 def _load_run_for_loop(runs_mod, run_id: str):
     """`(run, readable)` for the run loop.
 
-    R3-RUN-5. `runs.load` returns None for BOTH "the file is gone" and "I could
+    `runs.load` returns None for BOTH "the file is gone" and "I could
     not parse/read it", and the loop treated both as "stop, quietly". A transient
     read failure therefore left the run claiming to be running with nothing
     driving it. Retried briefly here — the realistic cause is a Windows sharing
     violation against the `_atomic_write` replace, which is gone in milliseconds —
     and the caller turns a still-unreadable state into a terminal status.
 
-    A18c: a readable-but-UNUSABLE record (`{}`, `[]`, a null session_id) is
+    A readable-but-UNUSABLE record (`{}`, `[]`, a null session_id) is
     "unreadable" for the loop's purposes — it is retried like a failed read and,
     if it persists, the caller releases the slot instead of the loop dying on the
     next subscript. `_run_is_drivable` is the test.
@@ -937,7 +935,7 @@ def _load_run_for_loop(runs_mod, run_id: str):
     return None, False
 
 
-# A18d(2): the counter that makes two backups in the same second impossible to
+# The counter that makes two backups in the same second impossible to
 # collide. Process-wide and monotonic; the pid is in the name too, so two
 # processes releasing at the same instant cannot collide either.
 _UNREADABLE_SEQ = itertools.count(1)
@@ -946,14 +944,14 @@ _UNREADABLE_SEQ = itertools.count(1)
 def _preserve_unreadable_run(src: Path) -> Path | None:
     """Copy an unreadable `run.json` aside, returning where, or None.
 
-    A18d(2). The old name was `<ts>` second-granular and guarded by
+    The old name was `<ts>` second-granular and guarded by
     `not dst.exists()`, so two releases inside one second kept only the FIRST
     backup and silently dropped the second run's bytes. The name now carries the
     pid and a process-wide counter, so two releases can never name the same file
     and the guard is gone. It is not "overwrite deliberately": each release gets
     its own name, so there is nothing to overwrite.
 
-    A18d(1). The copy used to be a bare `except Exception: pass`. `shutil.copy2`
+    The copy used to be a bare `except Exception: pass`. `shutil.copy2`
     can fail on the same transient Windows sharing violation that `_atomic_write`'s
     `_replace_retrying` survives — so the terminal write would succeed and
     overwrite the original with NO backup and no trace. A failed copy is now
@@ -985,7 +983,7 @@ def _preserve_unreadable_run(src: Path) -> Path | None:
 def _read_run_bytes(runs_mod, run_id: str):
     """`(parsed, may_replace)` from a DIRECT read of this run's `run.json`.
 
-    DR1. `runs.load` collapses two different failures into `None`: the bytes
+    `runs.load` collapses two different failures into `None`: the bytes
     could not be READ (a transient sharing violation against `_atomic_write`'s
     replace, gone in milliseconds) and the bytes were read but do not PARSE.
     Only the second is evidence that the file on disk is bad. The release path
@@ -1020,7 +1018,7 @@ def _release_unreadable_run(runs_mod, run_id: str,
                             reason: str) -> dict | None:
     """Release the one-run slot for a run whose state cannot be read.
 
-    A18 / R3-RUN-5. `runs.load` returns None for BOTH "the file is gone" and "I
+    `runs.load` returns None for BOTH "the file is gone" and "I
     could not read it"; `_load_run_for_loop` retries and tells the two apart.
     When the state is STILL unreadable there is no run dict to hand `set_status`
     — and `runs.active()` cannot see the run either, because it loads the same
@@ -1029,7 +1027,7 @@ def _release_unreadable_run(runs_mod, run_id: str,
     it: pause and inject answered 409 "run has no driver", restart 409 "run is
     running", a new run 409 "a run is already active". Only Stop cleared it.
 
-    A18c: "unreadable" includes a VALID-JSON record that is not drivable — `{}`,
+    "unreadable" includes a VALID-JSON record that is not drivable — `{}`,
     `[]`, `{"session_id": null}`. `runs.load` parses those happily, so they
     reached `run["session_id"]` and wedged identically; `_run_is_drivable` is the
     single test both this and `_load_run_for_loop` use.
@@ -1044,9 +1042,9 @@ def _release_unreadable_run(runs_mod, run_id: str,
     reads back is not recovery. `restart` then reattaches from the real record.
 
     Returns the record it released, when it could recover one, so the caller can
-    still run the end-of-run cleanup for that run's session (DR8).
+    still run the end-of-run cleanup for that run's session.
 
-    A18d(3): when `run.json` is unreadable AND unwritable the terminal status
+    When `run.json` is unreadable AND unwritable the terminal status
     cannot land, so it keeps saying `running` on disk even though the slot IS
     released. There is no way to fix that from here — the lock that fails the
     `os.replace` fails any rename we could try instead — so the failure is logged
@@ -1058,17 +1056,17 @@ def _release_unreadable_run(runs_mod, run_id: str,
     except Exception:
         run = None
     if not _run_is_drivable(run) or run.get("id") != run_id:
-        # A18c: a readable-but-unusable record (`{}`, `[]`, a null/empty
+        # A readable-but-unusable record (`{}`, `[]`, a null/empty
         # session_id) cannot be handed to `set_status` — it has no id to write
         # to — so it takes the same minimal-record path as an unreadable file.
-        # DR1: a record whose `id` is NOT ours is discarded for the same reason
+        # A record whose `id` is NOT ours is discarded for the same reason
         # `set_status` writes through `run["id"]` — releasing A must never write
         # into B's run directory.
         run = None
     if run is None:
         parsed, may_replace = _read_run_bytes(runs_mod, run_id)
         if _run_is_drivable(parsed) and parsed.get("id") == run_id:
-            # DR1: the load failed but the file reads fine now — the lock has
+            # The load failed but the file reads fine now — the lock has
             # cleared. Use the REAL record, so the terminal status keeps
             # session_id, mission, spec and the counters and `restart_run` still
             # reattaches instead of 409-ing on a missing session.
@@ -1086,7 +1084,7 @@ def _release_unreadable_run(runs_mod, run_id: str,
                              run_id, exc_info=True)
             run = {"id": run_id}
         # else: the READ itself failed. `run.json` is left alone — overwriting
-        # it is the data loss DR1 is about, and only the slot is released below.
+        # it is the data loss this guards against, and only the slot is released below.
     if run is not None and run.get("status") not in runs_mod.TERMINAL:
         try:
             runs_mod.set_status(run, "interrupted", reason)
@@ -1104,7 +1102,7 @@ def _release_unreadable_run(runs_mod, run_id: str,
     except FileNotFoundError:
         raw = None
     except Exception:
-        # DR8: an unreadable pointer is NOT this run's claim. `runs.active()`
+        # An unreadable pointer is NOT this run's claim. `runs.active()`
         # returns None for it, so a new run may already have started and own the
         # slot; clearing here would drop THAT run's claim.
         raw = None
@@ -1125,9 +1123,9 @@ def _reconcile_orphaned_runs(runs_mod=None, *, driven_ids=()) -> None:
     hand-cleared the file. On a machine doing 20-hour unattended jobs, a reboot
     permanently disabled the feature.
 
-    DR1-residual: the pointer alone is not enough. When a run's `run.json` could
+    The pointer alone is not enough. When a run's `run.json` could
     not be READ at release time, `_release_unreadable_run` leaves the file
-    untouched (DR1: it may be a good record a transient lock hid) and clears
+    untouched (it may be a good record a transient lock hid) and clears
     active.json — so `runs.active()` returns None and this hook was blind to it.
     `restart_run` then answered 409 "run is running" ACROSS REBOOTS, and
     pause/resume/inject 409 "run has no driver": a dead end only Stop cleared.
@@ -1136,19 +1134,19 @@ def _reconcile_orphaned_runs(runs_mod=None, *, driven_ids=()) -> None:
     the lock that failed the read is gone, so a `run.json` that still says
     `running`/`paused` is read again and given the same honest terminal status.
     `runs.load` is used deliberately, never a direct overwrite: a file that still
-    cannot be READ is left exactly as it is (DR1's guarantee), and a record whose
+    cannot be READ is left exactly as it is, and a record whose
     `id` is not its directory name is skipped, so releasing A never writes into
     B's directory. `driven_ids` names the runs a live task is driving — empty at
     boot — so a caller can never reconcile a run that is actually being driven.
 
-    DR3-4: `driven_ids` only knows THIS process's tasks, and two Rigma processes
+    `driven_ids` only knows THIS process's tasks, and two Rigma processes
     can share one RIGMA_HOME (the CLI's own "pass a different --port" invites a
     second instance). A run being driven by another LIVE process is not an
     orphan, so `runs.driver_is_live_elsewhere` is asked before either branch
     writes — otherwise this sweep would force a live run terminal, and `save`'s
     sticky-terminal rule would propagate that to its real driver. A record with
     no stamp, or whose stamp is our own process or a dead/reused pid, is still
-    reconciled, so DR1-residual stays closed.
+    reconciled, so that case stays closed.
     """
     if runs_mod is None:
         from . import runs as runs_mod
@@ -1183,7 +1181,7 @@ def _reconcile_orphaned_runs(runs_mod=None, *, driven_ids=()) -> None:
 def _patch_session(sid: str, body: dict) -> dict | None:
     """Apply only the fields in `body` to a session, without clobbering a turn.
 
-    R3-STORE-3. The grants endpoint is used WHILE a turn is running — that is
+    The grants endpoint is used WHILE a turn is running — that is
     what it is for: the model asks to run a command, the user arms `allow_code`,
     the turn continues. The old code did `s = sessions.load(sid)`, mutated it and
     `sessions.save(s)`, and `save` writes the WHOLE row. The turn loop appends
@@ -1231,7 +1229,7 @@ def _patch_session(sid: str, body: dict) -> dict | None:
 def _prune_spills(out) -> None:
     """Bound the spill directory: newest `SPILL_KEEP` files, or 256 MB.
 
-    R3-RUN-3. Nothing ever removed these, and one is written per oversized tool
+    Nothing ever removed these, and one is written per oversized tool
     result — `job_output` (a 64 KB ring), a `fetch_url` page, a grep listing. A
     long unattended run that polls `job_output` every turn left thousands of
     files holding the full text of each, with no total bound anywhere. That is
@@ -1279,7 +1277,7 @@ def _spill_big_result(name: str, result: str, tctx: dict) -> str:
     read_file is exempt on purpose: it is the recovery tool, so spilling it would
     make paging trigger the very mechanism it exists to escape.
 
-    R3-TOOL-7: the file goes INSIDE THE WORKSPACE, not under `rigma_home()`.
+    The file goes INSIDE THE WORKSPACE, not under `rigma_home()`.
     The instruction below tells the model to read the spill back with
     `read_file`, but the read gate refuses any absolute path outside the
     workspace without `allow_absolute_reads` — and the default workspace is the
@@ -1369,7 +1367,7 @@ def _shape_log(entry: dict) -> None:
     ~/.rigma/logs/turn-shape.jsonl, so a silent-EOS turn can be diagnosed from
     its shape alone (live hunt 2026-07-21: every synthetic replay of the
     failing turn succeeded — the difference hides in the real payload, and
-    the owner's words must stay unread)."""
+    the user's words must stay unread)."""
     try:
         import time as _time
         d = st.rigma_home() / "logs"
@@ -1390,7 +1388,7 @@ def _clip(text: str, limit: int) -> str:
 
 # Compaction posts the WHOLE session as one non-streaming request, so the engine
 # must prefill all of it before a single byte comes back. The timeout was a flat
-# 120 seconds, which on the owner's machine (measured prefill 104 tok/s) buys
+# 120 seconds, which at a measured prefill of 104 tok/s buys
 # about 12,500 tokens — while auto-compaction only fires at 0.92 * 65,536 =
 # 60,293. The threshold was FIVE TIMES what the timeout could process, so
 # compaction was only ever attempted on sessions guaranteed to time out: 33
@@ -1432,8 +1430,8 @@ def compact_chunks(messages: list, budget: int = COMPACT_CHUNK_CHARS) -> list:
 
     A message is never split — half a tool result summarises to nonsense — so a
     single oversized message travels alone rather than dragging its neighbours
-    into a request that cannot complete. That case is not hypothetical: the
-    owner's model wrote a 20,000-token chapter into ONE message.
+    into a request that cannot complete. That case is not hypothetical: a
+    model wrote a 20,000-token chapter into ONE message.
     """
     out: list[list] = []
     cur: list = []
@@ -1469,7 +1467,7 @@ def measured_rates() -> tuple[float, float]:
         from . import state as st
         from .bench import calibration_entry, load_calibration
         s = st.read_state() or {}
-        # R3-CAL-1: identity-aware, so a calibration measured on another GPU is
+        # Identity-aware, so a calibration measured on another GPU is
         # not reported as this machine's throughput. The legacy key is still read
         # for the machine that wrote it.
         _, entry = calibration_entry(load_calibration(), s.get("model") or "",
@@ -1494,7 +1492,7 @@ def _spill_archive(sid: str, dropped: list) -> bool:
     """Append messages about to fall off the archive tail to an append-only
     jsonl. True when they are safely on disk.
 
-    AUDIT F5: docs/audit-2026-09-04-full.md — the cap used to trim the front of
+    The cap used to trim the front of
     the archive in the same statement that removed those messages from the live
     list, so a long session's earliest chapters stopped existing anywhere but a
     few hundred words of model-written summary. The cap itself is a write
@@ -1532,7 +1530,7 @@ _RUN_EXTERNAL_FIELDS = ("paused", "pending_question")
 # hand-written list it replaced had drifted from it and omitted use_tools,
 # allow_code, workspace, auto_compact, max_tool_rounds, one_action, method and
 # carry_reasoning — so turning code access OFF while a reply streamed was
-# silently undone by the end-of-turn write (audit F53). Deriving it means the
+# silently undone by the end-of-turn write. Deriving it means the
 # next field added to the PATCH surface is covered by construction.
 #
 # `messages` and `prefill` are excluded because the TURN owns them: messages is
@@ -1548,7 +1546,7 @@ _MERGE_FROM_STORE = tuple(
 def _save_run_merged(run: dict) -> None:
     """Save a run, keeping whatever landed on it while the loop was awaiting.
 
-    AUDIT F15: docs/audit-2026-09-04-full.md — the loop loads the run at the
+    The loop loads the run at the
     top of an iteration, awaits a multi-second engine call, then writes that
     pre-await dict back wholesale. `inject_run` runs on the same event loop
     during that await: it loads fresh, appends to `steer_queue`, saves, and
@@ -1591,7 +1589,7 @@ def _abandon_tasks(tasks) -> None:
     task still queued on the semaphore, the "Task was destroyed but it is
     pending" at shutdown, and above all an orphaned `delegate` sub-loop that
     kept posting to the engine's aux slot for up to 5 hops at 240s each after
-    its consumer was gone (AUDIT F36).
+    its consumer was gone.
 
     Synchronous on purpose: this runs in a `finally` that may be executing under
     GeneratorExit, where an `await` raises "async generator ignored
@@ -1635,7 +1633,7 @@ def _ui_file(name: str) -> str:
 # from a read-only path like a status endpoint.
 def _last_trace(session):
     for m in reversed((session or {}).get("messages", [])):
-        # AUDIT F7: a `partial` is a turn that was cut off, and the run loop
+        # A `partial` is a turn that was cut off, and the run loop
         # has already taken its own branch for that turn (frozen -> retry). It
         # must not be read back as the NEXT turn's actions, or a cancelled
         # turn's tools would be logged and scored twice.
@@ -1706,7 +1704,7 @@ async def _warm_memory_embedder() -> None:
         _log.exception("memory: embedder warm-up failed")
 
 
-# R3-CHAT-2: how many consecutive rounds may request the SAME tool calls with the
+# How many consecutive rounds may request the SAME tool calls with the
 # SAME arguments before the turn is stopped. The round cap is a runaway BACKSTOP
 # (1000), not a detector, so a model stuck in a loop used to run to it — a thousand
 # round trips, each re-prefilling the whole transcript. Four is past any legitimate
@@ -1880,8 +1878,8 @@ def _driving_message(run, session):
         # Periodic checkpoint. Deliberately does NOT restate the mission:
         # it is already pinned in the system prompt every single turn, and
         # re-injecting it as a user message reads to a small model like a
-        # NEW instruction — it restarts from phase 1 (owner hit exactly
-        # this). Anchor on what is DONE + the ONE next step instead.
+        # NEW instruction — it restarts from phase 1 (seen in practice). Anchor
+        # on what is DONE + the ONE next step instead.
         done = _runs.done_summary(rid)
         return ("CHECKPOINT — you are MID-RUN. Do NOT start over and do NOT "
                 "redo finished work.\n"
@@ -1924,7 +1922,7 @@ def _driving_message(run, session):
 
 class _RestoreStageError(RuntimeError):
     """A restore apply step failed. `stage` is the section to name to the client
-    ("settings", "methods", "memory") — A11/R3-3: the old code answered a bare
+    ("settings", "methods", "memory") — the old code answered a bare
     500 and the client could not tell how far the restore got."""
 
     def __init__(self, stage: str, detail: str):
@@ -1964,7 +1962,7 @@ def _rollback_stores(prior: list) -> list[str]:
     the rollback is best-effort, because the same full disk that failed the
     restore can fail the restore OF the old bytes.
 
-    A11 nit: the catch is `Exception`, not `OSError`. A write-back can fail with
+    The catch is `Exception`, not `OSError`. A write-back can fail with
     something that is not an OSError — a validation error, a TypeError from a
     malformed snapshot — and catching only OSError let that escape and SKIP every
     remaining file, turning one bad write-back into a half-applied store. The
@@ -1988,7 +1986,7 @@ class _RestoreFailed(RuntimeError):
     """
 
 
-# --- ODR-4: the on-disk restore-undo journal ---------------------------------
+# --- the on-disk restore-undo journal ---------------------------------
 # The in-memory undo log above dies with the process. A kill/console close
 # between the stale-method deletes and memory's `os.replace` left a mixed store
 # that nothing could repair, and methods created after the backup were in
@@ -2037,7 +2035,7 @@ def _clear_restore_undo() -> None:
 def _mark_restore_undo_committed() -> None:
     """Record that the restore COMMITTED, before the best-effort clear.
 
-    E1: the journal used to be spent only by deleting the directory, so a kill
+    The journal used to be spent only by deleting the directory, so a kill
     between the commit and the clear — the exact crash class this feature
     exists for — or a silent `rmtree` failure made the next boot roll back a
     restore that had already been applied: the UNSAFE direction. Rewriting the
@@ -2113,7 +2111,7 @@ def _replay_restore_undo() -> None:
 def _apply_restore(store, targets, patch, normalized, rows):
     """Apply every section of a restore, rolling back on failure.
 
-    A11c: the WHOLE snapshot -> apply -> rollback region runs under
+    The WHOLE snapshot -> apply -> rollback region runs under
     `store.locked()`, because the route used to snapshot and roll back the
     memory section outside any lock — only the apply write took `_xlock` — so a
     memory committed between the snapshot and the rollback was silently
@@ -2129,7 +2127,7 @@ def _apply_restore(store, targets, patch, normalized, rows):
     `_snapshot_stores` is inside the lock too: its memory entry is the bytes
     the rollback writes back, so it must be the bytes as of the region's start.
 
-    OD-15 (option 1): this is a TRUE replace, not a merge. Memory was always
+    This is a TRUE replace, not a merge. Memory was always
     replaced; settings and methods were not. `app_settings.save` merges key by
     key and `methods.save_user` deletes nothing, so anything created after the
     backup survived the restore and the store never came back to the file's
@@ -2139,7 +2137,7 @@ def _apply_restore(store, targets, patch, normalized, rows):
     are resolved BEFORE the snapshot and added to the undo log, because the
     delete is the one step here that removes data the restore did not write.
 
-    ODR-5: every method id this writes or deletes also loses its macro trust
+    Every method id this writes or deletes also loses its macro trust
     (`macros.forget_method`), because `macro_trust.json` is keyed by method id
     and outlives the method file — a replaced macro must not inherit the old
     decision, and a deleted method must not leave a live one behind.
@@ -2147,12 +2145,12 @@ def _apply_restore(store, targets, patch, normalized, rows):
     from . import app_settings
     from . import macros
     from . import methods as _methods
-    # ODR-8: the writers' lock is OUTERMOST, then the store's `_xlock`. No path
+    # The writers' lock is OUTERMOST, then the store's `_xlock`. No path
     # takes them in the other order and no memory writer takes WRITER_LOCK, so
     # the order is acyclic — see rigma.writelock. Held for the whole region so a
     # save cannot land between the snapshot and the rollback.
     with writelock.WRITER_LOCK, store.locked():
-        # OD-15: the deletion set is part of the transaction. Resolve it (and
+        # The deletion set is part of the transaction. Resolve it (and
         # its paths) before the snapshot so the rollback has the bytes. A file
         # whose id cannot name it (a hand-edited `con.json`) is left alone:
         # `delete_user` refuses it too, so there is no honest way to remove it.
@@ -2174,7 +2172,7 @@ def _apply_restore(store, targets, patch, normalized, rows):
             prior = _snapshot_stores(targets)
         except OSError as e:
             raise _RestoreFailed(f"restore failed at staging: {e}") from e
-        # ODR-4: journal the undo log to disk BEFORE the first write. A kill
+        # Journal the undo log to disk BEFORE the first write. A kill
         # from here on is recoverable by `_replay_restore_undo` at the next
         # boot; without this the prior bytes lived only in `prior`.
         try:
@@ -2189,7 +2187,7 @@ def _apply_restore(store, targets, patch, normalized, rows):
                 app_settings.replace(patch)
             except Exception as e:
                 raise _RestoreStageError("settings", str(e)) from e
-            # ODR-5: trust is keyed `method_id:macro_id` and deliberately lives
+            # Trust is keyed `method_id:macro_id` and deliberately lives
             # outside the method file, so replacing a method's macros — or
             # deleting the method — must drop the old "Always allow" too, or a
             # backup from another machine could swap in a `write_file` step
@@ -2230,7 +2228,7 @@ def _apply_restore(store, targets, patch, normalized, rows):
             except Exception as e:
                 raise _RestoreStageError("memory", str(e)) from e
         except _RestoreStageError as e:
-            # A11c: memory is the LAST write, so a failure in an earlier section
+            # Memory is the LAST write, so a failure in an earlier section
             # leaves the store untouched and there is nothing to put back. The
             # old rollback reverted it anyway — replaying an up-front snapshot of
             # a file no writer had touched — which is how a memory committed
@@ -2239,7 +2237,7 @@ def _apply_restore(store, targets, patch, normalized, rows):
             undo = prior if e.stage == "memory" else [
                 entry for entry in prior if entry[0] != "memory"]
             failed = _rollback_stores(undo)
-            # ODR-4: the in-memory rollback ran. If it fully succeeded the
+            # The in-memory rollback ran. If it fully succeeded the
             # on-disk journal is spent, so drop it; if it failed, KEEP it for
             # the boot step to retry rather than discard the only copy of the
             # prior bytes.
@@ -2250,16 +2248,16 @@ def _apply_restore(store, targets, patch, normalized, rows):
                 detail += ("; rollback of " + ", ".join(failed)
                            + " failed — the store may be left part-applied")
             raise _RestoreFailed(detail) from e
-        # E1: record the commit durably BEFORE the best-effort clear. If the
+        # Record the commit durably BEFORE the best-effort clear. If the
         # process dies in the gap, or `rmtree` fails silently, the next boot
         # must DISCARD this journal, not roll a committed restore back.
         _mark_restore_undo_committed()
-        # ODR-4: the apply committed, so the journal is spent. Cleared INSIDE
+        # The apply committed, so the journal is spent. Cleared INSIDE
         # the locked region on purpose: releasing the lock first would let a
         # second restore write its own journal in the gap and this clear would
         # delete THAT journal, destroying the second restore's only undo copy.
         _clear_restore_undo()
-    # ODR-7: the caller's response names the ids the restore actually deleted,
+    # The caller's response names the ids the restore actually deleted,
     # so the confirmation can say what it removed instead of only what it wrote.
     return before, after, stale_ids
 
@@ -2276,11 +2274,11 @@ def build_app(upstream_port: int, default_prompt: str | None = None,
         RUNS, and lifespan runs long after build_app has returned, so they are
         all bound by then. `_reconcile_orphaned_runs` is module-level so a test
         can drive a boot without starting the app."""
-        # DR1-residual: pass the runs a live task is driving so the sweep can
+        # Pass the runs a live task is driving so the sweep can
         # never reconcile a run that is actually being driven (empty at boot).
         _reconcile_orphaned_runs(
             driven_ids={rid for rid, t in _run_tasks.items() if not t.done()})
-        # ODR-4: an interrupted restore left an on-disk undo journal. Roll it
+        # An interrupted restore left an on-disk undo journal. Roll it
         # back before any store is read, or the boot sees a mixed store.
         _replay_restore_undo()
         if os.environ.get("RIGMA_MEMORY") != "0":
@@ -2297,7 +2295,7 @@ def build_app(upstream_port: int, default_prompt: str | None = None,
                 await _stop_run_tasks()
             except Exception:
                 _log.exception("shutdown: run-task teardown failed")
-            # AUDIT F31: the shutdown hooks cancelled run loops and stopped MCP
+            # The shutdown hooks cancelled run loops and stopped MCP
             # servers but never touched the children start_job detached, so
             # every restart could leave one holding the GPU the next run needs.
             try:
@@ -2309,7 +2307,7 @@ def build_app(upstream_port: int, default_prompt: str | None = None,
 
     app = FastAPI(title="rigma", docs_url=None, redoc_url=None,
                   lifespan=_lifespan)
-    # AUDIT F39: see LocalOriginGuard. `host` is the UI's bind address.
+    # See LocalOriginGuard. `host` is the UI's bind address.
     app.add_middleware(LocalOriginGuard, off_loopback=not _is_local_host(host))
     base = f"http://127.0.0.1:{upstream_port}"
     client = httpx.AsyncClient(base_url=base, timeout=httpx.Timeout(600.0))
@@ -2335,7 +2333,7 @@ def build_app(upstream_port: int, default_prompt: str | None = None,
     def _bump_stats(timings: dict) -> None:
         """Lifetime odometer: total tokens + turns, persisted to ~/.rigma.
 
-        IMP-7: also counts TURNS per model and stamps when each was last used.
+        Also counts TURNS per model and stamps when each was last used.
         The meter answers "which model is costing me", which lifetime totals
         cannot, and it records them HERE rather than recomputing them from the
         session store — the odometer is the one place a completed turn is
@@ -2357,7 +2355,7 @@ def build_app(upstream_port: int, default_prompt: str | None = None,
             turns = cur.setdefault("by_model_turns", {})
             turns[model] = int(turns.get(model, 0)) + 1
             cur.setdefault("last_used", {})[model] = _now()
-            # R3-STORE-10: fixed temp name -> unique temp + retried replace.
+            # Fixed temp name -> unique temp + retried replace.
             # Usage stats are written per turn and several turns can finish at
             # once, which is exactly when a shared `usage.tmp` collides.
             atomic_write_json(f, cur)
@@ -2416,7 +2414,7 @@ def build_app(upstream_port: int, default_prompt: str | None = None,
         # machine and the browser kept serving its cached SPA long after —
         # never let any UI (ours included) outlive its server via cache.
         #
-        # Owner call 2026-07-21: v2 is the front door as soon as its dist
+        # The v2 UI is the front door as soon as its dist
         # exists; the complete legacy UI stays one click away at /rizz until
         # v2 reaches parity. A source checkout without a built dist still
         # gets the legacy UI here, so nothing can dead-end.
@@ -2436,7 +2434,7 @@ def build_app(upstream_port: int, default_prompt: str | None = None,
     # Built by frontend-v2/ (Vite) into data/ui_v2 and committed, so the pip
     # wheel ships it and the user's machine never needs Node. `/` serves this
     # (the cutover happened); /v2 and /rizz stay as direct routes to each UI.
-    # AUDIT F62: this comment said the legacy UI at / "stays the daily driver
+    # This comment said the legacy UI at / "stays the daily driver
     # until parity", which stopped being true when `root()` was switched to v2.
     _V2_MIME = {".html": "text/html", ".js": "text/javascript",
                 ".css": "text/css", ".svg": "image/svg+xml",
@@ -2510,12 +2508,12 @@ def build_app(upstream_port: int, default_prompt: str | None = None,
     async def list_sessions():
         # file scans block the loop with many/large chats — thread them
         rows = await asyncio.to_thread(sessions.list_sessions)
-        # D3a: a reloaded chat must be able to tell "still streaming" from
+        # A reloaded chat must be able to tell "still streaming" from
         # "interrupted", or it renders the last checkpoint's "this reply was
         # interrupted" notice over a turn that is still running.
         for r in rows:
             r["streaming"] = r.get("id") in _streaming
-        # AUDIT 03-5: the run's "🤖 …" chat is not a chat the owner can type
+        # The run's "🤖 …" chat is not a chat the user can type
         # into while the run drives it, so it must not appear as an ordinary
         # writable row in the rail. Only the ACTIVE run is hidden: once a run
         # ends its session is history and belongs back in the list.
@@ -2535,7 +2533,7 @@ def build_app(upstream_port: int, default_prompt: str | None = None,
             sessions.validate_field_types(body)
         except ValueError as e:
             return JSONResponse({"error": str(e)}, status_code=400)
-        # ODR-9: `sessions.create` builds the write-allowlist seed, which runs
+        # `sessions.create` builds the write-allowlist seed, which runs
         # `json_extract` over EVERY stored session body. On the loop that
         # stalls every live stream while "New chat" is answered, so the whole
         # create runs in a worker thread like the other store scans above.
@@ -2600,7 +2598,7 @@ def build_app(upstream_port: int, default_prompt: str | None = None,
         a mid-turn arming from being clobbered. `body.initial` is only where the
         dialog opens — never what gets stored.
 
-        204 means the owner closed the dialog, which is a normal outcome; 503
+        204 means the user closed the dialog, which is a normal outcome; 503
         means no dialog could be shown at all, with the reason, because those two
         must not look alike to the UI.
         """
@@ -2623,7 +2621,7 @@ def build_app(upstream_port: int, default_prompt: str | None = None,
         s = sessions.load(sid)
         if s is None:
             return JSONResponse({"error": "no such session"}, status_code=404)
-        # D3a: the single-session body carries the same flag as the rail rows.
+        # The single-session body carries the same flag as the rail rows.
         return {**s, "streaming": sid in _streaming}
 
     @app.get("/api/sessions/{sid}/export")
@@ -2655,7 +2653,7 @@ def build_app(upstream_port: int, default_prompt: str | None = None,
     @app.post("/api/sessions/{sid}")
     async def update_session(sid: str, body: dict | None = None):
         body = dict(body or {})
-        # AUDIT 01-3: type-check BEFORE validate_params, which calls `.items()`
+        # Type-check BEFORE validate_params, which calls `.items()`
         # on `params` and 500s on a list. `validate_field_types` also coerces
         # null to the field's empty value.
         try:
@@ -2678,7 +2676,7 @@ def build_app(upstream_port: int, default_prompt: str | None = None,
                 {"error": "permission: must be one of "
                  + "/".join(sessions.PERMISSION_MODES)},
                 status_code=400)
-        # R6-ACP-TURN: refuse the VALUE for the same reason `permission` is checked.
+        # Refuse the VALUE for the same reason `permission` is checked.
         # The adapter asks `== "acp"`, so an unknown name would silently mean `exec` —
         # a chat that appears to have been switched to the transport that can answer a
         # permission prompt and was not. A silent fallback to the OTHER wire is the
@@ -2717,7 +2715,7 @@ def build_app(upstream_port: int, default_prompt: str | None = None,
         recent = msgs[-keep:] if keep else []
         if not old:
             return None
-        activity["last"] = _now()   # AUDIT F14: a fold is the engine working
+        activity["last"] = _now()   # A fold is the engine working
         def _render(m: dict) -> str:
             content = m.get("content", "")
             if not isinstance(content, str):   # vision parts: keep the text
@@ -2765,7 +2763,7 @@ def build_app(upstream_port: int, default_prompt: str | None = None,
         # session exactly as it was — the archive is the user's manuscript and a
         # half-applied compaction is worse than none.
         #
-        # AUDIT F4: docs/audit-2026-09-04-full.md — and nothing above may be
+        # And nothing above may be
         # written back from the pre-await snapshot either. A fold takes minutes
         # (one engine call per chunk, each budgeted 120-3600s) and `save` is a
         # whole-row replace, so a prompt sent and answered while it ran used to
@@ -2784,7 +2782,7 @@ def build_app(upstream_port: int, default_prompt: str | None = None,
                                "running — nothing was changed, try again")
         grew = stored[snapshot_n:]
         archive = list(fresh.get("archive", [])) + old
-        # AUDIT F5: docs/audit-2026-09-04-full.md — the cap now applies to RUNS
+        # The cap now applies to RUNS
         # only, and spills what it drops first. It exists because a run compacts
         # often (small ctx budget) and re-serialises the whole session on every
         # save, which is real write amplification over a 20h run. A chat has no
@@ -2808,7 +2806,7 @@ def build_app(upstream_port: int, default_prompt: str | None = None,
         s = sessions.load(sid)
         if s is None:
             return JSONResponse({"error": "no such session"}, status_code=404)
-        # AUDIT F4: docs/audit-2026-09-04-full.md — refuse to fold a chat that
+        # Refuse to fold a chat that
         # is mid-reply. Both orderings destroyed work: the turn's save landing
         # last silently reverted a digest that cost minutes to compute, and the
         # fold landing last erased the reply. The v2 composer's send guard reads
@@ -2856,7 +2854,7 @@ def build_app(upstream_port: int, default_prompt: str | None = None,
         while ((sid in _streaming or (task is not None and not task.done()))
                and loop.time() < deadline):
             await asyncio.sleep(0.05)
-        # The permanent purge (owner request 2026-11-02): file unlinks and
+        # The permanent purge: file unlinks and
         # engine slot erases are blocking, so off the event loop. Anything a
         # turn still writes after the wait is dropped by its writer (the chat
         # is tombstoned first); the receipt says so if one was still running.
@@ -2917,7 +2915,7 @@ def build_app(upstream_port: int, default_prompt: str | None = None,
                 c = known.get(h.get("name")) or {}
                 h["version"] = str(c.get("version") or "")
                 # True / False / None, and None is NOT False: it means one side
-                # could not say, which is a different sentence to the owner.
+                # could not say, which is a different sentence to the user.
                 h["drift"] = c.get("drift")
         return {"built_in": _harness.NATIVE,
                 "endpoint": _harness.endpoint_for(_public),
@@ -2987,14 +2985,14 @@ def build_app(upstream_port: int, default_prompt: str | None = None,
 
         The backend is a SUBPROCESS doing blocking IO, so it runs in a worker
         thread and hands events over a queue. A harness that stalls must not
-        stall Rigma's event loop — the AUDIT F16/F36 family.
+        stall Rigma's event loop.
 
         Which adapter drives it comes from the seam's own table, so this loop
         names no backend: adding one is a new module and a table entry, and this
         function does not change.
         """
         adapter = _harness.adapter(backend.name)
-        # R5-PERSIST: the agent's DURABLE state, accumulated as the backend
+        # The agent's DURABLE state, accumulated as the backend
         # reports it. Goals, todos and plan mode outlive the turn that reported
         # them, so the panel must not empty when the turn ends — which is exactly
         # what it did, because the UI drew them from the live turn only.
@@ -3047,7 +3045,7 @@ def build_app(upstream_port: int, default_prompt: str | None = None,
         q: asyncio.Queue = asyncio.Queue()
         END = object()
 
-        # R3-CTX-1: an external harness cannot run a turn with no model. Its
+        # An external harness cannot run a turn with no model. Its
         # adapters are handed `model=str(state.get("model") or "")`, so an empty
         # state (a UI started with no engine behind it) reaches mcode as "at least
         # one --model <id> is required" and DSH as a runner that exits 1 with an
@@ -3061,7 +3059,7 @@ def build_app(upstream_port: int, default_prompt: str | None = None,
             yield b"data: [DONE]\n\n"
             return
 
-        # R6-ACP-TURN: mcode has TWO wires and this session chooses between them.
+        # Mcode has TWO wires and this session chooses between them.
         #
         # `exec` stays the default: it is the transport that has been exercised
         # against a real engine. `acp` is offered because it is the only one of the
@@ -3087,7 +3085,7 @@ def build_app(upstream_port: int, default_prompt: str | None = None,
         def _answer_permission(method: str, params: dict):
             """Ask the USER, and block this thread until they answer.
 
-            R6-ACP-APPROVE. This runs on the ACP client's READER thread, which is
+            This runs on the ACP client's READER thread, which is
             blocked for as long as it waits — so the wait is bounded, and on expiry the
             request is DECLINED rather than left unanswered. mcode waits forever on
             silence, so a timeout that returned nothing would wedge the transport
@@ -3125,7 +3123,7 @@ def build_app(upstream_port: int, default_prompt: str | None = None,
         def _answer_question(method: str, params: dict):
             """Ask the USER a question, and block this thread until they answer.
 
-            B4. mcode's `ask_user` arrives as an ACP `elicitation/create` request.
+            Mcode's `ask_user` arrives as an ACP `elicitation/create` request.
             `_pump` passed `on_permission` only, so `drive_turn_acp` answered every
             elicitation with `decline` and the agent silently took its
             non-interactive fallback — nobody was ever shown the question.
@@ -3135,7 +3133,7 @@ def build_app(upstream_port: int, default_prompt: str | None = None,
             route. A second mechanism would be a second thing to keep in step,
             and the UI already reads this channel.
 
-            OD12-n2: the slot lives in `_questions`, keyed by the REQUEST ID
+            The slot lives in `_questions`, keyed by the REQUEST ID
             minted here, not in the per-session `_approvals`. A question has no
             natural id (unlike a permission's toolCallId), so one slot per
             session meant a second concurrent question for the same session
@@ -3146,7 +3144,7 @@ def build_app(upstream_port: int, default_prompt: str | None = None,
             `drive_turn_acp` reports as `answer_elicitation(accepted=False)`, a
             REAL decline mcode can fall back from, not a request left waiting.
 
-            OD-12: whichever way this ends, the DECISION is published on the same
+            Whichever way this ends, the DECISION is published on the same
             `approval/decided` channel the ask went out on. It used to be published
             nowhere, so an expired question left the row `awaiting` with a live form
             whose next click hit the route's 409 — the server knew it had declined
@@ -3157,18 +3155,18 @@ def build_app(upstream_port: int, default_prompt: str | None = None,
             # id does not match the pending request, and a stale card must not
             # decide a later question.
             request_id = "q-" + os.urandom(4).hex()
-            # OD12N2-n1: the slot names the session whose turn asked, so the route
+            # The slot names the session whose turn asked, so the route
             # can refuse an answer that arrives on ANOTHER chat's route — the
-            # scoping the pre-OD12-n2 per-session `_approvals` slot had for free.
+            # scoping the per-session `_approvals` slot has for free.
             slot = {"requestId": request_id, "answer": None, "kind": "question",
                     "event": threading.Event(), "lock": threading.Lock(),
                     "expired": False, "sid": sid}
-            # OD12N2-n2: registered INSIDE the guarded region. The ask is published
+            # Registered INSIDE the guarded region. The ask is published
             # between registration and the wait, and a raising publish (a closed
             # loop at shutdown) used to leave the slot behind — new for a dict that
             # is never overwritten, unlike the per-session `_approvals`.
             try:
-                # OD12-n2: keyed by request id, so each question has its own slot
+                # Keyed by request id, so each question has its own slot
                 # and the route finds it by the id it was asked with.
                 _questions[request_id] = slot
                 # Same `approval/asked` channel as a permission ask. `kind` is what
@@ -3186,7 +3184,7 @@ def build_app(upstream_port: int, default_prompt: str | None = None,
                     }))
                 answered = slot["event"].wait(QUESTION_WAIT_SECS)
                 if not answered:
-                    # OD-12. The timeout is re-checked under the slot's lock, which
+                    # The timeout is re-checked under the slot's lock, which
                     # the answer route also holds while it sets the event, so "the
                     # wait gave up" and "the user answered" cannot both be true.
                     # Without the lock a click in the instant after `wait()`
@@ -3200,7 +3198,7 @@ def build_app(upstream_port: int, default_prompt: str | None = None,
             finally:
                 # Cleared even on the timeout path, exactly like a permission slot —
                 # but only THIS question's slot, so a first question finishing can
-                # never pop a second one that is still waiting (OD12-n2).
+                # never pop a second one that is still waiting.
                 _questions.pop(request_id, None)
             # The decision, in the shape `approval/decided` already has: the SAME id
             # as the ask, plus a verdict. `decision` is the field that names the
@@ -3321,7 +3319,7 @@ def build_app(upstream_port: int, default_prompt: str | None = None,
                     _ev = ev.event or ""
                     _data = ev.data or {}
                     if _ev == "goal/change" or _ev == "goal":
-                        # R4-MCODE-1: `goal` is mcode's name for the same fact.
+                        # `goal` is mcode's name for the same fact.
                         # The adapter has emitted it since it was written
                         # (harness_mcode.py:711, from the `details` of a
                         # goal_create/get/update result) and NOTHING rendered it:
@@ -3331,7 +3329,7 @@ def build_app(upstream_port: int, default_prompt: str | None = None,
                         # normalises mcode's own field names, deliberately, so
                         # reshaping it here would mean guessing at a schema this
                         # side does not own.
-                        # R5-PERSIST: the payload is stored WHOLE and unreshaped,
+                        # The payload is stored WHOLE and unreshaped,
                         # exactly as it goes on the wire — `chat/goal.ts` owns the
                         # two backends' field names, so normalising here would mean
                         # this side guessing at a schema it does not own, and the
@@ -3340,8 +3338,8 @@ def build_app(upstream_port: int, default_prompt: str | None = None,
                         # EXCEPT the clear tombstone. `{operation: "clear",
                         # cleared: true}` carries no `goal` key, and the frontend
                         # reads it as "blank the panel" (chat/goal.ts
-                        # `isGoalCleared`, added in R4-GOAL-1). Storing the
-                        # tombstone as-is would mean a RELOAD resurrects the goal
+                        # `isGoalCleared`). Storing the tombstone
+                        # as-is would mean a RELOAD resurrects the goal
                         # that was just cleared, because the durable panel would
                         # normalise the tombstone and find no objective. So a clear
                         # stores nothing, which is what the panel showed.
@@ -3353,17 +3351,17 @@ def build_app(upstream_port: int, default_prompt: str | None = None,
                         _persist_agent_state()
                         yield _sse(_data, event="goal")
                     elif _ev == "todo/write" or _ev == "todos":
-                        # R4-MCODE-1: same again — mcode's name for the todo list.
+                        # Same again — mcode's name for the todo list.
                         _todos = _data.get("todos")
                         _todos = _todos if isinstance(_todos, list) else []
-                        # R5-PERSIST: the store already renders this as a whole-list
+                        # The store already renders this as a whole-list
                         # assignment (`todo_write` REPLACES, never merges), so the
                         # durable copy is the same shape the wire carries.
                         _agent_state["todos"] = _todos
                         _persist_agent_state()
                         yield _sse({"todos": _todos}, event="todos")
                     elif _ev.startswith("tool-workflow/"):
-                        # R6-WORKFLOW: one SSE name for the four lifecycle events,
+                        # One SSE name for the four lifecycle events,
                         # with the DSH name carried alongside so the store can tell a
                         # run from an agent and a start from an end. Same shape as the
                         # `approval/` arm below, and for the same reason: the four are
@@ -3390,9 +3388,8 @@ def build_app(upstream_port: int, default_prompt: str | None = None,
                                      if str(r.get("runId") or "") == _rid), None)
                         if _run is None:
                             # An unseen id OPENS a run. `agent-start` can arrive with no
-                            # `run-start` — the runner only began forwarding these in
-                            # R6-WORKFLOW, and a resumed session carries a run's later
-                            # events without its first. Refusing it would drop real
+                            # `run-start` — older runners did not forward it, and a resumed
+                            # session carries a run's later events without its first. Refusing it would drop real
                             # activity to avoid drawing a header.
                             _run = {"runId": _rid, "name": "", "stopReason": "",
                                     "done": False, "agents": []}
@@ -3439,7 +3436,7 @@ def build_app(upstream_port: int, default_prompt: str | None = None,
                         _persist_agent_state()
                         yield _sse({"active": _active},
                                    event="plan_mode")
-                    # R6-ACP: mcode's control plane, which the `exec` transport
+                    # Mcode's control plane, which the `exec` transport
                     # cannot report at all. These arrive only over the Agent Client
                     # Protocol. Each is passed through whole and unreshaped: the
                     # shapes are mcode's own (`mcode/session/queue_update` and
@@ -3467,7 +3464,7 @@ def build_app(upstream_port: int, default_prompt: str | None = None,
                         # cannot be mistaken later for an unhandled event.
                         pass
                     elif _ev.startswith("subagent"):
-                        # R4-MCODE-1: mcode's payload is FLAT (taskId,
+                        # Mcode's payload is FLAT (taskId,
                         # subSessionId, name, status) while DSH's is a lifecycle
                         # pair carrying `childSessionId`. Both are passed as
                         # `{event, data}` and the UI's fold reduces them; see
@@ -3481,7 +3478,7 @@ def build_app(upstream_port: int, default_prompt: str | None = None,
                         # from a DECISION from a POLICY SWITCH. `asked` and
                         # `decided` share an `id`; the UI pairs them.
                         #
-                        # R6-ACP: mcode's ACP permission decisions arrive on this
+                        # Mcode's ACP permission decisions arrive on this
                         # same arm, because `drive_turn_acp` translates them into
                         # this vocabulary rather than growing a second one. That is
                         # why answering a permission prompt needed no new UI: the
@@ -3535,13 +3532,13 @@ def build_app(upstream_port: int, default_prompt: str | None = None,
             except Exception:
                 pass                                # it reports its own failures
         finally:
-            # AUDIT 02-4: a client disconnect (tab refresh, sleeping laptop)
+            # A client disconnect (tab refresh, sleeping laptop)
             # throws GeneratorExit / CancelledError into this generator at its
             # current `yield`, which used to unwind straight past the `await
             # task` above and the save below. Nothing set `cancel`, so the
             # harness subprocess — and every subagent it owns — kept running and
             # billing against Rigma's /v1 while its events piled into a queue
-            # with no consumer. This is the external path's half of the AUDIT F7
+            # with no consumer. This is the external path's half of the
             # teardown the native loop already has. Every call here is
             # synchronous on purpose: a `finally` executing under GeneratorExit
             # must not await (the same constraint as `_abandon_tasks`).
@@ -3591,7 +3588,7 @@ def build_app(upstream_port: int, default_prompt: str | None = None,
             return
         preset = presets.resolve(s.get("preset_id", ""), registry) \
             if s.get("preset_id") else None
-        # Where a turn's wall clock actually goes. The owner reported ~2 minutes
+        # Where a turn's wall clock actually goes. Users saw ~2 minutes
         # of "Generating" before the first thinking token, on turns whose
         # prefill the engine log shows finishing in under 4 seconds — at 32K and
         # 64K alike, so neither prefill nor context explains it. The gap is
@@ -3599,14 +3596,14 @@ def build_app(upstream_port: int, default_prompt: str | None = None,
         # instead of reasoning about it (2026-08-28).
         _turn_t0 = time.perf_counter()
         _marks: list = []
-        # AUDIT F14: docs/audit-2026-09-04-full.md — the idle auto-unload clock
+        # The idle auto-unload clock
         # was stamped only by the chat route and the /v1 proxy. A run and a
         # macro reach the engine through _llm_turn on the internal client and
         # bypassed both, so the keepalive poller saw an idle server and killed
         # the engine underneath a running job. Stamp where the work is.
         activity["last"] = _now()
         # how many messages the store held when this turn took its snapshot;
-        # everything after it is this turn's own (AUDIT F4/F7)
+        # everything after it is this turn's own
         _snapshot_n = len(s.get("messages", []))
 
         def _mark(label: str) -> None:
@@ -3617,15 +3614,15 @@ def build_app(upstream_port: int, default_prompt: str | None = None,
         # Warm the slot from the deepest snapshot this conversation starts
         # with. Reopening a long chat, switching between chats and branching
         # all arrive here with a cold slot that would otherwise re-prefill the
-        # whole history — four minutes at 120K on this machine.
-        # AUDIT F13: docs/audit-2026-09-04-full.md — threaded. kvcache.slot_action
+        # whole history — four minutes at 120K.
+        # Threaded. kvcache.slot_action
         # uses SYNCHRONOUS httpx with timeout=120, so reading a multi-gigabyte KV
         # snapshot off disk stopped the single-worker event loop outright: every
         # other tab's tokens, the status poll and a run's heartbeat all froze for
         # the duration. The unload path already wraps the same call this way.
         await asyncio.to_thread(_prefix_warm, msgs, str(s.get("id") or ""))
         _mark("prefix_warm")
-        # R3-CHAT-3: compact BEFORE the request, not only after a successful one.
+        # Compact BEFORE the request, not only after a successful one.
         #
         # Auto-compaction fires at the END of a turn, using the engine's real
         # `prompt_tokens`. That works while the chat grows normally, but it cannot
@@ -3646,7 +3643,7 @@ def build_app(upstream_port: int, default_prompt: str | None = None,
         # restart rather than a lost conversation.
         #
         # The estimate is deliberately crude (chars / 2, where the measured range
-        # on this machine is roughly 1-4 chars per token) and is only used to
+        # is roughly 1-4 chars per token) and is only used to
         # decide whether to compact EARLY. A false positive costs one summary; a
         # false negative leaves the wedged chat wedged, so the constant is chosen
         # on the pessimistic side of the measured range.
@@ -3674,7 +3671,7 @@ def build_app(upstream_port: int, default_prompt: str | None = None,
         # nudges are consumed by the turn that just read them: a reminder
         # that re-injects every turn is nagging, not a trigger. Whether this
         # turn WAS started by a queued nudge is carried to _fire_triggers
-        # (AUDIT 03-1): guard #1 — a trigger never fires on its own action —
+        # Guard #1 — a trigger never fires on its own action —
         # reads that fact, and with the flag hardcoded False it was dead code.
         s["_turn_was_triggered"] = bool(s.get("pending_nudges"))
         s["pending_nudges"] = []
@@ -3695,7 +3692,7 @@ def build_app(upstream_port: int, default_prompt: str | None = None,
         # — with tools off there is nothing to widen and nothing to refresh.
         _surface = "all"
         _advertised: list = []
-        # what the delegate helper ran inside its firewall (AUDIT F32)
+        # what the delegate helper ran inside its firewall
         delegate_log: list = []
         if use_tools:
             from pathlib import Path as _Path
@@ -3709,28 +3706,28 @@ def build_app(upstream_port: int, default_prompt: str | None = None,
             # else, so the model there cannot wander into the real toolset
             builder_only = bool(s.get("method_draft_id"))
             tctx = {"allow_code": bool(s.get("allow_code")),
-                    # AUDIT 13-3: execution needs its own explicit confirmation;
+                    # Execution needs its own explicit confirmation;
                     # the destructive-command regex is only an advisory. The
                     # session setting is the way back to the old behaviour.
                     "confirm_exec": bool(s.get("confirm_exec")),
-                    # AUDIT 13-2: reads are workspace-confined and outbound
+                    # Reads are workspace-confined and outbound
                     # POSTs carrying a body are refused unless the session
                     # grants them; both are explicit opt-ins.
                     "allow_absolute_reads": bool(s.get("allow_absolute_reads")),
                     "allow_outbound_post": bool(s.get("allow_outbound_post")),
-                    # R3-TOOL-4: and writing outside the workspace. A grant the
+                    # And writing outside the workspace. A grant the
                     # ctx omits is not "unset" to the tool, it is false — so a
                     # field missing here would make the UI control a no-op.
                     "allow_absolute_writes": bool(
                         s.get("allow_absolute_writes")),
-                    # OD-2: the absolute write roots that need no blanket
+                    # The absolute write roots that need no blanket
                     # grant. A ctx that omitted it would make every allowlisted
                     # destination fail, so it is named here like the grants.
                     "write_allowlist": list(s.get("write_allowlist") or []),
                     "workspace": s.get("workspace") or str(_Path.home()),
                     # which chat the tools are working for, so what they leave
                     # on disk (undo snapshots, spilled results, MCP artifacts)
-                    # can be erased with it (owner request 2026-11-02)
+                    # can be erased with it
                     "session_id": str(s.get("id") or ""),
                     "has_vision": has_vision,
                     "run_id": run_id, "profile": run_profile,
@@ -3738,13 +3735,13 @@ def build_app(upstream_port: int, default_prompt: str | None = None,
                     # this loop IS the host for the sentinel tools (delegate,
                     # use_tools) — without it run_tool refuses them, which is
                     # what stops a method macro from receiving raw control
-                    # bytes (AUDIT F37)
+                    # bytes
                     "can_host_loop_tools": True,
                     # what read_file has already sent this turn, so a model
                     # that fires two spellings of one filename in parallel is
                     # not charged twice for the same content (2026-08-21)
                     "_reads": {},
-                    # UIUX-22: grounded sources, collected by the RAG tool and
+                    # Grounded sources, collected by the RAG tool and
                     # read back after each round so the UI can show WHICH of the
                     # user's files an answer came from. On the context, not the
                     # transcript: it is display state, so it must not reach the
@@ -3774,7 +3771,7 @@ def build_app(upstream_port: int, default_prompt: str | None = None,
             _advertised = list(tctx["unlocked"])
             _sem = asyncio.Semaphore(8)   # cap concurrent tool subprocesses / IO
             # Every delegate shares the one aux slot, so more than two only
-            # queue there (owner request 2026-11-18, after a round of 10). Its
+            # queue there. Its
             # own gate: a delegate waiting on the engine must not hold an IO
             # permit that a plain read_file needs.
             _delegate_sem = asyncio.Semaphore(2)
@@ -3801,25 +3798,25 @@ def build_app(upstream_port: int, default_prompt: str | None = None,
                     workspace=tctx["workspace"], has_run=False,
                     profile=run_profile, surface="all")
                     if s["function"]["name"] in _DELEGATE_TOOLS]
-                # AUDIT F32: a narrowed ctx, not the outer session's. No code
+                # A narrowed ctx, not the outer session's. No code
                 # execution, and no run_id — the run-scoped tools reach the
                 # live run through it (methods_api.py:135 uses this pattern).
                 #
                 # MEASURED 2026-10-05: this also forced `allow_absolute_reads`
                 # off, so `delegate` — the tool advertised for exploring files
                 # and folders the chat has not read yet — could not read outside
-                # the workspace in a chat whose owner had explicitly granted
+                # the workspace in a chat whose user had explicitly granted
                 # exactly that. The READ grant now rides along, because the
-                # checkbox is the owner's word and it means the same thing in
+                # checkbox is the user's word and it means the same thing in
                 # both loops; writes, code, outbound POSTs and run_id still do
-                # not, which is what F32 narrowed.
+                # not.
                 _sub_ctx = {**tctx, "allow_code": False, "run_id": "",
                             "confirm_exec": False,
                             "allow_absolute_reads": bool(
                                 tctx.get("allow_absolute_reads")),
                             "allow_outbound_post": False,
                             "allow_absolute_writes": False,
-                            # OD-2: the delegate is a narrowed ctx — it keeps
+                            # The delegate is a narrowed ctx — it keeps
                             # NONE of the session's write roots, exactly like
                             # the grants above.
                             "write_allowlist": [],
@@ -3834,9 +3831,8 @@ def build_app(upstream_port: int, default_prompt: str | None = None,
                 # guardrail in the outer loop, so it inherits the load-bearing
                 # ones: temp 0.3 (syntax stability), the rescue parser, a
                 # repeated-identical-call breaker, and a hard context budget.
-                # An unguarded 5-hop inner loop was review-flagged as a
-                # context-collapse vector, and runs 1-2 proved the model earns
-                # the concern.
+                # An unguarded 5-hop inner loop is a
+                # context-collapse vector, and the model has been seen to trigger it.
                 seen_calls: set = set()
                 for _hop in range(5):
                     if sum(len(str(m.get("content", ""))) for m in msgs) > 24_000:
@@ -3884,8 +3880,7 @@ def build_app(upstream_port: int, default_prompt: str | None = None,
                                          "with what you have"})
                             continue
                         seen_calls.add(sig)
-                        # AUDIT F32: docs/audit-2026-09-04-full.md — the
-                        # allowlist is enforced HERE too. It gated what the
+                        # The allowlist is enforced HERE too. It gated what the
                         # helper is advertised and the rescue-parser path, but
                         # the normal tool_calls path handed fn["name"] straight
                         # to cached_run, and run_tool resolves aliases against
@@ -4047,7 +4042,7 @@ def build_app(upstream_port: int, default_prompt: str | None = None,
                     # line — and a `finally` here would report "ok" for a
                     # CancelledError, which is the lie this line exists to avoid.
                     # The type, not the message: an exception's text can quote
-                    # the arguments (REVIEW-2026-11 serve-security-1).
+                    # the arguments.
                     _log.warning("tool <- %s %.1fs %s", name,
                                  time.monotonic() - began, type(e).__name__)
                     raise
@@ -4059,7 +4054,7 @@ def build_app(upstream_port: int, default_prompt: str | None = None,
                 return result, imgs
         text, thinking, failed, resp = "", "", False, None
         usage, timings = {}, {}
-        # AUDIT F7: docs/audit-2026-09-04-full.md — CHECKPOINTING. Nothing
+        # CHECKPOINTING. Nothing
         # generated during a turn used to be persisted until it completed: the
         # text, the reasoning and the whole tool trace lived in these locals
         # until the block far below, which is plain code after the streaming
@@ -4084,7 +4079,7 @@ def build_app(upstream_port: int, default_prompt: str | None = None,
                  # render this field, so a recovered reply says what it is
                  # without either frontend changing.
                  #
-                 # DR3: a turn whose FINISHED reply could not be saved is not an
+                 # A turn whose FINISHED reply could not be saved is not an
                  # interrupted reply — every word is there, and telling the user
                  # to "say continue" invites them to append to a complete
                  # answer. The two cases get different words.
@@ -4142,7 +4137,7 @@ def build_app(upstream_port: int, default_prompt: str | None = None,
             if not force and now - _ckpt["at"] < CHECKPOINT_SECS:
                 return False
             _ckpt["at"] = now
-            activity["last"] = _now()      # AUDIT F14: this turn is alive
+            activity["last"] = _now()      # This turn is alive
             return True
 
         def _checkpoint(force: bool = False) -> None:
@@ -4191,19 +4186,18 @@ def build_app(upstream_port: int, default_prompt: str | None = None,
         # ONE ACTION PER TURN for autonomous runs: every action returns to the
         # outer loop so it can be scored, logged, steered and interrupted. The
         # inner multi-round loop left the model unsupervised for entire hours
-        # (owner saw `iter 1` after a full run; 50 tool calls in one turn).
+        # (`iter 1` shown after a full run; 50 tool calls in one turn).
         one_action = bool(s.get("one_action"))
         force_last = False       # one-action: allow a final look-at-images round
         max_rounds = _round_cap(s) if use_tools else 1
         hit_ceiling = False      # distinguishes "ran out of rounds" from
-        hit_repeat = False       # R3-CHAT-2: stopped because the model looped
+        hit_repeat = False       # Stopped because the model looped
         # bound before the loop so the cancellation handler below can always
         # reach the eager tool tasks, even if a round dies before it starts any
         started: dict = {}
         # "the model chose to stop" — the limit notice used to fire on BOTH,
-        # claiming a ceiling after 3 calls of a 1000-round budget (owner
-        # report 2026-07-21: 'HUH?')
-        # AUDIT F7: docs/audit-2026-09-04-full.md — everything a turn
+        # claiming a ceiling after 3 calls of a 1000-round budget
+        # Everything a turn
         # produces is now reachable on CANCELLATION. CancelledError and
         # GeneratorExit are BaseException subclasses, so the broad `except`
         # inside the streaming loop never saw a tab refresh, a sleeping
@@ -4212,10 +4206,10 @@ def build_app(upstream_port: int, default_prompt: str | None = None,
         # checkpoint is forced here and the partial stays in the session,
         # flagged, instead of the reply ceasing to exist.
         try:
-            # UIUX-22: how many grounded sources have already been sent to the UI
+            # How many grounded sources have already been sent to the UI
             # this turn, so each round emits only what it added.
             _cites_sent = 0
-            # R3-CHAT-2: a breaker for a model that repeats itself.
+            # A breaker for a model that repeats itself.
             #
             # `max_rounds` defaults to 1000 and there was nothing watching for a
             # loop, so a model that kept issuing the SAME call with the SAME
@@ -4234,7 +4228,7 @@ def build_app(upstream_port: int, default_prompt: str | None = None,
             _repeat = 0
             # rounds in a row that ended with no reply and no call after tools
             # ran — a thinking model can reason for thousands of tokens and stop
-            # there (owner report 2026-10-03, step 20 of a 1000-round budget).
+            # there (seen at step 20 of a 1000-round budget).
             _quiet = 0
             for _round in range(max_rounds):
                 # WHERE A NATIVE TURN STOPS. An external backend's stop kills its
@@ -4273,7 +4267,7 @@ def build_app(upstream_port: int, default_prompt: str | None = None,
                     # parsed as a call (and quietly dropped below) instead of
                     # LEAKING as raw "<tool_call>…" text into the chat — then nudge
                     # the model to answer. Withholding tools here was what leaked
-                    # the raw call (owner-reported 2026-07-18).
+                    # the raw call.
                     # role MUST be user, not system: strict templates (this Qwen3
                     # build, line 84) raise on ANY system message that isn't the
                     # first, and llama-server turns that into HTTP 400 "Unable to
@@ -4446,7 +4440,7 @@ def build_app(upstream_port: int, default_prompt: str | None = None,
                         if rdelta:
                             thinking += rdelta
                             yield _sse({"delta": rdelta}, event="think")
-                            await _checkpoint_threaded()          # AUDIT F7
+                            await _checkpoint_threaded()
                         for tc in d.get("tool_calls") or []:   # accumulate by index
                             idx = tc.get("index", 0)
                             slot = calls.setdefault(idx,
@@ -4480,7 +4474,7 @@ def build_app(upstream_port: int, default_prompt: str | None = None,
                         delta = d.get("content")
                         if delta:
                             rtext += delta
-                            _ckpt["live"] += delta       # AUDIT F7
+                            _ckpt["live"] += delta
                             yield _sse({"delta": delta})
                             await _checkpoint_threaded()
                 except Exception as e:
@@ -4637,7 +4631,7 @@ def build_app(upstream_port: int, default_prompt: str | None = None,
                         trace.append({"name": name, "args": cargs, "result": result,
                                       "ok": _ok,
                                       "ts": _now()})
-                        # AUDIT F7: a completed action is exactly what must not be
+                        # A completed action is exactly what must not be
                         # lost to a refresh — the file it wrote is already on disk,
                         # so a turn that forgets it happened is worse than no turn.
                         await _checkpoint_threaded(force=True)
@@ -4651,7 +4645,7 @@ def build_app(upstream_port: int, default_prompt: str | None = None,
                                                 "image_url": {"url": u}})
                             msgs.append({"role": "user", "content": content})
                             round_imgs = True
-                    # UIUX-22: the grounded sources this round produced, emitted
+                    # The grounded sources this round produced, emitted
                     # ONCE per round rather than per tool call — several
                     # `search_my_documents` calls in one round are one set of
                     # sources to the reader, and a per-call event would render the
@@ -4672,7 +4666,7 @@ def build_app(upstream_port: int, default_prompt: str | None = None,
                             continue
                         text = rtext               # keep any narration with the action
                         break                      # ONE action: end the turn here
-                    # R3-CHAT-2: did this round ask for exactly what the previous
+                    # Did this round ask for exactly what the previous
                     # round asked for? Compared on the RESOLVED arguments, not the
                     # raw string, so reformatting the same JSON does not read as
                     # progress. `calls` is keyed by index and holds the parsed args
@@ -4742,7 +4736,7 @@ def build_app(upstream_port: int, default_prompt: str | None = None,
                               "_(You stopped without a reply. Your tool results "
                               "are above — continue the SAME step next turn.)_")
                 elif hit_repeat:
-                    # R3-CHAT-2: the loop notice already told the user WHY, and it
+                    # The loop notice already told the user WHY, and it
                     # is not a round-limit problem, so "raise the limit" would be
                     # the wrong advice.
                     notice = ("_(The same call was repeated until it was stopped. "
@@ -4762,9 +4756,9 @@ def build_app(upstream_port: int, default_prompt: str | None = None,
                     and not one_action):
                 # THINKING-ONLY TURN. The model reasoned and then ended without an
                 # answer and without calling anything. Nothing is persisted (no
-                # text, no trace), so this used to vanish mid-air: the owner saw
+                # text, no trace), so this used to vanish mid-air: the user saw
                 # "generating" for 8s and then an empty screen, with no record and
-                # no reason (live report 2026-07-21). Silence is the worst possible
+                # no reason (seen 2026-07-21). Silence is the worst possible
                 # reply — say what happened. Stream-only, never persisted: an empty
                 # assistant message is exactly the shape that poisons later turns.
                 notice = ("_(The model spent this turn reasoning and ended without "
@@ -4813,13 +4807,13 @@ def build_app(upstream_port: int, default_prompt: str | None = None,
                     if trace:
                         msg["tool_trace"] = trace
                     if delegate_log:
-                        # AUDIT F32: what ran behind the context firewall, so
+                        # What ran behind the context firewall, so
                         # the transcript and the post-mortem can see it
                         msg["delegate_trace"] = delegate_log
                     # stats attach whenever the engine reported ANYTHING — gating
                     # on timings alone left tool-heavy turns stat-less, and the
                     # UI's context meter walked back to a stale value and froze
-                    # (owner report 2026-07-21: "stuck at 8%")
+                    # ("stuck at 8%")
                     if timings.get("predicted_per_second") or usage.get(
                             "prompt_tokens"):
                         tps = timings.get("predicted_per_second")
@@ -4873,7 +4867,7 @@ def build_app(upstream_port: int, default_prompt: str | None = None,
                                               *trig_notices]))
                 except Exception:
                     pass          # a trigger must never cost the user their turn
-                # AUDIT F4/F7: docs/audit-2026-09-04-full.md — merge, never replace.
+                # Merge, never replace.
                 # This save used to write OUR pre-generation snapshot of `messages`
                 # back wholesale, so a compaction that finished while the reply
                 # streamed was silently reverted (its digest cost minutes) and any
@@ -4950,7 +4944,7 @@ def build_app(upstream_port: int, default_prompt: str | None = None,
                     yield b"data: [DONE]\n\n"
                     return
                 if not saved:
-                    # A1: all three attempts lost the CAS race, so the finished
+                    # All three attempts lost the CAS race, so the finished
                     # reply is NOT in the store. `alive` used to start True and
                     # was only ever assigned on SUCCESS, so exhaustion left it
                     # True and the turn was then marked final as if it had been
@@ -4959,7 +4953,7 @@ def build_app(upstream_port: int, default_prompt: str | None = None,
                     _log.error("session %s: could not save the finished turn "
                                "after 3 attempts: %s", s.get("id"), last_err)
                     _ckpt["final"] = False
-                    # DR3: the reply FINISHED; only its final store write lost.
+                    # The reply FINISHED; only its final store write lost.
                     # The checkpoint below is a partial, so without this it would
                     # carry the "interrupted — say continue" notice for a
                     # complete answer.
@@ -4969,7 +4963,7 @@ def build_app(upstream_port: int, default_prompt: str | None = None,
                         "the session kept changing underneath it. What you see "
                         "may not survive a reload; copy anything you need.)_")},
                         event="notice")
-                    # DR3: ONE forced attempt used to be the whole fallback, and
+                    # ONE forced attempt used to be the whole fallback, and
                     # `_write_checkpoint` returns silently on `StaleWriteError`
                     # — the same contention that just beat three CAS attempts
                     # beats one more, so a short reply was stored nowhere at all.
@@ -4980,7 +4974,7 @@ def build_app(upstream_port: int, default_prompt: str | None = None,
                             break
                 else:
                     _ckpt["saved"], _ckpt["final"] = False, True
-                # DR3: everything below assumes `s` IS the store. When the
+                # Everything below assumes `s` IS the store. When the
                 # finished turn could not be saved, `s` is the pre-turn snapshot
                 # plus this turn and the store has moved on — the concurrent
                 # writer whose saves beat the three CAS attempts is exactly the
@@ -4993,7 +4987,7 @@ def build_app(upstream_port: int, default_prompt: str | None = None,
                     # Rebuilt AFTER the save so it includes the reply that was just
                     # generated — that is what the slot actually holds now.
                     try:
-                        # AUDIT F13: threaded — see the warm call at the top
+                        # Threaded — see the warm call at the top
                         await asyncio.to_thread(
                             _prefix_snapshot,
                             sessions.build_messages(s, _default_prompt(), preset),
@@ -5001,9 +4995,9 @@ def build_app(upstream_port: int, default_prompt: str | None = None,
                     except Exception:
                         pass
                 _bump_stats(timings)
-                # Auto-title once the conversation has a shape (owner request
-                # 2026-07-21: the rail was "Sup bro", "Hello", and three identical
-                # truncations). One tiny non-streaming call after the 4th message;
+                # Auto-title once the conversation has a shape (the rail was "Sup bro",
+                # "Hello", and three identical truncations). One tiny
+                # non-streaming call after the 4th message;
                 # a title the USER typed via rename is never overwritten, and
                 # failure changes nothing — the truncation stays.
                 try:
@@ -5035,7 +5029,7 @@ def build_app(upstream_port: int, default_prompt: str | None = None,
                                      ["content"] or "").strip().strip('"')
                             new_t = new_t.splitlines()[0].strip()[:60]
                             if new_t:
-                                # AUDIT F4: reload — the titling call above is an
+                                # Reload — the titling call above is an
                                 # await, and writing this snapshot back would undo
                                 # anything that landed during it. Only the two
                                 # title fields belong to this block.
@@ -5053,7 +5047,7 @@ def build_app(upstream_port: int, default_prompt: str | None = None,
                     pass          # titling is never load-bearing
                 # auto-compact when the window is nearly full, so the NEXT turn
                 # starts small (reactive; uses the engine's real prompt_tokens).
-                # DR3: skipped entirely when this turn could not be saved — the
+                # Skipped entirely when this turn could not be saved — the
                 # fold slices the STORE with a length taken from `s`, and `s`
                 # counts this turn's unsaved reply, so it dropped the concurrent
                 # writer's messages. The next saved turn re-checks and folds.
@@ -5101,7 +5095,7 @@ def build_app(upstream_port: int, default_prompt: str | None = None,
                                 # Reload and write ONLY `messages`. The titling
                                 # call above is an await, so a whole-row write of
                                 # this turn's snapshot reverts a rename or a
-                                # params edit made meanwhile — AUDIT F4's shape,
+                                # params edit made meanwhile — the same lost-update shape,
                                 # on the masking path. Writing the one field this
                                 # block owns is what makes that impossible.
                                 _mfresh = sessions.load(s["id"])
@@ -5123,7 +5117,7 @@ def build_app(upstream_port: int, default_prompt: str | None = None,
                                 still_over = (context.session_chars(s["messages"])
                                               >= target)
                         if still_over:
-                            # AUDIT F12: docs/audit-2026-09-04-full.md — HEARTBEAT.
+                            # HEARTBEAT.
                             # All end-of-turn housekeeping happens after the last
                             # meta/masked chunk, so _drain_turn policed this await
                             # at IDLE_SECS (90s) rather than PREFILL_SECS. _compact
@@ -5153,7 +5147,7 @@ def build_app(upstream_port: int, default_prompt: str | None = None,
                             if r:
                                 yield _sse({"archived": r[1]}, event="compacted")
                     except Exception:
-                        # AUDIT F47: docs/audit-2026-09-04-full.md — this was a bare
+                        # This was a bare
                         # `except: pass`. Compaction could fail permanently (a
                         # wedged aux slot, a masking signature change) while every
                         # turn still ended cleanly, and the first visible symptom
@@ -5188,7 +5182,7 @@ def build_app(upstream_port: int, default_prompt: str | None = None,
             _checkpoint(force=True)
             # A disconnect (GeneratorExit / CancelledError) never reaches the
             # `if failed:` branch inside the loop, so the eager tool tasks of
-            # the round it died in were abandoned uncancelled (AUDIT F36).
+            # the round it died in were abandoned uncancelled.
             _abandon_tasks([t for t, _ in started.values()])
             raise
         if _ckpt["saved"] and not _ckpt["final"]:
@@ -5204,12 +5198,12 @@ def build_app(upstream_port: int, default_prompt: str | None = None,
                 _clear_checkpoint()
         yield b"data: [DONE]\n\n"
 
-    # AUDIT F10: docs/audit-2026-09-04-full.md — /api/server is the only handler
+    # /api/server is the only handler
     # on a TIMER (5s in v2, 15s in the legacy UI) and it was the only one doing
     # its probing on the event loop. Because run_ui builds the app with
     # registry=None, expected_tg / available_backends / vram_snapshot each did a
     # full uncached Registry.load() and a probe_hardware(), whose PowerShell
-    # adapter query measures 1.449s on this machine — so a streaming reply
+    # adapter query measured 1.449s on one Windows machine — so a streaming reply
     # stopped dead for a second and a half every fifteen seconds, and so did
     # every other request. Threaded, and memoized on the same 20s TTL and for
     # the same reason as _profile_for_fit: none of it can meaningfully change
@@ -5250,7 +5244,7 @@ def build_app(upstream_port: int, default_prompt: str | None = None,
             out["backends"] = server_ops.available_backends(registry)
         except Exception:
             out["backends"] = []
-        # R3-VLLM-4: the ENGINE RUNTIMES (llamacpp/vllm) — a different axis from
+        # The ENGINE RUNTIMES (llamacpp/vllm) — a different axis from
         # `backends` above, which is llama.cpp's COMPUTE backend. Kept a separate
         # key on purpose: the backend picker iterates `backends`, and putting
         # "vllm" in that list would offer it as a compute backend for llama.cpp.
@@ -5281,13 +5275,13 @@ def build_app(upstream_port: int, default_prompt: str | None = None,
             out["vram"] = None
         # Load-time engine decisions, on the response the Engine panel already
         # polls — so they arrive with everything else instead of only when a
-        # separate call happens to succeed (AUDIT F51).
+        # separate call happens to succeed.
         try:
             from . import engine_log
-            # A17d: the VRAM axis needs the plan's own weights+KV prediction for
+            # The VRAM axis needs the plan's own weights+KV prediction for
             # the same ctx / cache / slots, not the log alone — without it
             # `compare_plan` reports `not_comparable` and the axis is inert.
-            # DR2-1-res: `planned_vram_mb` is now DEVICE-SIDE, scaled by the
+            # `planned_vram_mb` is now DEVICE-SIDE, scaled by the
             # placement the launch recorded, so hand that placement to
             # `findings` too — it is what tells the axis the prediction is
             # already like-with-like and must not be suppressed as non-resident.
@@ -5325,11 +5319,11 @@ def build_app(upstream_port: int, default_prompt: str | None = None,
         info["verdict"] = server_ops.verdict(telemetry["tg"],
                                              info.get("expected_tg"))
         info["openai_base"] = f"http://127.0.0.1:{s['public_port']}/v1"
-        # AUDIT F11-2: the sampling panel used to re-declare these bounds and
+        # The sampling panel used to re-declare these bounds and
         # drifted from the validator that actually rejects the write. One
         # definition, sessions.PARAM_RANGES, is the one the 400 names.
         info["param_ranges"] = {k: list(v) for k, v in sessions.PARAM_RANGES.items()}
-        # IMP-5: the idle auto-unload timeout is a setting, so the surface can
+        # The idle auto-unload timeout is a setting, so the surface can
         # SHOW it (and say "reloading the model" after a break) instead of a
         # slow first token looking like a bug.
         from . import app_settings
@@ -5414,7 +5408,7 @@ def build_app(upstream_port: int, default_prompt: str | None = None,
     async def server_log(lines: int = 200):
         """A BOUNDED tail of the current engine log.
 
-        IMP-11: the read is bounded by bytes (see server_ops.log_tail_bounded),
+        The read is bounded by bytes (see server_ops.log_tail_bounded),
         so this no longer pulls a multi-hundred-megabyte log through the event
         loop to show 200 lines. `x-log-truncated` says whether older lines
         exist — a viewer that filters should say "not in this window" rather
@@ -5434,16 +5428,15 @@ def build_app(upstream_port: int, default_prompt: str | None = None,
         Read from the WHOLE log rather than a tail: these land in the first few
         hundred lines of a launch and are long gone by the time anyone looks.
         `cache_reuse is not supported by this context` had appeared fifteen
-        times on this machine without ever being shown to anyone.
+        times without ever being shown to anyone.
 
         A read failure is a 503, not an empty list: "I could not look" and "I
-        found nothing" are different answers and only one is reassuring
-        (AUDIT F51).
+        found nothing" are different answers and only one is reassuring.
 
-        A17d: the running plan's own weights+KV prediction is passed so the
+        The running plan's own weights+KV prediction is passed so the
         VRAM axis is comparable. With no engine running there is no plan, so the
         axis stays `not_comparable` rather than comparing against a bare file
-        size (GUIDANCE 5). DR2-1-res: the placement the launch recorded is
+        size. The placement the launch recorded is
         passed with it, so the prediction is device-side and a MoE / spilled
         load is judged instead of suppressed.
         """
@@ -5455,13 +5448,13 @@ def build_app(upstream_port: int, default_prompt: str | None = None,
                 {"error": f"cannot read the engine log: {e}", "findings": []},
                 status_code=503, headers=_NO_STORE)
         s = st.server_running()
-        # DR2-2: `planned_vram_mb` can pay a registry parse on a cache miss, and
+        # `planned_vram_mb` can pay a registry parse on a cache miss, and
         # this route is hit by every open tab; keep it off the event loop, as the
         # log read above already is.
         expected = (await asyncio.to_thread(server_ops.planned_vram_mb, s,
                                             registry)
                     if s else None)
-        # DR2-1-res: the recorded placement, so the axis can judge a MoE /
+        # The recorded placement, so the axis can judge a MoE /
         # spilled load on the plan's own device-side figure instead of
         # suppressing it.
         placement = server_ops.recorded_placement(s) if s else None
@@ -5501,8 +5494,8 @@ def build_app(upstream_port: int, default_prompt: str | None = None,
 
     @app.post("/api/server/ctx")
     async def server_ctx(body: dict):
-        """Relaunch the running model at a requested context size (owner
-        finding 2026-07-18: combos launch at 32K and the UI had no way up)."""
+        """Relaunch the running model at a requested context size
+        (combos launch at 32K and the UI had no way up)."""
         from . import server_ops
         try:
             want = int(body.get("ctx", 0))
@@ -5515,7 +5508,7 @@ def build_app(upstream_port: int, default_prompt: str | None = None,
         s = st.read_state()
         if s is None:
             return JSONResponse({"error": "not running"}, status_code=404)
-        # AUDIT F11: docs/audit-2026-09-04-full.md — validate BEFORE the lock.
+        # Validate BEFORE the lock.
         # This block does registry loads and a backend probe, both of which
         # raise on a corrupt gpus.json or model spec, and `backend` used to be
         # .strip()ed without a str() coercion, so {"backend": 5} raised
@@ -5568,7 +5561,7 @@ def build_app(upstream_port: int, default_prompt: str | None = None,
                 server_ops.perform_switch, s["model"], registry, None, want,
                 False, kv, vision, None, backend)
             telemetry["tg"] = None
-            _engine_cache.update(at=0.0, data=None)   # AUDIT F10
+            _engine_cache.update(at=0.0, data=None)
         except Exception as e:
             return JSONResponse({"error": str(e)}, status_code=502)
         finally:
@@ -5584,7 +5577,7 @@ def build_app(upstream_port: int, default_prompt: str | None = None,
         try:
             s = await asyncio.to_thread(server_ops.perform_unload)
             telemetry["tg"] = None
-            _engine_cache.update(at=0.0, data=None)   # AUDIT F10
+            _engine_cache.update(at=0.0, data=None)
         except Exception as e:
             return JSONResponse({"error": str(e)}, status_code=409)
         finally:
@@ -5599,7 +5592,7 @@ def build_app(upstream_port: int, default_prompt: str | None = None,
                                 status_code=409)
         try:
             s = await asyncio.to_thread(server_ops.perform_load, registry)
-            _engine_cache.update(at=0.0, data=None)   # AUDIT F10
+            _engine_cache.update(at=0.0, data=None)
         except Exception as e:
             return JSONResponse({"error": str(e)}, status_code=502)
         finally:
@@ -5615,7 +5608,7 @@ def build_app(upstream_port: int, default_prompt: str | None = None,
         try:
             s = await asyncio.to_thread(server_ops.perform_recalibrate, registry)
             telemetry["tg"] = None
-            _engine_cache.update(at=0.0, data=None)   # AUDIT F10
+            _engine_cache.update(at=0.0, data=None)
         except Exception as e:
             return JSONResponse({"error": str(e)}, status_code=502)
         finally:
@@ -5793,7 +5786,7 @@ def build_app(upstream_port: int, default_prompt: str | None = None,
                           "parts beside the -00001-of- file"}, status_code=400)
         inbox = hangar.rigma_home() / "custom" / "incoming"
         inbox.mkdir(parents=True, exist_ok=True)
-        # AUDIT F39: docs/audit-2026-09-04-full.md — this reads the raw body via
+        # This reads the raw body via
         # request.stream(), so FastAPI never checks Content-Type and nothing
         # bounded the write: an unattended POST could fill the volume the models
         # and the sessions live on. Declare the size, and stop the moment the
@@ -5869,11 +5862,11 @@ def build_app(upstream_port: int, default_prompt: str | None = None,
     async def models_set_defaults(slug: str, body: dict):
         """Pin how this model comes up. Send only the fields you mean to set;
         send null to clear one."""
-        # D2: `backend` belongs here — `LaunchDefaults` stores it and the
+        # `backend` belongs here — `LaunchDefaults` stores it and the
         # launcher consumes it, so leaving it out of the allowlist made a
         # per-model compute backend silently unsettable over HTTP.
-        # C10: `batch`/`ubatch`/`ngl` likewise — Rigma could already EMIT
-        # `-b`/`-ub`/`-ngl` but no caller could ask for them, so the owner could
+        # `batch`/`ubatch`/`ngl` likewise — Rigma could already EMIT
+        # `-b`/`-ub`/`-ngl` but no caller could ask for them, so a user could
         # not launch a model at a chosen batch/ubatch/ngl. `ubatch > batch` is
         # refused by the SERVER (HangarError -> 400, "ubatch {ub} exceeds batch
         # {b}: the server refuses a physical batch larger than the logical
@@ -5911,7 +5904,7 @@ def build_app(upstream_port: int, default_prompt: str | None = None,
     async def models_get_defaults(slug: str):
         """How this model comes up, and whether it ever has.
 
-        D2: the only defaults route was a POST, so a dialog could WRITE a
+        The only defaults route was a POST, so a dialog could WRITE a
         default but had no way to show what was already pinned (the GET answered
         405). `first_load` is the honest first-load signal: `last_used` is
         written per completed turn, so the flag says "nothing is pinned AND this
@@ -5930,9 +5923,9 @@ def build_app(upstream_port: int, default_prompt: str | None = None,
         return {"slug": slug,
                 "launch": spec.launch.model_dump() if spec.launch else None,
                 # a registry model's launch settings are hand-authored and the
-                # POST refuses to overwrite them (owner decision) — the dialog
+                # POST refuses to overwrite them — the dialog
                 # keeps Save live so the server's own 400 sentence is shown
-                # verbatim (OD-11)
+                # verbatim
                 "custom": spec.custom,
                 "last_used": stamp,
                 "first_load": spec.launch is None and stamp is None}
@@ -5989,7 +5982,7 @@ def build_app(upstream_port: int, default_prompt: str | None = None,
 
         Threaded: raggity walks the disk for up to a second and a half, and this
         server is single-worker — doing that on the event loop would stall every
-        streaming turn, which is the defect F10/F13 were about.
+        streaming turn.
         """
         from . import rag
         return await asyncio.to_thread(rag.discover, deep)
@@ -6027,15 +6020,15 @@ def build_app(upstream_port: int, default_prompt: str | None = None,
 
     @app.post("/api/rag/reindex")
     async def rag_reindex():
-        """OD-3 option 2: rebuild the whole index, on the owner's explicit click.
+        """Rebuild the whole index, on the user's explicit click.
 
         A TRUE rebuild, not an incremental re-ingest: `rag.rebuild_index` stops
         the recorded sidecar, deletes the index directory, then ingests. That is
-        what evicts rows embedded before the R3-11 credential `exclude` list
+        what evicts rows embedded before the credential `exclude` list
         existed — regenerating the config only changes future ingests.
 
         NOTHING here runs automatically (no timer, no startup hook). Re-reading
-        the owner's documents is the owner's decision (§0.8), so this route is
+        the user's documents is the user's decision, so this route is
         reachable only by an explicit POST.
         """
         from . import rag
@@ -6065,7 +6058,7 @@ def build_app(upstream_port: int, default_prompt: str | None = None,
 
         # Threaded, exactly like the add-source route: the rebuild runs a
         # blocking raggity subprocess, and this server is single-worker — doing
-        # that on the event loop would stall every streaming turn (F10/F13).
+        # that on the event loop would stall every streaming turn.
         task = asyncio.get_running_loop().create_task(_reindex())
         ingest_tasks.add(task)          # asyncio keeps only a weak ref
         task.add_done_callback(ingest_tasks.discard)
@@ -6077,12 +6070,12 @@ def build_app(upstream_port: int, default_prompt: str | None = None,
     # prompt waiting behind a generation means nothing once the server has
     # restarted.
     #
-    # D3a: `_streaming` itself is the module-level `STREAMING` set (so a route
+    # `_streaming` itself is the module-level `STREAMING` set (so a route
     # can report it and a test can seed it); this local alias keeps the routes'
     # closure cells exactly as they were.
     _streaming = STREAMING
     _queued: dict[str, list] = {}
-    # R3-5: how many prompts one chat may have waiting behind its running reply.
+    # How many prompts one chat may have waiting behind its running reply.
     # The queue is in memory only, so an unbounded one is a memory leak a client
     # can drive; and because a dropped prompt is silent, the cap has to be
     # enforced at the door with a refusal rather than by discarding later.
@@ -6093,12 +6086,12 @@ def build_app(upstream_port: int, default_prompt: str | None = None,
     # actually runs on, so the two have to meet on something both can touch.
     _cancels: dict[str, threading.Event] = {}
 
-    # R6-ACP-APPROVE: session id -> the ONE permission request that session is
+    # Session id -> the ONE permission request that session is
     # waiting on, if any.
     #
     # WHY THIS EXISTS AT ALL. `mcode exec` has no interaction host, so when `smart`
     # decided to ask, nobody could answer and mcode's own guard then refused to start
-    # another session — the chat was blocked PERMANENTLY (R5-MCODE-DEADEND). Over ACP
+    # another session — the chat was blocked PERMANENTLY. Over ACP
     # the server asks and WAITS, so the answer has to come from somewhere: from the
     # user, through the UI.
     #
@@ -6113,7 +6106,7 @@ def build_app(upstream_port: int, default_prompt: str | None = None,
     # a different chat, which a global slot would have silently accepted.
     _approvals: dict[str, dict] = {}
 
-    # OD12-n2. A QUESTION cannot use the per-session slot above: ACP mints no id
+    # A QUESTION cannot use the per-session slot above: ACP mints no id
     # for an elicitation, so serve.py mints one, and two questions in flight for
     # one session would overwrite each other there (and the first handler's
     # `finally` would pop the second's slot). Question slots are keyed by that
@@ -6166,9 +6159,9 @@ def build_app(upstream_port: int, default_prompt: str | None = None,
         s = await asyncio.to_thread(sessions.load, sid)
         if s is None:
             return JSONResponse({"error": "no such session"}, status_code=404)
-        # AUDIT 03-5: a session an ACTIVE run is driving is not a normal chat.
+        # A session an ACTIVE run is driving is not a normal chat.
         # A run reaches _llm_turn through _drain_turn directly, so it never
-        # joins `_streaming`; without this guard the owner could type into the
+        # joins `_streaming`; without this guard the user could type into the
         # run's chat and two agent loops would share one transcript — the
         # chat's model fed the run's driving lines, the run's action audit
         # crediting the chat's tool calls, and the run's unguarded save able to
@@ -6220,7 +6213,7 @@ def build_app(upstream_port: int, default_prompt: str | None = None,
         # the same rules as an immediate one, and BEFORE it joins the history,
         # so the transcript keeps the order the model actually saw.
         #
-        # AUDIT 01-2: the claim below sits in the SAME synchronous stretch as
+        # The claim below sits in the SAME synchronous stretch as
         # this test, with no await between them. It used to live inside
         # `_drain`, and Starlette runs a response's body iterator in a separate
         # task when the ASGI spec_version is below 2.4 (uvicorn advertises
@@ -6241,16 +6234,16 @@ def build_app(upstream_port: int, default_prompt: str | None = None,
                 # so they are going. That is correct when the reader STOPPED the
                 # turn — they walked away from the reply these were queued behind
                 # — and wrong when the turn FAILED, because then nothing was
-                # declined and the prompt was still wanted. R3-5: this used to
+                # declined and the prompt was still wanted. This used to
                 # run on every unwind, so an engine error deleted prompts the
                 # user had just been told were "queued behind the running reply".
                 _queued.pop(sid, None)
 
-        # R3-5: the queue was unbounded and in memory only. A client that keeps
+        # The queue was unbounded and in memory only. A client that keeps
         # typing during a long turn grows the server's memory without limit, and
         # the prompts are lost on restart. A cap is the honest bound; refusing is
         # better than accepting a prompt that will never be delivered.
-        # R3-CHAT-1: this guard was `if message and sid in _streaming`, and the
+        # This guard was `if message and sid in _streaming`, and the
         # `message` half is what made it bypassable. `regenerate` and the
         # queued-prompt replay both call this endpoint with NO message — a
         # continuation of an existing transcript — so `message` is falsy for the
@@ -6260,7 +6253,7 @@ def build_app(upstream_port: int, default_prompt: str | None = None,
         # first's cancel token. The first turn then became unstoppable by the
         # Stop button (the UI cancels the token it last saw, which was the
         # second's), and two agent loops shared one transcript — the same
-        # interleaving AUDIT 03-5 closed for autonomous runs, reached through the
+        # interleaving already closed for autonomous runs, reached through the
         # other door.
         #
         # The queue below is for a NEW prompt typed while a reply is streaming;
@@ -6302,7 +6295,7 @@ def build_app(upstream_port: int, default_prompt: str | None = None,
                          and p.get("type") == "text"), "chat")
                     s["title"] = str(title)[:40]
                 await asyncio.to_thread(sessions.save, s)
-            # Grounded chat (owner rework 2026-07-21): grounding no longer
+            # Grounded chat: grounding no longer
             # swaps the pipeline for a single-shot sidecar Q&A box (last
             # message only, no history, no tools, no follow-ups — never used
             # once since it was built). It now means a NORMAL conversation with
@@ -6353,7 +6346,7 @@ def build_app(upstream_port: int, default_prompt: str | None = None,
                     yield _sse({"note": "starting the queued prompt"},
                                event="info")
             finally:
-                # R3-5: the queued prompts are discarded ONLY when the reader
+                # The queued prompts are discarded ONLY when the reader
                 # stopped the turn. On any other unwind — an engine error, a
                 # cancellation of this task — the prompts were neither delivered
                 # nor declined, so they stay queued and the next turn in this chat
@@ -6394,7 +6387,7 @@ def build_app(upstream_port: int, default_prompt: str | None = None,
     async def answer_approval(sid: str, body: dict):
         """Answer the permission request this chat is waiting on.
 
-        R6-ACP-APPROVE. The ACP server asks and WAITS, so an unanswered request does
+        The ACP server asks and WAITS, so an unanswered request does
         not fail the turn — it wedges the transport, because the client's reader thread
         is blocked inside the request handler. This is the other half of that
         handshake: the reader thread waits on an Event, and this route sets it.
@@ -6410,13 +6403,13 @@ def build_app(upstream_port: int, default_prompt: str | None = None,
         string "false" is truthy in Python, and granting permission from a typo is the
         one failure here that cannot be taken back.
 
-        B4: `answer` is the same round-trip for an elicitation (`ask_user`). It is an
+        `answer` is the same round-trip for an elicitation (`ask_user`). It is an
         object, not a boolean, so it is validated as one, and the slot's `kind` keeps
         the two from being answered through each other's card.
         """
         allow = body.get("allow")
         answer = body.get("answer")
-        # B4: this is now the ONE decision route, because a question and a
+        # This is now the ONE decision route, because a question and a
         # permission are the same round-trip on the same channel. `answer` is an
         # elicitation's content object; `allow` is a permission's boolean. Exactly
         # one of them must be present and well-typed — a truthy non-boolean must
@@ -6430,12 +6423,12 @@ def build_app(upstream_port: int, default_prompt: str | None = None,
             return JSONResponse(
                 {"error": "allow: must be true or false"}, status_code=400)
         request_id = str(body.get("requestId") or "")
-        # OD12-n2: a QUESTION slot is found by its own REQUEST ID, not by session,
+        # A QUESTION slot is found by its own REQUEST ID, not by session,
         # so two questions in flight for one session cannot overwrite each other.
         # A permission keeps its per-session `_approvals` slot, unchanged.
         if answer is not None:
             slot = _questions.get(request_id) if request_id else None
-            # OD12N2-n1: the id alone is not enough — the slot also names the
+            # The id alone is not enough — the slot also names the
             # session whose turn asked. An answer for session A arriving on session
             # B's route is refused (409, the same "not waiting" refusal the base's
             # per-session lookup gave), so the scoping check the request id does not
@@ -6461,7 +6454,7 @@ def build_app(upstream_port: int, default_prompt: str | None = None,
                 return JSONResponse(
                     {"error": "this chat is waiting on a permission request, "
                               "not a question"}, status_code=409)
-            # OD-12: the answer and the timeout are decided under the SAME lock, so
+            # The answer and the timeout are decided under the SAME lock, so
             # only one of them can win. A click that arrives after the handler has
             # claimed the expiry is refused rather than accepted for a question the
             # server has already declined and reported as `decision: "expired"`.
@@ -6488,7 +6481,7 @@ def build_app(upstream_port: int, default_prompt: str | None = None,
     async def control_plane(sid: str, body: dict):
         """Perform ONE operation on this chat's mcode control plane.
 
-        R6-ACP-CONTROL. The queue, the goal, steering and the delegation tree were all
+        The queue, the goal, steering and the delegation tree were all
         READABLE before this and none of them was INVOCABLE: every one arrived as a
         notification, so the panel could draw them and a user could not touch them. A
         control plane you can only watch is not a control plane.
@@ -6580,12 +6573,12 @@ def build_app(upstream_port: int, default_prompt: str | None = None,
         UI can show the run is alive instead of a blank screen.
 
         `agen` overrides the SSE stream — tests drive the cancellation contract
-        with a scripted generator instead of a real engine (AUDIT 03-4)."""
+        with a scripted generator instead of a real engine."""
         if agen is None:
             agen = _llm_turn(session)
         err = None
         # The inner __anext__ task currently in flight. Held so an EXTERNAL
-        # cancellation can cancel it too (AUDIT 03-4): cancelling only this
+        # cancellation can cancel it too: cancelling only this
         # coroutine orphaned the generator, which kept reading the engine and
         # wrote a partial message after the run was already "stopped".
         task = None
@@ -6639,7 +6632,7 @@ def build_app(upstream_port: int, default_prompt: str | None = None,
                             pass          # telemetry must never kill a turn
                 # a tool event => a tool is running and/or a continuation is about
                 # to prefill; grant the next wait the generous budget.
-                # AUDIT F12: docs/audit-2026-09-04-full.md — `housekeeping` is
+                # `housekeeping` is
                 # the same promise made by end-of-turn work (compaction folds a
                 # chunk at a time, each floored at COMPACT_MIN_TIMEOUT=120s).
                 # Policing that at IDLE_SECS killed exactly the runs that had
@@ -6657,7 +6650,7 @@ def build_app(upstream_port: int, default_prompt: str | None = None,
                     except Exception:
                         err = "engine error"
         finally:
-            # AUDIT 03-4: an external cancellation (stop_run cancelling the
+            # An external cancellation (stop_run cancelling the
             # driver task) only cancels THIS coroutine at the `asyncio.wait`
             # above; the inner `agen.__anext__()` task was orphaned, so the
             # generator stayed alive, kept reading the engine's SSE response and
@@ -6707,7 +6700,7 @@ def build_app(upstream_port: int, default_prompt: str | None = None,
             if s0 is not None:
                 s0["mission"] = _mission_mod.spec_block(spec, raw)
                 sessions.save(s0)
-        # R3-RUN-1: the fallback spec is NOT seeded into the plan.
+        # The fallback spec is NOT seeded into the plan.
         #
         # It is one synthetic step with `verification: none` and no artifact, so
         # seeding it would add a step that `verify_step` can never fail and that
@@ -6726,7 +6719,7 @@ def build_app(upstream_port: int, default_prompt: str | None = None,
 
     def _memory_store():
         from . import memory as _mem
-        # A11d: `store_for`, not a fresh `MemoryStore`, so two restores in this
+        # `store_for`, not a fresh `MemoryStore`, so two restores in this
         # process share the store's RLock and the whole snapshot -> apply ->
         # rollback region is serialised even when the cross-process file lock
         # cannot be taken.
@@ -6766,7 +6759,7 @@ def build_app(upstream_port: int, default_prompt: str | None = None,
     async def _aux_complete(prompt: str, max_tokens: int = 120) -> str:
         """One small fresh-context completion on the aux slot, thinking off.
         Returns "" on any failure — aux calls are never load-bearing."""
-        activity["last"] = _now()   # AUDIT F14: the engine is doing this work
+        activity["last"] = _now()   # The engine is doing this work
         try:
             resp = await client.post(
                 "/v1/chat/completions",
@@ -6824,7 +6817,7 @@ def build_app(upstream_port: int, default_prompt: str | None = None,
     async def _save_guarded(session: dict, tries: int = 3) -> dict:
         """Save a whole session row against the revision it was loaded at.
 
-        R3-2: the run loop's post-turn section takes ONE load and then writes
+        The run loop's post-turn section takes ONE load and then writes
         it back from several places; every one of those writes is a whole-row
         replace, so an unguarded one erases whatever a second writer landed
         between the load and the write. On a lost race the row is reloaded and
@@ -6873,7 +6866,7 @@ def build_app(upstream_port: int, default_prompt: str | None = None,
         from . import tools as toolkit
 
         from . import runs as _runs
-        # A18: the FIRST load gets the same guard as every later one. It used to
+        # The FIRST load gets the same guard as every later one. It used to
         # be a bare `_runs.load(run_id)` followed by `run["session_id"]`, and
         # `load` swallows every exception and returns None — so one transient
         # unreadable run.json raised TypeError HERE, the driver task died before
@@ -6883,7 +6876,7 @@ def build_app(upstream_port: int, default_prompt: str | None = None,
         # Stop cleared it. Found by the full suite under concurrency
         # (test_phase4_lifecycle's restart test), not by reading.
         #
-        # DR8: the first load lives INSIDE the try/finally. Its `return` used to
+        # The first load lives INSIDE the try/finally. Its `return` used to
         # sit BEFORE it, so a run released here skipped every piece of
         # end-of-run cleanup: the chat kept `mission`/`run_id` (so it was never
         # auto-titled again and compacted in masking style), no "RUN
@@ -6912,7 +6905,7 @@ def build_app(upstream_port: int, default_prompt: str | None = None,
             except Exception:
                 pass                  # never block a run on compilation
             while True:
-                # R3-RUN-5: `_runs.load` swallows EVERY exception and returns
+                # `_runs.load` swallows EVERY exception and returns
                 # None, so "I could not read my own state" was indistinguishable
                 # from "the run was deleted" — and the loop simply broke. run.json
                 # then stayed `running` with active.json still pointing at it and
@@ -6925,7 +6918,7 @@ def build_app(upstream_port: int, default_prompt: str | None = None,
                 # by a loop that no longer exists.
                 run, readable = _load_run_for_loop(_runs, run_id)
                 if not readable:
-                    # A18: `run` is None here by construction, so the old
+                    # `run` is None here by construction, so the old
                     # `if run is not None: set_status(...)` was dead code and
                     # the slot stayed claimed. Release it explicitly.
                     _release_unreadable_run(_runs, run_id,
@@ -6939,13 +6932,13 @@ def build_app(upstream_port: int, default_prompt: str | None = None,
                     # happened: an 8-hour run started at 23:00, paused at 23:20
                     # by ask_user, was still holding the run slot at 08:00 with
                     # nothing done — and answering it resumed straight into
-                    # budget_exhausted, discarding the answer (AUDIT F44).
+                    # budget_exhausted, discarding the answer.
                     held_since = run.get("_paused_at") or 0
                     if not held_since:
                         run["_paused_at"] = held_since = _time.time()
                         _save_run_merged(run)
                     # A MODEL-initiated pause is the run asking a question, not
-                    # the owner choosing to stop, and it otherwise holds the one
+                    # the user choosing to stop, and it otherwise holds the one
                     # run slot forever: `active.json` still points here, so every
                     # subsequent POST /api/runs is refused with 409.
                     if (run.get("status") not in _runs.TERMINAL
@@ -7054,7 +7047,7 @@ def build_app(upstream_port: int, default_prompt: str | None = None,
                             _save_run_merged(run)
                 except Exception:
                     _log.exception("memory: per-step recall failed")
-                # AUDIT 03-5: save with base_rev. This whole-row write used to
+                # Save with base_rev. This whole-row write used to
                 # be unconditional, so a message that landed in the session
                 # while the driving line was being built (a rename, another
                 # writer) was silently dropped by it. On a stale write, reload
@@ -7136,7 +7129,7 @@ def build_app(upstream_port: int, default_prompt: str | None = None,
                     if kind in ("tool", "result") or _time.time() - live["last"] > 1.5:
                         _flush_live()
 
-                # AUDIT 03-2: how many messages the session held before this
+                # How many messages the session held before this
                 # turn, so the turn's engine usage can be charged exactly once.
                 _msg_n = len(session.get("messages") or [])
                 try:
@@ -7159,7 +7152,7 @@ def build_app(upstream_port: int, default_prompt: str | None = None,
                 if live["items"]:
                     _flush_live()                # persist the tail of this turn
                 run = _runs.load(run_id) or run
-                # AUDIT 03-2: charge this turn's engine usage to the run, or
+                # Charge this turn's engine usage to the run, or
                 # `token_cap`/`tokens_used` are dead fields and the token
                 # clause of budget_exceeded can never bind. The engine's
                 # usage/timings are recorded on the assistant message's
@@ -7216,8 +7209,7 @@ def build_app(upstream_port: int, default_prompt: str | None = None,
                         _runs.set_status(run, "error", "engine could not build a "
                                          "tool-call parser for this template")
                         break
-                    # AUDIT F14: docs/audit-2026-09-04-full.md — a
-                    # connection-shaped error means the engine is GONE (idle
+                    # A connection-shaped error means the engine is GONE (idle
                     # auto-unload, a crash, a manual unload). Only the frozen
                     # branch reloaded it, so a run that hit this instead
                     # retried against a dead port eight times and ended
@@ -7278,8 +7270,8 @@ def build_app(upstream_port: int, default_prompt: str | None = None,
                                 f"TOOL RESULT {t.get('name')}: "
                                 + _clip(str(t.get("result", "")), RESULT_MAX)
                                 for t in trace)}
-                        # R3-2: GUARDED, the way the driving-line write above is
-                        # (AUDIT 03-5). This whole-row save used to go out with
+                        # GUARDED, the way the driving-line write above is.
+                        # This whole-row save used to go out with
                         # no base_rev against the snapshot taken at "ONE load
                         # for the whole post-turn section" — and there are two
                         # awaits between that load and here (the two
@@ -7297,7 +7289,7 @@ def build_app(upstream_port: int, default_prompt: str | None = None,
                         and (session or {}).get("run_profile") != "no-network"):
                     s3 = session
                     if s3:
-                        # R3-2: same guard as the tool-result write above — this
+                        # Same guard as the tool-result write above — this
                         # is a whole-row save off the post-turn snapshot, and
                         # awaits have happened since it was taken.
                         s3["run_profile"] = "no-network"
@@ -7323,7 +7315,7 @@ def build_app(upstream_port: int, default_prompt: str | None = None,
                             missing.append(f"#{st_['id']}: {why}")
                     challenges = run.get("completion_challenges", 0)
                     verified_once = bool(run.get("verified_once"))
-                    # R3-RUN-2. This used to accept the completion as soon as
+                    # This used to accept the completion as soon as
                     # `challenges` hit the cap, WHATEVER was still outstanding:
                     # `if missing and challenges < MAX: refuse` / `if pending and
                     # challenges < MAX: refuse` / `if not verified_once: ...` /
@@ -7386,7 +7378,7 @@ def build_app(upstream_port: int, default_prompt: str | None = None,
                             run["summary"][:300], run.get("workspace", ""))
                         _runs.set_status(run, "stalled", "deliverables missing")
                         break
-                    # R3-RUN-1: EVIDENCE. A completion claim is only worth
+                    # EVIDENCE. A completion claim is only worth
                     # accepting if the run actually DID something.
                     #
                     # This is the gate that closes the reported hole. When the
@@ -7438,8 +7430,8 @@ def build_app(upstream_port: int, default_prompt: str | None = None,
                     break
                 run["_verify_pending"] = False
                 # A turn that produced PROSE instead of a tool call is scored as
-                # unproductive — but the prose may BE the work (the owner watched
-                # it write ~60 prompts into a reply that was then discarded).
+                # unproductive — but the prose may BE the work (seen
+                # writing ~60 prompts into a reply that was then discarded).
                 # Save it, tell the model where it went, and let it carry on.
                 if not trace:
                     # Did it TYPE a tool name instead of calling one? Name that
@@ -7481,7 +7473,7 @@ def build_app(upstream_port: int, default_prompt: str | None = None,
                 productive = [t for t in trace
                               if t.get("name") not in _BOOKKEEPING_TOOLS
                               and call_ok(t)]
-                # R3-RUN-1: remember that real work happened, so a completion
+                # Remember that real work happened, so a completion
                 # claim made on a LATER turn is still backed by evidence from an
                 # earlier one. Without this the gate below would only see the
                 # current turn's calls and would refuse a run that had already
@@ -7491,8 +7483,8 @@ def build_app(upstream_port: int, default_prompt: str | None = None,
                                              + len(productive))
                 # ADVANCE THE PLAN OURSELVES. The model rarely calls
                 # manage_plan(complete), so a finished step stays pending and the
-                # driving line repeats "Do this now: #1 ..." forever — the owner
-                # watched it re-sample the same images three turns running.
+                # driving line repeats "Do this now: #1 ..." forever — it
+                # re-sampled the same images three turns running.
                 # An artifact step completes when its file verifies; an
                 # exploration step (nothing to verify) completes after one
                 # productive action, because repeating it achieves nothing.
@@ -7639,16 +7631,16 @@ def build_app(upstream_port: int, default_prompt: str | None = None,
                 _runs.set_status(r, "error", f"loop crashed: {str(e)[:200]}")
         finally:
             _run_tasks.pop(run_id, None)
-            # DR8: `sid` is empty when the first load never recovered a record
+            # `sid` is empty when the first load never recovered a record
             # (an unreadable state that could not be re-read). There is then no
             # chat we can prove belongs to this run, so the session cleanup is
             # skipped rather than guessed at.
             s2 = sessions.load(sid) if sid else None
             if s2 is not None and s2.get("mission"):
-                # R3-2: the LAST unguarded whole-row save in the run. The chat's
+                # The LAST unguarded whole-row save in the run. The chat's
                 # own UI is back on this session the moment the run ends (the
                 # rail hides it only while the run is active), so a message that
-                # landed between this load and this write — the owner typing the
+                # landed between this load and this write — a user typing the
                 # instant the run stopped — was erased by it. Guarded, with one
                 # retry: the fields this write owns are cleared on whatever row
                 # won the race, and nothing else in the row is touched.
@@ -7710,7 +7702,7 @@ def build_app(upstream_port: int, default_prompt: str | None = None,
         mission = str((body or {}).get("mission", "")).strip()
         if not mission:
             return JSONResponse({"error": "mission is required"}, status_code=400)
-        # AUDIT 01-5: validate BEFORE `sessions.create` below, so a bad budget
+        # Validate BEFORE `sessions.create` below, so a bad budget
         # answers 400 instead of 500-ing and leaving an orphaned chat behind it.
         # `float(None)` is the realistic shape: a UI that serialises
         # `parseFloat("")` sends NaN as null.
@@ -7719,7 +7711,7 @@ def build_app(upstream_port: int, default_prompt: str | None = None,
         except (TypeError, ValueError):
             return JSONResponse(
                 {"error": "budget_hours: must be a number"}, status_code=400)
-        # R3-RUN-4: NaN and Infinity are valid JSON numbers to Python's parser
+        # NaN and Infinity are valid JSON numbers to Python's parser
         # (the bare `NaN` literal), and both slipped past `<= 0`: `nan <= 0` is
         # False, and `max(0.1, min(nan, 48.0))` is 0.1 — so a hand-rolled client
         # asking for an unbounded budget silently got a SIX-MINUTE run. Infinity
@@ -7733,18 +7725,18 @@ def build_app(upstream_port: int, default_prompt: str | None = None,
             return JSONResponse(
                 {"error": "budget_hours: must be greater than 0"},
                 status_code=400)
-        # A7: an unrecognised `profile` used to be silently coerced to "all" —
+        # An unrecognised `profile` used to be silently coerced to "all" —
         # the profile that grants the full network and delete surface — at both
         # this route and `runs.create`, so a typo, or a client that sent
         # "read-only", started the MOST permissive run and was told nothing. The
-        # default when the field is ABSENT is still "all" (the owner's OD-1
-        # choice, unchanged); a value that is PRESENT must be one of
-        # `runs.PROFILES`. The type is checked first: `[] in PROFILES` raises
+        # default when the field is ABSENT is still "all"; a value that is
+        # PRESENT must be one of `runs.PROFILES`. The type is checked first:
+        # `[] in PROFILES` raises
         # TypeError, it does not answer False, so an unhashable value would be a
         # 500 rather than this 400. `runs.create` keeps its own coercion for the
         # callers that never pass through this route (a macro, an internal run);
         # here the 400 above makes any else-branch dead, so the value is passed
-        # through unchanged (A7 nit 1).
+        # through unchanged.
         profile = (body or {}).get("profile", "all")
         if not isinstance(profile, str) or profile not in _runs.PROFILES:
             return JSONResponse(
@@ -7752,7 +7744,7 @@ def build_app(upstream_port: int, default_prompt: str | None = None,
                           + ", ".join(sorted(_runs.PROFILES))},
                 status_code=400)
         workspace = str((body or {}).get("workspace", "")).strip()
-        # R3-4: an autonomous run could never be granted code execution, and no
+        # An autonomous run could never be granted code execution, and no
         # surface could turn it on either. `allow_code=True` was set below while
         # `confirm_exec` stayed at its OFF default, so `run_shell`/`run_python`/
         # `start_job` were refused for EVERY run — and the refusal told the user to
@@ -7810,10 +7802,10 @@ def build_app(upstream_port: int, default_prompt: str | None = None,
                     mission=mission,       # replaced by the compiled spec
                     system_prompt=agent_prompt,          # agent role, not chat
                     effort=effort, one_action=True,
-                    confirm_exec=confirm_exec,   # R3-4: explicit, default off
+                    confirm_exec=confirm_exec,   # Explicit, default off
                     params={**RUN_PARAMS, **(sess.get("params") or {})},
                     run_profile=profile)
-        # AUDIT 03-2: the token budget was dead — `token_cap` could not be set
+        # The token budget was dead — `token_cap` could not be set
         # through the API and `tokens_used` was never written, so
         # budget_exceeded's token clause could never bind. Parse the cap here
         # (0/absent = uncapped, as documented) and charge usage per turn in
@@ -7848,7 +7840,7 @@ def build_app(upstream_port: int, default_prompt: str | None = None,
                             "mission": str(r.get("mission", ""))[:140],
                             "workspace": r.get("workspace", ""),
                             "iteration": r.get("iteration", 0),
-                            # IMP-8: the history list can say WHY, not just that
+                            # The history list can say WHY, not just that
                             # it stopped — "finished" and "gave up" look alike
                             # without this.
                             "stop_reason": _runs.stop_reason(r)})
@@ -7919,7 +7911,7 @@ def build_app(upstream_port: int, default_prompt: str | None = None,
     async def get_backup():
         """Settings + methods + memory as ONE versioned JSON document.
 
-        IMP-12: moving to a new machine, or recovering from a bad experiment,
+        Moving to a new machine, or recovering from a bad experiment,
         used to mean copying several files by hand and knowing where they live.
         `vec` is stripped from memory rows — it is derived from the text (768
         floats per row) and retrieval falls back to lexical matching without
@@ -7982,7 +7974,7 @@ def build_app(upstream_port: int, default_prompt: str | None = None,
 
         # --- apply: snapshot, then write; a failure puts the snapshot back ---
         #
-        # A11 / R3-3: the validate pass above is all-or-nothing, but the APPLY
+        # The validate pass above is all-or-nothing, but the APPLY
         # pass was not. Settings were saved, then each method was written with a
         # plain `write_text`, then memory was replaced. An OSError on the Nth
         # method (full disk, permission fault) left settings and the first N-1
@@ -8003,12 +7995,12 @@ def build_app(upstream_port: int, default_prompt: str | None = None,
         # would still leave a partial store; no scheme without a journal survives
         # that, and the journal is not worth a new format here.
         #
-        # A11c: the region below runs in ONE worker thread and holds the memory
+        # The region below runs in ONE worker thread and holds the memory
         # store's `_xlock` for its whole length — see `_apply_restore`. The
         # snapshot and the rollback used to run outside any lock, so a memory
         # committed between them was reverted by the rollback.
         store = _memory_store()
-        # OD-15: settings are ALWAYS a target now. A true replace resets the
+        # Settings are ALWAYS a target now. A true replace resets the
         # keys the document omits even when it carries `settings: {}`, so the
         # file is written on every restore and must be in the undo log on every
         # restore. The methods the document does not name are added to the log
@@ -8074,14 +8066,14 @@ def build_app(upstream_port: int, default_prompt: str | None = None,
         task = _run_tasks.get(rid)
         if task:
             task.cancel()
-        # AUDIT F31: docs/audit-2026-09-04-full.md — cancelling the asyncio task
+        # Cancelling the asyncio task
         # does nothing to the children start_job detached. Without this, Stop
         # left `python train.py` holding VRAM and its port, and after a restart
         # the in-process id table was gone so kill_job answered "no such job"
         # for an orphan that was still running.
         #
-        # AUDIT 03-3: scope it to THIS run's jobs. kill_all_jobs killed every
-        # background job in the process — including a download the owner had
+        # Scope it to THIS run's jobs. kill_all_jobs killed every
+        # background job in the process — including a download the user had
         # started in an unrelated chat, which then reported a nonzero exit with
         # nothing saying who killed it. The process shutdown hook still calls
         # kill_all_jobs, where there is no other owner left to protect.
@@ -8104,9 +8096,9 @@ def build_app(upstream_port: int, default_prompt: str | None = None,
         from . import methods as _methods, triggers as _trig
         # Consumed unconditionally: a rule set that has no trigger rules (or a
         # method whose rules were just removed) must not leave the stamp behind
-        # for a LATER method's rules to fire on (AUDIT F46).
+        # for a LATER method's rules to fire on.
         applied = str(session.pop("_method_applied", "") or "")
-        # Consumed unconditionally for the same reason (AUDIT 03-1): the stamp
+        # Consumed unconditionally for the same reason: the stamp
         # belongs to the turn that just ended. _llm_turn set it before it
         # consumed pending_nudges, and by the time this hook runs the nudges
         # are gone — this is the only evidence that the turn was triggered.
@@ -8175,7 +8167,7 @@ def build_app(upstream_port: int, default_prompt: str | None = None,
                     session.get("allow_outbound_post")),
                 "allow_absolute_writes": bool(
                     session.get("allow_absolute_writes")),
-                # OD-2: a macro step's ctx must carry the session's write
+                # A macro step's ctx must carry the session's write
                 # roots too, or a macro copy/move to an allowlisted folder
                 # would fail where the same call in a chat succeeds.
                 "write_allowlist": list(
@@ -8191,7 +8183,7 @@ def build_app(upstream_port: int, default_prompt: str | None = None,
     # unit tests
     app.state.fire_triggers = _fire_triggers
     # same reason: the turn drain's cancellation contract is a closure, so a
-    # test drives the REAL one with a scripted engine generator (AUDIT 03-4)
+    # test drives the REAL one with a scripted engine generator
     app.state.drain_turn = _drain_turn
 
     @app.get("/api/mcp")
@@ -8211,7 +8203,7 @@ def build_app(upstream_port: int, default_prompt: str | None = None,
     def _run_control_refusal(rid: str, r: dict) -> str:
         """Why a pause/resume/inject must be refused, or "" if it is honest.
 
-        AUDIT 03-6: all three used to write the field and return the run
+        All three used to write the field and return the run
         without consulting the status or `_run_tasks`, so resume on a `done`
         run answered 200, inject answered {"queued": true} for guidance nothing
         would ever consume, and pause left `paused: true` on a terminal run.
@@ -8256,7 +8248,7 @@ def build_app(upstream_port: int, default_prompt: str | None = None,
         on disk (run.json, plan.json, spec, transcript, artifacts) — yet a
         crash or reboot used to convert a 19-hour job into total loss. The
         plan is reconciled against reality first, so restarting is idempotent
-        and even a stalled run can be retried after the owner fixes the
+        and even a stalled run can be retried after the user fixes the
         environment."""
         import time as _time
 
@@ -8295,7 +8287,7 @@ def build_app(upstream_port: int, default_prompt: str | None = None,
                         recovered.append(t["id"])
         # rehydrate volatile loop state
         #
-        # AUDIT 03-7: the per-ATTEMPT counters matter as much as the streaks.
+        # The per-ATTEMPT counters matter as much as the streaks.
         # A run restarted while `frozen` re-froze after one freeze instead of
         # two (frozen_streak survived); a run that had spent both completion
         # challenges kept `verified_once=True`, so its first task_complete was
@@ -8321,7 +8313,7 @@ def build_app(upstream_port: int, default_prompt: str | None = None,
         # budget check halted it again, forever, because nothing resets
         # `iteration`. Each press also re-persisted plan reconciliation,
         # appended another never-consumed RESUMED steer and re-ran the memory
-        # harvest over an unchanged action trace (AUDIT F45).
+        # harvest over an unchanged action trace.
         if r.get("iteration", 0) >= _runs.iter_ceiling(r):
             r["iter_ceiling"] = (r.get("iteration", 0)
                                  + _runs.RESTART_ITER_GRACE)
@@ -8339,11 +8331,11 @@ def build_app(upstream_port: int, default_prompt: str | None = None,
         sess["mission"] = sess.get("mission") or _mission_mod.spec_block(
             r.get("spec") or {}, r.get("mission", "")) or r.get("mission", "")
         sess["run_id"] = rid
-        # R3-7: the LAST unguarded whole-row save on the run path. `sess` is
+        # The LAST unguarded whole-row save on the run path. `sess` is
         # loaded above and then the plan reconciliation runs, so a user who types
         # into this chat in the meantime loses that message to this write. The
         # mutations are re-applied to the fresh row on a lost race, which is
-        # exactly what `_save_guarded` exists for (R3-2).
+        # exactly what `_save_guarded` exists for.
         await _save_guarded(sess)
         _run_tasks[rid] = asyncio.create_task(_run_loop(rid))
         return {"restarted": True, "recovered_steps": recovered,
@@ -8355,7 +8347,7 @@ def build_app(upstream_port: int, default_prompt: str | None = None,
         r = _runs.load(rid)
         if r is None:
             return JSONResponse({"error": "no such run"}, status_code=404)
-        # AUDIT 03-6: guidance queued onto a run no driver will service is
+        # Guidance queued onto a run no driver will service is
         # silently discarded, but the caller is told {"queued": true}.
         refusal = _run_control_refusal(rid, r)
         if refusal:
@@ -8399,7 +8391,7 @@ def build_app(upstream_port: int, default_prompt: str | None = None,
     def _start_keepalive():
         """The idle auto-unload poller.
 
-        IMP-5: always running, and it re-reads the setting every poll, so the
+        Always running, and it re-reads the setting every poll, so the
         Settings switch takes effect without a restart. When the timeout is 0
         (the default) the loop does nothing but sleep. Returns the task so
         lifespan can cancel it: an un-cancelled loop keeps polling while the
@@ -8415,7 +8407,7 @@ def build_app(upstream_port: int, default_prompt: str | None = None,
                 s = st.read_state()
                 if not s or s.get("unloaded"):
                     continue
-                # AUDIT F14: docs/audit-2026-09-04-full.md — never unload out
+                # Never unload out
                 # from under work. `activity["last"]` was stamped only at
                 # request arrival by the chat route and the /v1 proxy, so an
                 # autonomous run (which reaches the engine through _llm_turn on
@@ -8432,7 +8424,7 @@ def build_app(upstream_port: int, default_prompt: str | None = None,
                             await asyncio.to_thread(server_ops.perform_unload)
                             telemetry["tg"] = None
                         except Exception as e:
-                            # A9: this was `pass`, so a failed unload left the card
+                            # This was `pass`, so a failed unload left the card
                             # occupied and said nothing about why. `perform_unload`
                             # records `unloaded` only on success, so the idle state
                             # is left exactly as it was and the next poll retries;
@@ -8467,7 +8459,7 @@ def build_app(upstream_port: int, default_prompt: str | None = None,
             return body
         if not isinstance(doc, dict):
             return body
-        # B7d: `tools` was tested for TRUTHINESS, so `"abc"`, `{"a": 1}` and `1`
+        # `tools` was tested for TRUTHINESS, so `"abc"`, `{"a": 1}` and `1`
         # all took the merge path and the engine received re-serialised JSON
         # instead of the caller's exact bytes. Only a NON-EMPTY LIST is a tool
         # request.
@@ -8502,7 +8494,7 @@ def build_app(upstream_port: int, default_prompt: str | None = None,
                                 request.headers.get("content-type", "")))
 
         def _engine_down(e: Exception) -> JSONResponse:
-            # AUDIT 01-4: an OpenAI-compatible client parses the body as JSON.
+            # An OpenAI-compatible client parses the body as JSON.
             # Letting httpx.ConnectError escape produced Starlette's plain-text
             # 500, so aider/Cline/Continue reported a decode error instead of
             # "the engine is down" — the chat route already says it properly.
@@ -8552,7 +8544,7 @@ def run_ui(public_port: int, upstream_port: int,
     affected: models.py pins llama-server to loopback regardless, so only the
     UI is ever reachable from off-box.
 
-    THE TERMINAL IS THE OTHER VIEW (owner request 2026-10-23). Logging is
+    THE TERMINAL IS THE OTHER VIEW. Logging is
     installed HERE, before the app is built, because nothing else in Rigma
     installed a handler: `_log.info` went nowhere and only third-party loguru
     (fastembed's missing-model errors) reached the console, which made a healthy

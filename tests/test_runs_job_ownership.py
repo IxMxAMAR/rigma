@@ -1,7 +1,7 @@
-"""AUDIT 03-3: an autonomous run's Stop must not kill a chat's background job.
+"""An autonomous run's Stop must not kill a chat's background job.
 
 `stop_run` called `tools.kill_all_jobs()`, which walks the module-global
-`_JOBS` and kills every live process tree — including a download the owner had
+`_JOBS` and kills every live process tree — including a download the user had
 started in a normal chat, reported afterwards as a nonzero exit with nothing
 saying who killed it. Jobs now carry the `run_id` that started them and
 `stop_run` kills only its own.
@@ -78,7 +78,7 @@ def seen_at_death(monkeypatch):
 
 
 def test_every_kill_marks_the_job_before_the_process_dies(seen_at_death):
-    # REVIEW-2026-11 serve-security-4: the flag was set after `_kill_tree`
+    # The flag used to be set after `_kill_tree`
     # returned (and never by the run/shutdown teardowns), so the watcher woke
     # first and logged a requested kill as "FAILED: exit 1".
     tools._JOBS[1] = _job(101)

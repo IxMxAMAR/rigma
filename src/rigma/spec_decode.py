@@ -138,7 +138,7 @@ LLAMACPP_FLAG_FOR = {
     "spec_draft_hf": "--spec-draft-hf",     # -hfd / --hf-repo-draft
     "spec_n_max": "--spec-draft-n-max",
     # DSpark's confidence cut, as `docs/speculative.md` @ master documents it.
-    # MEASURED ABSENT from both builds installed on this machine (mainline
+    # MEASURED ABSENT from both builds tested (mainline
     # b9867 and PrismML prism-b10743, 2026-09-18) — see `unadvertised_flags`,
     # which drops it rather than sending an unknown flag into argparse.
     "spec_conf_min": "--spec-draft-conf-min",
@@ -303,7 +303,7 @@ def vllm_count_caveat(mode: str, n_max: int) -> str:
 
 # vLLM cannot run on Windows (see engines.py), so nothing in this table has been
 # executed here. The flag and the method ids are read from vLLM's own source;
-# no `--speculative-config` launch has ever run on this machine.
+# no `--speculative-config` launch has ever run.
 VLLM_SPEC_UNVERIFIED = ("vLLM cannot run on this machine (Windows), so Rigma "
                         "has never executed a --speculative-config launch")
 
@@ -431,7 +431,7 @@ MARKERS: dict[str, str] = {
 }
 _MARKER_CHUNK = 4 << 20      # 4 MiB
 _MARKER_OVERLAP = 64         # a name cannot straddle a chunk boundary
-# The files a marker can live in. MEASURED on this machine: the Windows engine
+# The files a marker can live in. MEASURED: the Windows engine
 # is a 9 KB `llama-server.exe` SHIM plus the real code in DLLs, so scanning the
 # executable alone finds nothing — and, far worse, would report "scanned and
 # absent", turning a supported mode into a false refusal. PrismML b10743's
@@ -538,7 +538,7 @@ def parse_help(text: str) -> tuple[frozenset, frozenset]:
       * `--spec-type none,draft-simple,draft-eagle3,...` — the COMMA-separated
         list the shipped builds actually print (MEASURED on b9867 and
         prism-b10743). Reading only the bracketed form made every mode
-        "unverified" on this machine.
+        "unverified".
 
     The flag inventory is every `--long-flag` the help mentions, which is how a
     build that predates `--spec-draft-conf-min` is caught without a version
@@ -629,7 +629,7 @@ def support(mode: str, runtime: str, caps: EngineSpecCaps | None = None) -> Spec
     `runtime` is `engines.LLAMACPP` or `engines.VLLM`; `caps` is the probe
     result for a llama.cpp-family binary (the pin, a registered fork, anything)
     and is ignored for vLLM, whose capability is a documented method table
-    rather than a binary Rigma can interrogate on this machine.
+    rather than a binary Rigma can interrogate here.
     """
     if mode == NONE or not mode:
         return SpecSupport(mode, runtime, True, "speculative decoding is off")
@@ -759,7 +759,7 @@ def draft_shape(value: str) -> str:
     s = (value or "").strip()
     if not s:
         return ""
-    # (REVIEW-2026-11 specdecode-5) A ':' marks a path only as a drive letter;
+    # A ':' marks a path only as a drive letter;
     # `user/model:quant` is the HuggingFace form this function documents.
     if (s.lower().endswith(".gguf") or s[0] in "./\\" or "\\" in s
             or re.match(r"[A-Za-z]:", s)):

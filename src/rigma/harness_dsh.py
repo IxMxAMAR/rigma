@@ -585,7 +585,7 @@ class _Run:
     # truthiness test below is unchanged; its `attempted` field is what lets the
     # message tell "not tried" from "tried and not confirmed".
     tree_killed: _harness.KillResult | bool | None = None
-    # R5-STEPTEXT: whether this turn has already put any prose on screen.
+    # Whether this turn has already put any prose on screen.
     #
     # The `done` handler below treats an empty `done` as "the model call failed",
     # which was sound while `done` was the ONLY carrier of the reply. It is not any
@@ -816,14 +816,14 @@ def _stop(state: _Run) -> None:
                 # otherwise.
                 state.tree_killed = _harness.kill_tree(proc)
             elif _harness._DETACH_CHILDREN:
-                # DR4. The runner exited, but on POSIX its DETACHED group can
+                # The runner exited, but on POSIX its DETACHED group can
                 # still hold the Node grandchild: the leader's death does not
                 # reap its group, and `_kill_tree`'s killpg reaches it because a
                 # detached child's pgid IS its pid. Assuming the tree died with
-                # the runner is exactly the orphan B1b exists to prevent. On
+                # the runner is exactly the orphan this kill exists to prevent. On
                 # Windows there is no group to reach and `taskkill /T` on a
-                # reaped pid is the pid-reuse hazard DR9 records, so the
-                # assumption stays there.
+                # reaped pid risks hitting a reused pid, so the assumption
+                # stays there.
                 state.tree_killed = _harness.kill_tree(proc)
             else:
                 # Nothing was running to kill, so the tree is gone by definition.
@@ -870,7 +870,7 @@ _POOL_MAX = 4
 _pool: dict[str, "_Live"] = {}
 _pool_lock = threading.Lock()
 
-# R4-SESS-1: which Rigma chats have already had a turn on this server process.
+# Which Rigma chats have already had a turn on this server process.
 #
 # WHY THIS EXISTS. DSH's conversation lives in the runner PROCESS, not in an id
 # this side can reopen (`harness_dsh.py` docstring on `state`, and the note
@@ -1090,9 +1090,9 @@ def drive_turn(
             # `rigma-dsh-skills.yaml` into the user's own workspace — a file they
             # never asked for, in the directory their project lives in.
         }
-        # R3-HARN-6: `os.environ.copy()` handed the agent every secret the owner
-        # had exported. AUDIT 13-6 fixed exactly this for mcode and left DSH
-        # passing the whole environment, so the same leak survived in the other
+        # `os.environ.copy()` would hand the agent every secret the user has
+        # exported. The mcode adapter already filters its environment, so passing
+        # the whole environment here would leak the same way in the other
         # adapter — DSH's runner spawns a Node child and that child inherits
         # this, and DSH's own shell tools read it. Same shared allowlist now, so
         # the next adapter cannot repeat it.
@@ -1119,7 +1119,7 @@ def drive_turn(
             [_harness.rigma_import_root(), str(src)] + ([existing] if existing else []))
 
         live = _take(pkey, key)
-        # R4-SESS-1: a FRESH runtime for a chat that has already spoken means the
+        # A FRESH runtime for a chat that has already spoken means the
         # agent's context is gone. Said out loud, because the transcript still
         # looks continuous and nothing else in the turn would reveal it.
         resumed = live is not None

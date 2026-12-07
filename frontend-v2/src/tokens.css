@@ -52,7 +52,7 @@ body {
 /* Section 6: 150ms ease-out — but NAME the properties. `transition-property`'s
    initial value is `all`, so a bare duration on `*` animated data values as
    well: the context meter's width, the pull progress bar and the composer
-   textarea's autosize height, which is set on every keystroke (AUDIT F11-10).
+   textarea's autosize height, which is set on every keystroke.
    A measurement must read as a measurement, and the composer must keep up with
    typing. `transform` stays for the pressed scale(0.98) paradigm (§31). */
 * {
@@ -67,7 +67,7 @@ body {
 
 /* The lamp. One pool of warm light over the conversation, and the only
    decoration in the app. While the model is writing it breathes, slowly — the
-   owner could not tell a long silent think from a dead turn (2026-10-23), and a
+   users could not tell a long silent think from a dead turn (2026-10-23), and a
    lamp that is visibly on answers that from across the room. */
 .lamplight { position: relative; isolation: isolate; }
 .lamplight::before {

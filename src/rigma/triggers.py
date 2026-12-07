@@ -5,7 +5,7 @@ returns actions plus the next state. No IO, no session, no server, so the
 loop guard can be tested exhaustively without any of them.
 
 THE LOOP GUARD IS THE POINT. A rule whose action causes the event it watches
-is an infinite loop that spends the owner's tokens and, worse, writes to
+is an infinite loop that spends the user's tokens and, worse, writes to
 their files unattended. Three independent guards, each with its own test in
 tests/test_triggers.py:
 

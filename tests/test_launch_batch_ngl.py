@@ -1,9 +1,9 @@
-"""C10: `-b`/`-ub`/`-ngl` are settable per model, and the fit still rules.
+"""`-b`/`-ub`/`-ngl` are settable per model, and the fit still rules.
 
-Tier C's premise correction (BACKLOG.md): Rigma could already EMIT `-b`, `-ub`
+Premise correction: Rigma could already EMIT `-b`, `-ub`
 and `-ngl` (`ComboFlags.batch`/`ubatch`/`ngl`, `RunPlan.server_args`), and the
 exhaustive sweep set batch 16384 / ubatch 2048 — but no caller could ASK for
-them, so the owner could not launch a model at a chosen batch/ubatch/ngl. This
+them, so a user could not launch a model at a chosen batch/ubatch/ngl. This
 adds the lever; it does not add the flag.
 
 The hard part is that the lever must not bypass the fit:
@@ -36,14 +36,14 @@ def compute_buffer_mb(ubatch: int = 0) -> float:
     would hide which behaviour is unpinned."""
     return resolve_mod.compute_buffer_mb(ubatch)
 
-# The card the owner runs: 16GB Windows, so the desktop reserve is 1200 and the
+# The reference card: 16GB Windows, so the desktop reserve is 1200 and the
 # compute constant 150. `slug` names no combo, so `resolve` takes the calculator
 # path and the arithmetic below is the whole answer.
 VRAM_MB = 16368
 USABLE_MB = 15018.0
-# DR2-3: 410.28 MiB at ubatch 512 (the engine's own `sched_reserve` line,
+# 410.28 MiB at ubatch 512 (the engine's own `sched_reserve` line,
 # `.scratch/prism-v.log:4669`) * 2048/512 — NOT the old 150 * 4 = 600, which
-# under-reserved by ~1 GB against this machine's own data point.
+# under-reserved by ~1 GB against a measured data point.
 UB2048_COMPUTE_MB = 1641.12
 
 
@@ -154,7 +154,7 @@ def test_compute_buffer_is_unchanged_at_the_default():
 
 
 def test_compute_buffer_below_the_measured_point_is_byte_identical():
-    """DR2-3 acceptance: at or below 512 NOTHING changes. Every value the lever
+    """At or below 512 NOTHING changes. Every value the lever
     can be handed at or under the engine default is the old constant, bit for
     bit — no `max`, no float drift, no scaling."""
     for ub in (0, 1, 2, 256, 511, 512):
@@ -164,7 +164,7 @@ def test_compute_buffer_below_the_measured_point_is_byte_identical():
 
 
 def test_compute_buffer_above_the_measured_point_scales_the_engines_own_line():
-    """DR2-3: above the measured point the base is the engine's OWN compute
+    """Above the measured point the base is the engine's OWN compute
     buffer (410.28 MiB at 512), not the 150 floor — scaling 150 charged 600 at
     ubatch 2048 where the machine's own data point implies ~1641, i.e. it
     under-reserved by ~1 GB."""
@@ -258,7 +258,7 @@ def test_an_unplaceable_ngl_keeps_the_resolvers_placement():
 
 def test_a_calibrated_placement_names_the_explicit_ngl_it_overrode(
         tmp_path, monkeypatch):
-    """C10-nits N2: a measured calibration row silently beat an explicit stored
+    """A measured calibration row silently beat an explicit stored
     `ngl`, and the fit's own note ("launch default ngl 40 (the fit allows 59)")
     then described a value the plan no longer carried. The override must be
     visible in the plan's note."""
@@ -304,7 +304,7 @@ def test_fit_gguf_without_an_override_prices_the_default_constant():
 
 def test_perform_switch_launches_with_the_stored_batch_ubatch_ngl(
         tmp_path, monkeypatch):
-    """The API/storage is not the deliverable: the OWNER's load button is. A
+    """The API/storage is not the deliverable: the UI's load button is. A
     stored default must reach the argv `perform_switch` hands to the launcher —
     that is the route the UI's load button takes, and the one the brief is
     about. No engine is started: `launch_server` is replaced."""

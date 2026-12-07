@@ -1,4 +1,4 @@
-// R6-WORKFLOW: programmatic tool calling, which reached the UI as a bare string.
+// Programmatic tool calling, which reached the UI as a bare string.
 //
 // The defect these tests guard is specific and was an ACCIDENT: `tool-workflow/*` was
 // not in the runner's `_STATE_EVENTS`, so it fell to the notice path — which matches on
@@ -21,7 +21,7 @@ function ev(kind: string, data: Record<string, unknown>) {
 
 const runs = (): WorkflowRun[] => [];
 
-describe("R6-WORKFLOW: foldWorkflow joins four events into one run", () => {
+describe("foldWorkflow joins four events into one run", () => {
   it("opens a run on run-start and names it", () => {
     const out = foldWorkflow(runs(), ev("tool-workflow/run-start",
       { runId: "r1", name: "refactor" }).data);
@@ -75,7 +75,7 @@ describe("R6-WORKFLOW: foldWorkflow joins four events into one run", () => {
   });
 
   it("OPENS a run for an agent-start whose run-start was never seen", () => {
-    // The runner only began forwarding these in R6-WORKFLOW, and a resumed session
+    // The runner only began forwarding these with workflow events, and a resumed session
     // carries a run's later events without its first. Dropping them would hide real
     // activity to avoid drawing a header.
     const out = foldWorkflow(runs(), ev("tool-workflow/agent-start",
@@ -121,7 +121,7 @@ describe("R6-WORKFLOW: foldWorkflow joins four events into one run", () => {
   });
 });
 
-describe("R6-WORKFLOW: the store's workflow arm", () => {
+describe("the store's workflow arm", () => {
   it("folds through applyEvent onto the live turn", () => {
     let turn = emptyTurn();
     turn = applyEvent(turn, ev("tool-workflow/run-start",

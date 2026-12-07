@@ -32,7 +32,7 @@ def test_the_assembled_prompt_is_byte_identical_to_what_shipped():
     run profiles existed every run carried every tool and the prompt named
     `web_search`, `run_shell` and `run_python` accordingly. Dropping a cap does
     not reproduce the old prompt — it reproduces a focused / confined /
-    no-network one (AUDIT 05-1)."""
+    no-network one."""
     assert _prompt.agent_prompt(
         caps=("vision", "extended", "exec", "network")) == _golden()
 
@@ -191,7 +191,7 @@ def test_the_prompt_never_names_a_tool_the_surface_withheld():
                 f"{sorted(named - offered)}, which that surface withholds")
 
 
-# AUDIT 05-1: the run PROFILE is a third axis of the same question. `tool_specs`
+# The run PROFILE is a third axis of the same question. `tool_specs`
 # withholds exec tools under `confined` and network tools under `no-network`, so
 # the prompt must not name what the profile's surface dropped. The caps each
 # profile produces, spelled out (vision on, surface "all").

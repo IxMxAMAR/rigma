@@ -120,7 +120,7 @@ describe("phaseLabel", () => {
   });
 });
 
-// R4-GOAL-1: a CLEAR is an instruction, and used to be indistinguishable from
+// A CLEAR is an instruction, and used to be indistinguishable from
 // "this payload is not a goal".
 //
 // `goal/change` is a union. An ordinary change is `{operation, goal: {...}}`, but

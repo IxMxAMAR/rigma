@@ -74,7 +74,7 @@ def test_ci_bundle_staleness_check_counts_untracked_output():
 def test_publish_is_gated_on_tests_and_a_matching_tag():
     """A GitHub Release can be published from any commit, and `release:
     published` fires without waiting for CI, so without this gate the wheel
-    reaches PyPI having never run pytest (AUDIT 12-6)."""
+    reaches PyPI having never run pytest."""
     import yaml
     text = (ROOT / ".github" / "workflows" / "publish.yml").read_text(
         encoding="utf-8")
@@ -109,7 +109,7 @@ def test_the_browser_smokes_target_the_right_ui():
 
 def test_ci_runs_the_newest_python_the_metadata_admits():
     """`requires-python = ">=3.11"` is what pip enforces, so a version it admits
-    but CI never runs ships untested (AUDIT 12-12). The source uses none of the
+    but CI never runs ships untested. The source uses none of the
     APIs removed in 3.13/3.14, so 3.13 is claimed and must be in the matrix."""
     import yaml
     ci = yaml.safe_load((ROOT / ".github" / "workflows" / "ci.yml").read_text(

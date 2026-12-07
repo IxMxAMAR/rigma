@@ -71,7 +71,7 @@ export interface StreamingTurn {
    *  that set it. Both harnesses report one and they disagree on the shape, so
    *  `chat/goal.ts` folds them into this.
    *
-   *  R4-PERSIST: it outlives the turn in the AGENT's state, but NOT in Rigma's
+   *  It outlives the turn in the AGENT's state, but NOT in Rigma's
    *  UI. This comment used to claim the field outlives the turn, full stop, and
    *  that was wrong in the way that matters: `AgentState` renders inside
    *  `LiveTurn` and the stream is dropped when the turn ends, so a goal is gone
@@ -114,7 +114,7 @@ export interface StreamingTurn {
   compacted: number;
   queued: number;
   title: string;
-  /** R6-ACP: mcode's control plane, which `exec` cannot report at all.
+  /** mcode's control plane, which `exec` cannot report at all.
    *
    *  These arrive only over the Agent Client Protocol transport. They are kept as
    *  the backend sent them rather than reshaped, because the shapes are mcode's
@@ -128,7 +128,7 @@ export interface StreamingTurn {
   acpQueue: AcpQueueItem[];
   acpDelegation: AcpDelegation | null;
   acpConfig: AcpConfigOption[];
-  /** B6d: the modes the SESSION advertised, as `session/new` answered.
+  /** The modes the SESSION advertised, as `session/new` answered.
    *
    *  `mode_set` was reachable over HTTP with no UI for one reason: the valid
    *  `modeId`s arrive in `session/new`'s `modes.availableModes`, and nothing put
@@ -142,7 +142,7 @@ export interface StreamingTurn {
    *  `todos`, which is the model's checklist, and from `planMode`, which is
    *  whether the agent is proposing rather than doing. */
   acpPlan: Record<string, unknown> | null;
-  /** R6-WORKFLOW: programmatic-tool-calling runs, newest first. Folded from four DSH
+  /** Programmatic-tool-calling runs, newest first. Folded from four DSH
    *  events by `foldWorkflow`, which is where the joining rules live. */
   workflow: WorkflowRun[];
 }
@@ -238,7 +238,7 @@ export interface AcpModeEntry {
   [k: string]: unknown;
 }
 
-/** B6d: the session's advertised mode list, as `harness_mcode_acp.acp_modes_payload`
+/** The session's advertised mode list, as `harness_mcode_acp.acp_modes_payload`
  *  translates `session/new`'s `modes`. `known` separates "the session advertised an
  *  (empty) list" from "no list was advertised at all"; either way there is nothing
  *  to choose, so the control must say unknown rather than invent `plan`/`default`. */
@@ -272,7 +272,6 @@ export function alreadySaved(msgs: ChatMessage[], partial: string): boolean {
   return head.length > 0 && saved.includes(head);
 }
 
-// AUDIT F49: docs/audit-2026-09-04-full.md
 /** Did the server's copy of the transcript keep the prompt we just sent?
  *  A turn that fails persists no reply, and the vision guard rejects BEFORE
  *  the prompt is stored — so the reload that ends every turn can erase the
@@ -281,7 +280,7 @@ export function alreadySaved(msgs: ChatMessage[], partial: string): boolean {
 export function promptSurvived(
   msgs: ChatMessage[], content: ChatMessage["content"],
 ): boolean {
-  // AUDIT F49: docs/audit-2026-09-04-full.md — the prompt is NOT always last.
+  // The prompt is NOT always last.
   // The server persists an assistant message whenever the turn produced text
   // OR a tool trace, so a turn that ran a tool and then failed mid-stream is
   // stored as [... user prompt, assistant "-> tool"]. Inspecting only the tail
@@ -359,7 +358,7 @@ export const emptyTurn = (): StreamingTurn => ({
  *  functional updates only, so React sees every change and nothing aliases. */
 /** Fold one `tool-workflow/*` event into the run it describes.
  *
- *  R6-WORKFLOW. DSH sends four events joined only by `runId`, and joins an agent's
+ *  DSH sends four events joined only by `runId`, and joins an agent's
  *  start to its own end by `seq`. This is where that structure is rebuilt, so the
  *  panel can draw a run rather than four lines the reader has to assemble.
  *
@@ -367,7 +366,7 @@ export const emptyTurn = (): StreamingTurn => ({
  *
  *  1. **An unknown `runId` OPENS a run.** `agent-start` can arrive without a
  *     `run-start` ever being seen — the runner only began forwarding these in
- *     R6-WORKFLOW, and a resumed session can carry a run's later events without its
+ *     recent versions, and a resumed session can carry a run's later events without its
  *     first. Treating an unseen id as "ignore" would drop real activity to avoid
  *     drawing a header, so it opens a run with a blank name instead. The `name` is
  *     filled in by `run-start` if it ever arrives.
@@ -493,7 +492,7 @@ export function applyEvent(turn: StreamingTurn, ev: SseEvent): StreamingTurn {
       };
     case "macro_done":
       return { ...turn, macro: null };
-    // AUDIT F11-12: a `citations` branch and StreamingTurn field lived here.
+    // A `citations` branch and StreamingTurn field used to live here.
     // No server code emits the event (grep over src/rigma/*.py finds only the
     // RAG tool's plain-text `sources: …` line) and no component read the field
     // (Transcript renders harness, macro, notices, thinking, chips, text,
@@ -564,7 +563,7 @@ export function applyEvent(turn: StreamingTurn, ev: SseEvent): StreamingTurn {
       // second opinion.
       return { ...turn, title: String(d.title ?? "") || turn.title };
     case "goal": {
-      // R4-GOAL-1: an explicit CLEAR is an instruction, not an unrecognised
+      // An explicit CLEAR is an instruction, not an unrecognised
       // payload. DSH sends `{operation: "clear", cleared: true}` with no `goal`
       // key, and treating that like "not a goal" left the cleared objective on
       // screen forever. Only the tombstone clears; everything else keeps the
@@ -586,12 +585,12 @@ export function applyEvent(turn: StreamingTurn, ev: SseEvent): StreamingTurn {
     }
     case "plan_mode":
       return { ...turn, planMode: d.active === true };
-    // R6-WORKFLOW: four DSH events, one run. See `WorkflowRun`.
+    // Four DSH events, one run. See `WorkflowRun`.
     case "workflow":
       return { ...turn, workflow: foldWorkflow(turn.workflow, d) };
     case "subagent":
       return { ...turn, subagents: foldSubagent(turn.subagents, d) };
-    // R6-ACP: mcode's control plane over the Agent Client Protocol transport.
+    // mcode's control plane over the Agent Client Protocol transport.
     // Each replaces rather than merges, because mcode sends the WHOLE list or
     // snapshot on every update — a merge would resurrect a deleted queue item.
     case "acp_queue": {
@@ -603,7 +602,7 @@ export function applyEvent(turn: StreamingTurn, ev: SseEvent): StreamingTurn {
       return { ...turn, acpDelegation: snap };
     }
     case "acp_config": {
-      // B6d: ONE EVENT, TWO FIELDS. The adapter mirrors the session's
+      // ONE EVENT, TWO FIELDS. The adapter mirrors the session's
       // `configOptions` and its advertised `modes` on this channel
       // (`harness_mcode_acp._settings_event`), and a `config_option_update`
       // carries only the options. Replacing both unconditionally would blank the
@@ -655,7 +654,7 @@ export function applyEvent(turn: StreamingTurn, ev: SseEvent): StreamingTurn {
 }
 
 /**
- * R5-PERSIST: the part of an event that OUTLIVES the turn, or null.
+ * The part of an event that OUTLIVES the turn, or null.
  *
  * A separate function from `applyEvent` because the two answer different
  * questions and must not be confused. `applyEvent` is a pure reducer for what is
@@ -693,7 +692,7 @@ export function durableFromEvent(ev: SseEvent): SavedAgentState | null {
     }
     case "plan_mode":
       return { plan_mode: d.active === true };
-    // R6-WORKFLOW: only a FINISHED run is durable. Persisting a run mid-flight would
+    // Only a FINISHED run is durable. Persisting a run mid-flight would
     // write on every agent start, and a run restored from a reload could never
     // finish — the turn that would have ended it is gone.
     //
@@ -724,7 +723,6 @@ function mergeSavedAgent(sid: string, add: SavedAgentState) {
 export interface ChatState {
   sessions: SessionSummary[];  currentId: string | null;
   messages: ChatMessage[];
-  // AUDIT F1: docs/audit-2026-09-04-full.md
   /** In-flight turns, keyed by the session that owns them. Written only under
    *  the id captured when the request started, so a reply that outlives a
    *  chat switch can never render — or save — anywhere but its own chapter. */
@@ -732,14 +730,14 @@ export interface ChatState {
   /** One controller per in-flight turn: Stop must cancel the chat on screen,
    *  not whichever turn happened to start last. */
   aborts: Record<string, AbortController>;
-  /** D3b: whether the SERVER is generating in this chat, per session.
+  /** Whether the SERVER is generating in this chat, per session.
    *
    *  `streams` only knows about turns THIS tab started. A reload (or a second
    *  tab) saw a mid-turn chat as idle and read its `partial` message as an
    *  interruption. Written from the session payload's `streaming` flag on open
    *  and by `refreshRemote` while it is true. */
   remoteStreaming: Record<string, boolean>;
-  /** OD-13: the sessions this tab has ASKED the server to stop, while the
+  /** The sessions this tab has ASKED the server to stop, while the
    *  server's own `streaming` flag has not yet gone false.
    *
    *  A remotely-owned turn is not this tab's to declare stopped. The tab that
@@ -749,7 +747,7 @@ export interface ChatState {
    *  POST. It is dropped the moment the server says the chat is no longer
    *  generating, so a later remote turn cannot inherit a spent request. */
   remoteStopRequested: Record<string, boolean>;
-  /** OD-13/P9: WHICH turn a stop request was made against.
+  /** WHICH turn a stop request was made against.
    *
    *  `remoteStopRequested` alone could not answer "is this still the same
    *  turn?" once a refresh had failed: the flag survived a new remote turn and
@@ -789,7 +787,7 @@ export interface ChatState {
    *  that already knows which chat that is. */
   harness: string;
   permission: string;
-  /** R6-ACP-TURN: WHICH of mcode's two wires drives this chat.
+  /** WHICH of mcode's two wires drives this chat.
    *
    *  `exec` is a projection of one turn; `acp` is a session, so it can report a
    *  queue, a delegation tree, a plan review and the live selects — and it can ASK a
@@ -799,7 +797,7 @@ export interface ChatState {
    *
    *  A session field, and only meaningful for mcode. `exec` stays the default. */
   mcodeTransport: string;
-  /** R5-PERSIST: the agent's durable state for the chat on screen, keyed by
+  /** The agent's durable state for the chat on screen, keyed by
    *  session id — the goal, the todo list, and plan mode, as the SERVER stored
    *  them.
    *
@@ -816,7 +814,7 @@ export interface ChatState {
 
   loadSessions: () => Promise<void>;
 
-  /** D3b: re-read the open chat's transcript and its `streaming` flag.
+  /** Re-read the open chat's transcript and its `streaming` flag.
    *
    *  The server rewrites its `partial` message in place every `CHECKPOINT_SECS`
    *  (20 s) and drops it when the turn ends, so a reloaded chat that is still
@@ -828,7 +826,7 @@ export interface ChatState {
   newChat: () => Promise<void>;
   /** The chat to write a per-chat setting to, creating one if none is open.
    *
-   *  R3-UI-1. `currentId` is null until a chat is opened OR the first message is
+   *  `currentId` is null until a chat is opened OR the first message is
    *  sent, because `send` creates one on demand. Every other per-chat write used
    *  to `if (!currentId) return` instead, so on a fresh page the Sidecar's
    *  controls rendered as live and did nothing at all: the harness dropdown
@@ -853,7 +851,7 @@ export interface ChatState {
    *  back where it came from even if the user has switched chats since. */
   setDraft: (text: string, sid?: string) => void;
   stop: () => void;
-  /** OD-13: stop a turn this tab does NOT own — a reload or a second tab
+  /** Stop a turn this tab does NOT own — a reload or a second tab
    *  started it. The SAME route as `stop` (`POST /api/sessions/{sid}/stop`),
    *  but there is no local stream to abort, so nothing here may claim the turn
    *  ended: the request is recorded, the server's own `streaming` flag is
@@ -866,7 +864,7 @@ export interface ChatState {
    *  no-op would read as the command being broken. */
   compactChat: () => Promise<string>;
   clearError: () => void;
-  /** OD-12/B4b: the approval route refused an answer with 409, which is the
+  /** The approval route refused an answer with 409, which is the
    *  server's own word that it is no longer waiting on the request. Fold the
    *  live question to the same terminal state the expiry EVENT produces, so a
    *  dead form stops being clickable — the client never guesses the clock, it
@@ -885,7 +883,7 @@ export interface ChatState {
    *  mode that asks fails the run headlessly, so the default is `full`. */
   setPermission: (mode: string) => Promise<void>;
   setMcodeTransport: (wire: string) => Promise<void>;
-  /** R7-SETTINGS: record a configOption change the SERVER already accepted.
+  /** Record a configOption change the SERVER already accepted.
    *
    *  WHY THIS IS NEEDED AT ALL. The select's value comes from the live turn's
    *  `acpConfig`, which is written only by the `acp_config` SSE event — and that event
@@ -898,7 +896,7 @@ export interface ChatState {
    *  accepted fact rather than an optimistic guess.
    */
   setAcpConfigOption: (optionId: string, value: string) => void;
-  /** B6d: record a mode change the SERVER already accepted.
+  /** Record a mode change the SERVER already accepted.
    *
    *  The same problem `setAcpConfigOption` solves, for the same reason: the mode
    *  select reads the live turn's `acpModes`, which is written only by an
@@ -940,7 +938,7 @@ export function liveTurnId(messages: ChatMessage[]): string | null {
   return null;
 }
 
-/** OD-13/P9: has a stop request outlived the turn it was made for?
+/** Has a stop request outlived the turn it was made for?
  *
  *  `pin` is `remoteStopTurn[id]`. Spent when the server says the chat is no
  *  longer generating, or when it reports a DIFFERENT turn, or when a refresh
@@ -949,7 +947,7 @@ export function liveTurnId(messages: ChatMessage[]): string | null {
  *  the turn's first checkpoint existed) is spent as soon as the server names a
  *  turn at all — the tab cannot prove that turn is its own, and requiring a name
  *  neither side has wedged the control disabled for the rest of the chat's life
- *  (deep-review-3 DR3-3). Pure, so the rule is assertable without a fetch. */
+ *  Pure, so the rule is assertable without a fetch. */
 export function stopRequestSpent(
   streaming: boolean, serverTurn: string | null,
   pin: { turn: string | null; lost: boolean } | undefined,
@@ -959,7 +957,7 @@ export function stopRequestSpent(
   if (pin.turn !== null && pin.turn === serverTurn) return false;   // same turn
   if (pin.lost) return true;                      // evidence of sameness was lost
   if (pin.turn === null) {
-    // DR3-3: the remote control is drawn from the server's `streaming` flag
+    // The remote control is drawn from the server's `streaming` flag
     // alone, so it can be clicked before the turn's first checkpoint exists —
     // `liveTurnId` is then null and the tab cannot name what it asked to stop.
     // It cannot PROVE a nameable turn is its own, so it must not stay armed
@@ -993,16 +991,16 @@ export const useChat = create<ChatState>((set, get) => ({
   loadSessions: async () => {
     try {
       const rows = await api.listSessions();
-      // D3b: keep the open chat's flag in step with the same payload the rail
+      // Keep the open chat's flag in step with the same payload the rail
       // draws. The rail reads `sessions[].streaming` directly, but the transcript
       // reads this map, and two sources for one fact must not disagree.
       const cur = get().currentId;
       const curRow = cur ? rows.find((r) => r.id === cur) : undefined;
       set((st) => {
         if (!cur || !curRow) return { sessions: rows };
-        // OD-13: the server says this chat is done, so any stop request this
+        // The server says this chat is done, so any stop request this
         // tab made is spent — keeping it would arm the NEXT remote turn with a
-        // stale "stop requested…". P9: a request whose confirmation was lost
+        // stale "stop requested…". A request whose confirmation was lost
         // (a failed poll) is spent too, because this summary cannot name the
         // turn (no `ckpt_id`) and so cannot prove it is still the same one.
         const spent = st.remoteStopRequested[cur] === true
@@ -1026,19 +1024,19 @@ export const useChat = create<ChatState>((set, get) => ({
   refreshRemote: async (id) => {
     try {
       const s = await api.getSession(id);
-      // Ownership guard, the same one every terminal write follows (AUDIT F1):
+      // Ownership guard, the same one every terminal write follows:
       // a transcript that arrived while the user moved on must not paint the
       // chat now on screen. The second half is the same rule for a LIVE turn: a
       // stream this tab owns is authoritative for its own chat, and the server's
       // durable copy carries the mid-turn checkpoint as a message — replacing
       // `messages` under it would draw that reply twice.
       set((st) => {
-        // OD-13: a stop request only means anything for the turn it was made
+        // A stop request only means anything for the turn it was made
         // for. The server's own `streaming` flag and its per-turn `ckpt_id` are
         // the truth, so a request is spent the moment the server says the chat
         // is done OR reports a different turn — and, when a poll failed while
         // the request was outstanding, unless the server's turn is provably the
-        // pinned one (P9: it must not outlive its turn and disable the control
+        // pinned one (it must not outlive its turn and disable the control
         // on a later turn this tab never asked to stop).
         const spent = st.remoteStopRequested[id] === true
           && stopRequestSpent(s.streaming === true, liveTurnId(s.messages ?? []),
@@ -1058,7 +1056,7 @@ export const useChat = create<ChatState>((set, get) => ({
       // IS a hole in a stop request's evidence: without the server's answer the
       // tab can no longer prove that the turn it next hears about is the one it
       // asked to stop, so record that on the pin rather than leaving a request
-      // armed across a turn boundary it cannot see (P9).
+      // armed across a turn boundary it cannot see.
       set((st) => st.remoteStopRequested[id] === true
         ? { remoteStopTurn: { ...st.remoteStopTurn,
             [id]: { turn: st.remoteStopTurn[id]?.turn ?? null, lost: true } } }
@@ -1068,7 +1066,7 @@ export const useChat = create<ChatState>((set, get) => ({
 
   search: async (q) => {
     if (!q.trim()) return get().loadSessions();
-    // R3-UI-2: a failed search used to leave the FULL list on screen, so the
+    // A failed search used to leave the FULL list on screen, so the
     // filter appeared to match everything — the reader concludes no chat
     // matches, when in fact the search never ran. Say so instead.
     //
@@ -1093,7 +1091,7 @@ export const useChat = create<ChatState>((set, get) => ({
     // rather than leaving it streaming into a deleted session
     get().aborts[id]?.abort();
     const receipt = await api.deleteSession(id).catch(() => null);
-    // The delete is permanent (owner request 2026-11-02). Its receipt is
+    // The delete is permanent. Its receipt is
     // shown only when something survived it — a copy outside Rigma's reach is
     // worth knowing about; a list of what went is not.
     const left = (receipt?.left ?? []).filter(
@@ -1102,15 +1100,15 @@ export const useChat = create<ChatState>((set, get) => ({
       streams: without(st.streams, id),
       aborts: without(st.aborts, id),
       pendingVariants: without(st.pendingVariants, id),
-      // D3b: the chat is gone, so its liveness flag must not outlive it.
+      // The chat is gone, so its liveness flag must not outlive it.
       remoteStreaming: without(st.remoteStreaming, id),
-      // OD-13: and neither must a stop request made against it.
+      // Neither must a stop request made against it.
       remoteStopRequested: without(st.remoteStopRequested, id),
-      // P9: nor the turn that request was pinned to.
+      // Nor the turn that request was pinned to.
       remoteStopTurn: without(st.remoteStopTurn, id),
       // the draft was typed for a chat that is about to stop existing
       drafts: without(st.drafts, id),
-      // R5-PERSIST: and so was the agent state. Same reason as the draft — every
+      // And so was the agent state. Same reason as the draft — every
       // other per-chat map is dropped here and this one was added without it. It
       // is not only a leak: if an id were ever reused, the deleted chat's goal
       // would appear in the fresh chat's panel with nothing to explain it.
@@ -1125,7 +1123,7 @@ export const useChat = create<ChatState>((set, get) => ({
   },
 
   duplicateChat: async (id) => {
-    // R3-UI-2: this was a total silent no-op on EVERY failure path — no new
+    // This was a total silent no-op on EVERY failure path — no new
     // chat, no error, no state change. `r.ok` was never checked, so even a 404
     // resolved cleanly with `d.id` undefined, and the bare `catch {}` swallowed
     // the rest. A duplicate button that does nothing is indistinguishable from
@@ -1144,21 +1142,20 @@ export const useChat = create<ChatState>((set, get) => ({
     }
   },
 
-  // AUDIT F1: docs/audit-2026-09-04-full.md — opening another chat no longer
-  // touches the in-flight turn. It keeps streaming under its own id, and comes
+  // Opening another chat does not touch the in-flight turn. It keeps streaming under its own id, and comes
   // back on screen intact if you return to it.
   open: async (id) => {
     try {
       const s = await api.getSession(id);
-      // OD-13: the same truth decides whether a stop request is still live.
+      // The same truth decides whether a stop request is still live.
       // Opening a chat the server says is NOT generating clears any spent
       // request, so the control cannot open already reading "stop requested…".
-      // P9: it is spent too when the server reports a different turn, or when a
+      // It is spent too when the server reports a different turn, or when a
       // failed refresh left the tab unable to prove this is the pinned turn.
       const spent = get().remoteStopRequested[id] === true
         && stopRequestSpent(s.streaming === true, liveTurnId(s.messages ?? []),
                             get().remoteStopTurn[id]);
-      // (REVIEW-2026-11 frontend-1) A chat this tab is still streaming draws its
+      // A chat this tab is still streaming draws its
       // reply from LiveTurn; the server's `partial` checkpoint of that same reply
       // would be drawn a second time beside it (refreshRemote has the same guard).
       const messages = get().streams[id]
@@ -1167,19 +1164,19 @@ export const useChat = create<ChatState>((set, get) => ({
             harness: s.harness ?? "native",
         permission: s.permission ?? "full", mcodeTransport: s.mcode_transport ?? "exec", lastError: null,
         notice: null,
-        // D3b: the reload's own answer to "is this chat still generating?".
+        // The reload's own answer to "is this chat still generating?".
         remoteStreaming: { ...get().remoteStreaming, [id]: s.streaming === true },
         ...(spent
           ? { remoteStopRequested: without(get().remoteStopRequested, id),
               remoteStopTurn: without(get().remoteStopTurn, id) }
           : {}),
-        // R5-PERSIST: the agent's durable state comes back with the chat, so the
+        // The agent's durable state comes back with the chat, so the
         // panel survives a reload. Replaced rather than merged — this is the
         // server's authoritative copy for THIS chat, and a stale local fragment
         // (a goal cleared in another tab) must not win over it.
         savedAgent: { ...get().savedAgent, [id]: s.agent_state ?? {} } });
     } catch (e) {
-      // AUDIT F50: a session click that failed used to do nothing at all
+      // A session click that failed used to do nothing at all
       set({ lastError: errText(e) });
     }
   },
@@ -1197,7 +1194,7 @@ export const useChat = create<ChatState>((set, get) => ({
     }
   },
 
-  // R3-UI-1. One place that answers "which chat does this setting belong to",
+  // One place that answers "which chat does this setting belong to",
   // creating it when there is none. `send` has always done this inline; every
   // other per-chat write silently gave up instead, which is why the Sidecar
   // looked broken on a fresh page.
@@ -1304,7 +1301,7 @@ export const useChat = create<ChatState>((set, get) => ({
       msgs = (await api.getSession(sid)).messages;
     } catch { /* keep what is on screen */ }
     const failure = get().streams[sid]?.error ?? null;
-    // AUDIT F1: the transcript belongs to sid, not to whatever is on screen now
+    // The transcript belongs to sid, not to whatever is on screen now
     set((st) => ({
       streams: without(st.streams, sid),
       aborts: without(st.aborts, sid),
@@ -1328,7 +1325,7 @@ export const useChat = create<ChatState>((set, get) => ({
         id = (await api.createSession()).id;
         set({ currentId: id });
       } catch (e) {
-        // AUDIT F50: the composer has already cleared the draft by now — say
+        // The composer has already cleared the draft by now — say
         // what happened and let it put the paragraph back.
         set({ lastError: errText(e) });
         return false;
@@ -1365,7 +1362,7 @@ export const useChat = create<ChatState>((set, get) => ({
         { message: content, ...(opts ?? {}) },
         (ev) => {
           set(patchTurn(sid, (t) => applyEvent(t, ev)));
-          // R5-PERSIST: the same durable half, so the panel is already populated
+          // The same durable half, so the panel is already populated
           // the moment the turn ends rather than waiting for a reload.
           const durable = durableFromEvent(ev);
           if (durable) set(mergeSavedAgent(sid, durable));
@@ -1382,7 +1379,7 @@ export const useChat = create<ChatState>((set, get) => ({
     // copy — throwing it away was the whole complaint about Stop.
     const mine = get().streams[sid] ?? null;
     const partial = stopped ? mine : null;
-    // AUDIT F49: the same for the failure. It lives on the turn object, which
+    // The same goes for the failure. It lives on the turn object, which
     // the reload below destroys tens of milliseconds after it was rendered.
     const failure = mine?.error ?? null;
     // reload the authoritative transcript; the streamed turn was a preview
@@ -1412,12 +1409,12 @@ export const useChat = create<ChatState>((set, get) => ({
         // this PUT with a different idea of the transcript
         await api.updateSession(sid, { messages: msgs }).catch(() => {});
       }
-      // AUDIT F49: a failed turn persists nothing, so the reload would take
+      // A failed turn persists nothing, so the reload would take
       // the prompt off screen along with the reason it failed.
       if (failure && content != null && !promptSurvived(msgs, content))
         msgs = [...msgs, { role: "user", content } as ChatMessage];
     } catch { /* keep what is on screen */ }
-    // AUDIT F1: every terminal write is keyed to sid, and the transcript only
+    // Every terminal write is keyed to sid, and the transcript only
     // reaches the pane when sid is still the chat being read.
     set((st) => ({
       streams: without(st.streams, sid),
@@ -1440,7 +1437,7 @@ export const useChat = create<ChatState>((set, get) => ({
     if (!msgs.length) return;
     const sid = currentId;
 
-    // R3-UI-2. The reply is set aside BEFORE the destructive write, not after.
+    // The reply is set aside BEFORE the destructive write, not after.
     //
     // `msgs` has the last assistant message POPPED OFF, so the PUT below
     // persists a transcript that no longer contains it. The set-aside take is
@@ -1460,10 +1457,10 @@ export const useChat = create<ChatState>((set, get) => ({
         : without(st.pendingVariants, sid),
     }));
 
-    // AUDIT F1: the rail is live during that PUT. Without this guard, clicking
+    // The rail is live during that PUT. Without this guard, clicking
     // another chat mid-round-trip paints THIS chat's transcript into that one's
     // pane, and the send below starts a generation in a chat that never asked
-    // for one. Bail rather than write: the user moved on.
+    // for one. Bail rather than write: the user has moved on.
     if (get().currentId !== sid) return;
     await api.updateSession(sid, { messages: msgs }).catch(() => {});
     set({ messages: msgs });
@@ -1489,7 +1486,7 @@ export const useChat = create<ChatState>((set, get) => ({
                   { ...last, content: next as ChatMessage["content"],
                     variants }];
     set({ messages: msgs });
-    // R3-UI-2: an optimistic write with the failure discarded. The other take
+    // An optimistic write with the failure discarded. The other take
     // appeared immediately and looked saved; on reload it was back to the old
     // one, with nothing anywhere saying the write had failed. Roll back so the
     // screen matches the server, and say what happened.
@@ -1541,8 +1538,8 @@ export const useChat = create<ChatState>((set, get) => ({
       .then(() => get().aborts[currentId]?.abort());
   },
 
-  // OD-13. A turn this tab did NOT start — a reload mid-generation, or another
-  // tab — is visible (D3b) but used to be unstoppable. Same route as `stop`;
+  // A turn this tab did NOT start — a reload mid-generation, or another
+  // tab — is visible but used to be unstoppable. Same route as `stop`;
   // what is different is what this tab is allowed to CLAIM afterwards.
   //
   // There is no local stream to abort, so the server's own `streaming` flag is
@@ -1558,7 +1555,7 @@ export const useChat = create<ChatState>((set, get) => ({
     if (get().remoteStopRequested[id]) return;
     set((st) => ({
       remoteStopRequested: { ...st.remoteStopRequested, [id]: true },
-      // P9: pin the request to the turn on screen right now. `messages` is this
+      // Pin the request to the turn on screen right now. `messages` is this
       // tab's view of the OPEN chat, so a request for any other session is left
       // unnamed rather than pinned to the wrong turn.
       remoteStopTurn: { ...st.remoteStopTurn,

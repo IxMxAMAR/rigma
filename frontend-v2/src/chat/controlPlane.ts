@@ -1,4 +1,4 @@
-/** R6-ACP-CONTROL: the mcode control plane, from the UI's side.
+/** The mcode control plane, from the UI's side.
  *
  *  WHY THIS IS A SEPARATE MODULE. Everything here is a decision — is this operation
  *  available, what does this result mean, what should the button say — and decisions
@@ -281,7 +281,7 @@ export function configOptionValues(options: unknown): string[] {
     .filter((v) => v !== "");
 }
 
-/** B6d: one mode the SESSION advertised. `id` is what `mode_set` must carry. */
+/** One mode the SESSION advertised. `id` is what `mode_set` must carry. */
 export interface AcpModeOption {
   id: string;
   label: string;
@@ -398,7 +398,7 @@ export function controlResultText(op: string, result: unknown, detail = ""): str
     case "activate":
       return "this is now the active session";
     case "mode_set": {
-      // B6d. Never a bare "done": the mode is the whole point of the operation,
+      // Never a bare "done": the mode is the whole point of the operation,
       // and a user who cannot see which mode took effect cannot tell a change
       // from a no-op. ACP does not promise to echo the id, so the caller's own
       // `detail` is the fallback and the wording stays honest when neither is

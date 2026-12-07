@@ -7,7 +7,7 @@ the promise rather than today's behaviour:
 * `ask_gemini` shipped a free-text question to Google with no grant at all. Its
   sibling `http_request` has required `allow_outbound_post` since the
   query-string bypass was closed (the long note above `carries_data`), and
-  `ask_gemini` is `safe=True`, so nothing asked the owner.
+  `ask_gemini` is `safe=True`, so nothing asked the user.
 * `confined` was decided by the SPELLING of a path: `_absolute_writes_allowed`
   refuses the profile, but `_write_path` ORs the `write_allowlist` route in
   beside it, and that route had no profile test — so the absolute form was
@@ -83,7 +83,7 @@ def test_confined_refuses_the_allowlist_route(tmp_path):
 
 
 def test_the_allowlist_still_works_outside_confined(tmp_path):
-    """The profile test must not disarm OD-2 for an ordinary session."""
+    """The profile test must not disarm the write allowlist for an ordinary session."""
     ws = tmp_path / "ws"
     outside = tmp_path / "outside"
     ws.mkdir()

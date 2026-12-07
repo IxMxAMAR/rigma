@@ -13,7 +13,7 @@
 // "Allow?" button on a DSH approval would misrepresent what the connection can do,
 // so there is none.
 //
-// R6-ACP-APPROVE: that reasoning does NOT hold for mcode over ACP, which is why
+// That reasoning does NOT hold for mcode over ACP, which is why
 // `GovernanceEvent.awaiting` exists. There the server sends
 // `session/request_permission` and BLOCKS until it is answered, so a request marked
 // `awaiting` is one a click can actually resolve — and one that, left unanswered,
@@ -25,7 +25,7 @@
 export interface GovernanceEvent {
   /** `asked`, `decided` or `policy` — the DSH name with its prefix stripped.
    *
-   *  B4 gives this a second meaning: an `asked` whose payload carries
+   *  An elicitation gives this a second meaning: an `asked` whose payload carries
    *  `kind: "question"` is mcode's `ask_user` elicitation, NOT a permission
    *  request. The server sends both on the same `approval/asked` channel, and
    *  `kind` is what tells them apart. */
@@ -40,19 +40,19 @@ export interface GovernanceEvent {
   outcome: string;
   /** The policy in force, on a `policy`. */
   policy: string;
-  /** B4: the wire's own `data.kind`. `"question"` for an elicitation; absent or
+  /** The wire's own `data.kind`. `"question"` for an elicitation; absent or
    *  `"permission"` for a permission request.
    *
    *  Without this the row fell through to the Allow-once/Refuse card, whose
    *  buttons POST `{allow}` — and the route answers 409 for a question, so the
    *  controls were dead and the turn stayed blocked. */
   requestKind?: string;
-  /** B4: the question mcode asked (`data.question`), on a question. */
+  /** The question mcode asked (`data.question`), on a question. */
   question: string;
-  /** B4: the form it wants back (`data.schema`, an ACP elicitation schema), on a
+  /** The form it wants back (`data.schema`, an ACP elicitation schema), on a
    *  question. `{}` when the server sent none. */
   schema: Record<string, unknown>;
-  /** R6-ACP-APPROVE: this request is BLOCKING the turn and a click can answer it.
+  /** This request is BLOCKING the turn and a click can answer it.
    *
    *  Set only for mcode over ACP, where the server sends
    *  `session/request_permission` and waits. A DSH approval never sets it, because
@@ -107,7 +107,7 @@ export function foldApproval(
     id: str(d.id),
     toolName: str(d.toolName),
     reason: str(d.reason),
-    // OD-12: the server's own clock, never the client's. When a question's
+    // The server's own clock, never the client's. When a question's
     // window closes the server emits `approval/decided` for the SAME id with
     // `decision: "expired"` and NO `outcome` — a real allow/refuse still carries
     // `outcome`. Both land on the trail's own `outcome` field, so an expired
@@ -117,7 +117,7 @@ export function foldApproval(
     // as it did; `decision` is only a fallback for the expiry word.
     outcome: str(d.outcome) || (str(d.decision) === "expired" ? "expired" : ""),
     policy: str(d.policy),
-    // B4: the elicitation's own fields. `requestKind` is a SEPARATE name from
+    // The elicitation's own fields. `requestKind` is a SEPARATE name from
     // `kind` on purpose: `kind` is the approval/ SUFFIX (`asked`/`decided`), and
     // overloading it would make a question indistinguishable from a permission
     // ask at the fold. `question` and `schema` are carried verbatim — the form
@@ -150,7 +150,7 @@ export function foldApproval(
   return { ...gov, approvals: [...gov.approvals, entry] };
 }
 
-/** B4: is this entry mcode's `ask_user` elicitation rather than a permission ask?
+/** Is this entry mcode's `ask_user` elicitation rather than a permission ask?
  *
  *  ONE PLACE STATES THE RULE. The server puts both on the `approval/asked`
  *  channel and distinguishes them only by `data.kind`, so every consumer has to
@@ -163,7 +163,7 @@ export function isQuestion(a: GovernanceEvent): boolean {
 
 /** One field of an elicitation's form, as the schema asked for it.
  *
- *  B4b-schema: `requestedSchema` is JSON Schema, and nothing in the wire
+ *  `requestedSchema` is JSON Schema, and nothing in the wire
  *  contract keeps it flat. A property whose `type` is `object` carries its own
  *  `properties` (and its own `required`), and an `array` carries an `items`
  *  schema. Before this, both fell to a text box that could not express the
@@ -437,7 +437,7 @@ function problemFor(f: QuestionField, raw: QuestionInput | undefined): string {
       const p = problemFor(sub, src[sub.name]);
       if (p) return p;
     }
-    // B4b-schema. `answerFor` DROPS a container holding nothing that survives it:
+    // `answerFor` DROPS a container holding nothing that survives it:
     // an object whose children are all optional and untouched is ABSENT, not
     // `{}`. A schema that marks such an object `required` therefore has to block
     // HERE, or the form reports ready and the wire answer omits a required key.
@@ -539,7 +539,7 @@ export function outcomeLabel(outcome: string): string {
     // DSH's fail-closed outcome: nobody could answer, so it was NOT permitted.
     // Spelling that out matters — "unavailable" alone reads like a network blip.
     case "unavailable": return "not permitted (nobody could answer)";
-    // OD-12: the word the server sends when a question's 5 s window closed with
+    // The word the server sends when a question's 5 s window closed with
     // no answer. "expired" alone reads like a cache miss; the row must say that
     // nobody answered in time and the turn went on without one.
     case "expired": return "expired — no answer in time";

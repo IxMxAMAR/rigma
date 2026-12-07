@@ -1,4 +1,4 @@
-"""R6-MCP-INSERT: the generated MCP patch was silently rejected by DSH.
+"""The generated MCP patch was silently rejected by DSH.
 
 THE DEFECT, and it is the worst shape a defect can take. `mcp_patch_file` wrote a BARE
 row. A DSH patch list is a list of OPERATIONS, and a bare row is read as a REPLACE — so
@@ -112,7 +112,7 @@ def test_the_composed_tree_contains_the_row():
 
     This is the assertion that would have caught the defect at the time: it composes the
     real profile with the real patch and asks whether DSH kept the row. It boots NO model
-    — `--dump-config` prints the tree and exits — so it does not touch the standing order.
+    — `--dump-config` prints the tree and exits — so it never runs a live harness turn.
     """
     cli = harness_dsh.dsh_bin()
     if cli is None or not pathlib.Path(cli).is_file():

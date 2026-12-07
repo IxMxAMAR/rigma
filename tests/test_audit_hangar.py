@@ -7,7 +7,7 @@ cancelled pull of the first model could finish as the second. Nothing reaped
 those partials either, and a quant stored in a repo subdirectory could not be
 downloaded at all.
 
-Covers docs/audit-2026-09-04-full.md F27 and F28. Every byte here is
+Every byte here is
 synthetic.
 """
 import hashlib
@@ -103,7 +103,7 @@ def _spec(*ggufs):
                      native_ctx=262144, custom=True, ggufs=list(ggufs))
 
 
-# ---- F27: a partial has to prove what it is ---------------------------------
+# ---- a partial has to prove what it is ---------------------------------
 
 def test_a_partial_left_by_another_file_is_not_resumed_onto(tmp_path,
                                                             monkeypatch):
@@ -173,7 +173,7 @@ class _UndeclaredLength:
 
 
 def test_a_negative_content_length_is_read_as_undeclared(tmp_path, monkeypatch):
-    """AUDIT 06R3-4. `int(headers.get("content-length") or 0)` accepted any
+    """`int(headers.get("content-length") or 0)` accepted any
     integer, so a lying `Content-Length: -5` became a real size of -5. It is
     truthy, so the size gate fired on EVERY attempt, `have > size` took the
     "these are not this file's bytes" branch, and each retry discarded the
@@ -196,7 +196,7 @@ def test_a_negative_content_length_is_read_as_undeclared(tmp_path, monkeypatch):
 
 def test_a_body_with_no_declared_length_is_not_installed_unverified(
         tmp_path, monkeypatch):
-    """AUDIT 06R3-2. `_install_download`'s size gate is `if size and ...`, so
+    """`_install_download`'s size gate is `if size and ...`, so
     when the origin declares no length AND the registry prices the file at
     `bytes: 0` (hangar.merge_repo_files builds a new entry as
     `sizes.get(fname, 0)`), both the size and the identity gate are skipped and
@@ -562,7 +562,7 @@ def test_deleting_a_model_takes_its_resume_files_with_it(home):
     assert not part.exists()
 
 
-# ---- F28: quants that live in a repo subdirectory ---------------------------
+# ---- quants that live in a repo subdirectory ---------------------------
 
 def test_a_quant_nested_in_a_repo_subdir_downloads(tmp_path, monkeypatch,
                                                    nosleep):
@@ -636,7 +636,7 @@ def test_refresh_still_forgets_a_flat_quant_that_was_never_downloaded(home):
     assert [g.file for g in new.ggufs] == ["kept.gguf"]
 
 
-# ---- F57: a registry file name cannot escape the models directory -----------
+# ---- a registry file name cannot escape the models directory -----------
 #
 # `GgufFile.file` is joined onto `models_dir()` at every sink that writes or
 # unlinks a model file, and the registry arrives over the network. `delete_file`
@@ -681,7 +681,7 @@ def test_a_file_name_that_can_escape_is_rejected(name):
 @pytest.mark.parametrize("name", ["nul", "NUL.gguf", "con", "aux", "prn",
                                   "com1", "LPT9.gguf", "Q4_K_M/nul"])
 def test_a_windows_reserved_device_name_is_rejected(name):
-    """AUDIT 04-10: `NUL.gguf` is the NUL device, not a file — the download and
+    """`NUL.gguf` is the NUL device, not a file — the download and
     delete sinks would 'succeed' against the device and the model would never
     exist."""
     assert "reserved device name" in _rejects(name)
@@ -690,7 +690,7 @@ def test_a_windows_reserved_device_name_is_rejected(name):
 def test_the_backslash_form_is_rejected_on_every_platform():
     """On POSIX a backslash is an ordinary filename character, so a check written
     against `os.sep` alone would pass `..\\..\\evil.gguf` on Linux and let it
-    escape on Windows. CI runs Linux and the owner runs Windows, so the rule has
+    escape on Windows. CI runs Linux and users run Windows, so the rule has
     to be the same on both."""
     _rejects("..\\..\\evil.gguf")
     # and the split is on both separators, so a mixed form is caught too

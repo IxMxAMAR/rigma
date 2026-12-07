@@ -14,7 +14,7 @@ requires-python = ">=3.11"
 # backends. PyPI reads the license from that field.
 #
 # 3.11, 3.12 and 3.13: `requires-python` is what pip enforces, so every
-# version it admits must be one CI actually runs (AUDIT 12-12). 3.13 was
+# version it admits must be one CI actually runs. 3.13 was
 # grepped for the APIs removed in 3.13/3.14 (imp, distutils, cgi, telnetlib,
 # asyncio.get_event_loop, ...) and uses none, so it joined the matrix rather
 # than narrowing the claim. 3.14 is not claimed by a classifier yet.
@@ -33,8 +33,8 @@ classifiers = [
 ]
 dependencies = [
   "pydantic>=2.7",
-  # 0.16, not 0.13: the floor ITSELF was the bug, and the `floors` job (AUDIT
-  # F61) is what caught it — which is exactly what that job exists for.
+  # 0.16, not 0.13: the floor ITSELF was the bug, and the `floors` job
+  # is what caught it — which is exactly what that job exists for.
   #
   # (1) typer 0.13.0 calls `Parameter.make_metavar()` with no `ctx`
   # (typer/core.py:494, typer/rich_utils.py:367) while declaring only

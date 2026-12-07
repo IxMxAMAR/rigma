@@ -41,7 +41,7 @@ import threading
 import time
 from pathlib import Path
 
-# Trees that are large, generated, or not the owner's work. `node_modules` and
+# Trees that are large, generated, or not the user's work. `node_modules` and
 # `.venv` alone can be a hundred thousand files; watching them would spend the
 # whole budget on content nobody edits by hand and nobody wants restored.
 IGNORE_DIRS = frozenset({
@@ -49,8 +49,8 @@ IGNORE_DIRS = frozenset({
     "__pycache__", ".mypy_cache", ".pytest_cache", ".ruff_cache",
     ".tox", "dist", "build", ".next", ".cache", ".idea", ".vscode",
     "site-packages", ".gradle", "target", "vendor",
-    # R3-TOOL-7: where an oversized tool result is spilled when a workspace is
-    # set. It is Rigma's own scratch output, not the owner's work — it must not
+    # Where an oversized tool result is spilled when a workspace is set.
+    # It is Rigma's own scratch output, not the user's work — it must not
     # appear in find_files/grep results, must not be watched for undo, and must
     # not be packaged into a folder upload.
     ".rigma-results",
@@ -83,7 +83,7 @@ STAT_SETTLE_NS = 2_000_000_000
 def is_reparse_dir(p) -> bool:
     """True for a directory that is a link of ANY kind — symlink OR junction.
 
-    AUDIT R3-1: `os.walk(followlinks=False)` and `Path.is_symlink()` only
+    `os.walk(followlinks=False)` and `Path.is_symlink()` only
     recognise a NAME-SURROGATE reparse point (a real symlink). A Windows
     JUNCTION is a MOUNT-POINT reparse point, so `is_symlink()` is False for it
     and `os.walk` descends into it — which is how `find_files`, `grep` and this
@@ -114,7 +114,7 @@ def _iter_files(root: Path, state: dict | None = None):
     skips the read entirely when neither moved.
 
     `state["truncated"]` is set when the MAX_FILES cap ended the walk early, so
-    a caller that evicts what it did not see knows not to (AUDIT R3-6).
+    a caller that evicts what it did not see knows not to.
     """
     seen = 0
     for dirpath, dirnames, filenames in os.walk(root, followlinks=False):
@@ -232,7 +232,7 @@ class Watcher:
                     continue
                 # The change has already happened and `old` is the version to go
                 # back to — which only exists because the previous pass read it.
-                # AUDIT F08-6: `_remember` used to run even when `_record` failed,
+                # `_remember` used to run even when `_record` failed,
                 # so the old bytes were dropped and the retry that would have
                 # recorded them could never happen — the edit became permanently
                 # un-undoable, the exact failure this module exists to prevent.
@@ -241,7 +241,7 @@ class Watcher:
                     self._remember(key, data)
                     self._stats[key] = (mtime, size, read_at)
                 else:
-                    # AUDIT F08-6: a change whose snapshot could not be stored is
+                    # A change whose snapshot could not be stored is
                     # NOT seen. Drop the cached stat so the next pass re-reads
                     # and retries, and keep `old` as the version to restore —
                     # advancing the baseline here would make the change
@@ -252,7 +252,7 @@ class Watcher:
         return changed
 
     def _forget_unseen(self, seen: set) -> None:
-        """Drop the entries for files that are no longer there (AUDIT R3-6).
+        """Drop the entries for files that are no longer there.
 
         `_bytes` is only ever decremented when the SAME key is re-remembered, so
         a deleted file held its entry — and its bytes — forever: the budget

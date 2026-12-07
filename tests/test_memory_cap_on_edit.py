@@ -1,6 +1,6 @@
-"""R3: every write that can grow a kind's group must re-apply that kind's cap.
+"""Every write that can grow a kind's group must re-apply that kind's cap.
 
-AUDIT 10-10 bounded every memory kind with the same least-proven eviction key,
+The cap bounded every memory kind with the same least-proven eviction key,
 applied in `add()`. `update()` was the other way into a group: the memory trust
 surface's PATCH accepts `kind` (that is how a mis-filed rule is corrected), and
 moving a row into a kind already at the cap left the store one over. The cap was

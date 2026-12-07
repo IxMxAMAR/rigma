@@ -1,4 +1,4 @@
-"""R6-ACP-CONTROL: the control plane becomes INVOCABLE, not just readable.
+"""The control plane becomes INVOCABLE, not just readable.
 
 WHAT WAS MISSING. `AcpClient` has defined mcode's whole control surface since `a7caded` —
 the goal, the queue, steering, the delegation tree, plan mode, the configOptions — and
@@ -195,7 +195,7 @@ def test_every_operation_in_the_table_is_reachable_by_name(fake, sid):
 
 
 def test_a_session_from_another_profile_is_named_not_passed_through(tmp_path):
-    """mcode answers an unknown session with -32002; the owner needs the cause (a
+    """mcode answers an unknown session with -32002; the caller needs the cause (a
     chat from before 2026-12-07 lives in ~/.minimax), not "AcpError: ..."."""
     exe = f'"{sys.executable}" "{FAKE}" --resume-unknown --state-file "{tmp_path / "s.json"}"'
     out = harness_mcode.drive_control("goal_get", None, exe=exe,
@@ -434,8 +434,8 @@ def test_the_panel_and_the_row_actions_do_not_overlap():
 # --- the capability disclosure, which went stale once already ----------------
 
 def test_the_menu_does_not_claim_the_turn_cannot_use_acp():
-    """R6-ACP-CONTROL. `drives` said the chat turn "does not use it yet", which was true
-    when the client landed and stopped being true at R6-ACP-SEAM, when the transport
+    """`drives` said the chat turn "does not use it yet", which was true
+    when the client landed and stopped being true when the transport
     selector arrived. The menu was describing a limitation the product no longer had —
     the same defect class as the `mcode login` claim, in the same direction.
 

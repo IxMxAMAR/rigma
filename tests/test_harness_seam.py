@@ -218,7 +218,7 @@ def test_the_menu_does_not_pay_for_a_version_probe_it_did_not_ask_for(monkeypatc
 
 
 def test_asking_for_a_check_reports_drift_per_backend(monkeypatch, tmp_path):
-    """`check=1` is what the UI fetches second, so the owner can be told their
+    """`check=1` is what the UI fetches second, so the user can be told their
     backend moved under them. `null` must survive as `null`: "I could not tell"
     is not "it agrees", and the UI is written to treat them differently."""
     from fastapi.testclient import TestClient
@@ -246,7 +246,7 @@ def test_asking_for_a_check_reports_drift_per_backend(monkeypatch, tmp_path):
 
 
 def test_a_broken_check_does_not_take_the_menu_down(monkeypatch, tmp_path):
-    """The version probe runs other people's binaries. If it explodes, the owner
+    """The version probe runs other people's binaries. If it explodes, the user
     still needs to choose a backend."""
     from fastapi.testclient import TestClient
 

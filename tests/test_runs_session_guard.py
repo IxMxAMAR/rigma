@@ -1,4 +1,4 @@
-"""AUDIT 03-5: a normal chat turn must not run against a session an active
+"""A normal chat turn must not run against a session an active
 autonomous run is driving.
 
 A run reaches `_llm_turn` through `_drain_turn` directly, so it never joins

@@ -79,7 +79,7 @@ def test_sidecar_lifecycle_and_endpoints(home):
     assert rag.sidecar_health(port=SIDECAR_PORT) is None
 
 
-# --- F52: the record must mean "answering", not "we once ran Popen" ----------
+# --- the record must mean "answering", not "we once ran Popen" ----------
 #
 # `sidecar.json` used to be written straight after Popen, before the 90s health
 # check that could still fail. Everything that decided whether to OFFER document
@@ -128,7 +128,7 @@ def test_a_stale_record_is_not_mistaken_for_a_live_sidecar(home):
 
 
 def test_a_stale_record_cannot_advertise_document_search(home):
-    """The interaction that made F52 matter: Rigma's MCP server gates the arm's
+    """The interaction that made this matter: Rigma's MCP server gates the arm's
     roster on the sidecar, so a stale record offered the arm a tool that could
     only fail. The other two tools must survive — they do not need documents."""
     from rigma import mcp_server
@@ -147,8 +147,8 @@ def test_a_stale_record_cannot_advertise_document_search(home):
 # --- 10-5: stop_sidecar must not terminate whatever now owns the pid ---------
 #
 # sidecar.json outlives the sidecar it names, and Windows recycles pids, so
-# `rigma rag stop` (and shutdown) could terminate the owner's editor, browser or
-# build. This is the rag.py twin of the 08-1 fix in state.py. Every test here
+# `rigma rag stop` (and shutdown) could terminate an unrelated editor, browser or
+# build. This is the rag.py twin of the matching fix in state.py. Every test here
 # uses a FAKE psutil.Process: no real process is ever signalled.
 
 class _FakeProc:
@@ -264,9 +264,9 @@ def test_add_source_recovers_from_a_wrong_typed_sources_file(home, monkeypatch):
     assert rag.add_source("docs") == [str((home / "docs").resolve())]
 
 
-# --- OD-3: a "rebuild index" must be a TRUE rebuild, not a re-ingest ---------
+# --- a "rebuild index" must be a TRUE rebuild, not a re-ingest ---------
 #
-# The R3-11 credential `exclude` list only affects a FUTURE ingest, so an index
+# The credential `exclude` list only affects a FUTURE ingest, so an index
 # built before it still holds `.env`, `.ssh/id_rsa`, browser cookie DBs and
 # whatever else was under an added folder. `rebuild_index` stops the sidecar,
 # deletes the index directory and ingests again; that ORDER is what evicts the

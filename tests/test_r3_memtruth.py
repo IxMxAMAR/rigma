@@ -1,7 +1,7 @@
-"""R3-MEM-1: verify the plan against the engine's own measurement.
+"""Verify the plan against the engine's own measurement.
 
 The strings below are VERBATIM from the pinned build (b9867, rocm-mainline) on
-the owner's machine, captured by running `llama-fit-params` directly. They are
+a real machine, captured by running `llama-fit-params` directly. They are
 fixtures rather than live calls because the parser is the fragile part and it
 must be pinned to real output — but `test_live_oracle_*` at the bottom runs the
 real binary, so a fixture that drifts from reality is caught too.
@@ -121,7 +121,7 @@ def test_an_unrecognised_format_degrades_rather_than_raising():
     assert r.reason
 
 
-# A model the pinned engine cannot load at all. VERBATIM from the owner's
+# A model the pinned engine cannot load at all. VERBATIM from a real
 # machine: Ternary-Bonsai-2-27B-PQ2_0 is ggml type 142 and the pin is b9867,
 # which accepts [0, 42). Rigma's resolver happily planned this model — this is
 # the oracle catching a plan its own engine cannot serve.
@@ -153,7 +153,7 @@ def test_a_load_error_outranks_a_present_breakdown():
 
 
 def test_a_claimed_fit_that_exceeds_free_memory_is_refused():
-    """R3-MEM-1, the Windows trap, and the reason this check is arithmetic rather
+    """The Windows trap, and the reason this check is arithmetic rather
     than a trust in the engine's verdict.
 
     On Windows (WDDM, and NVIDIA's Sysmem Fallback Policy from driver 536.40) an
@@ -260,7 +260,7 @@ def test_comparison_says_nothing_without_a_measurement():
 
 # --- the engine's "free" is not always true ---------------------------------
 #
-# MEASURED on the owner's machine (RX 9070 XT, ROCm on Windows). With a real
+# MEASURED on a real machine (RX 9070 XT, ROCm on Windows). With a real
 # llama-server holding ~13 GB of a 16 GB card, `llama-fit-params` reported:
 #
 #   projected to use 359 MiB of device memory vs. 16140 MiB of free device memory

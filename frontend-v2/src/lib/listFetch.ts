@@ -5,7 +5,7 @@
 // became the state, `skills.length === 0` was false (undefined !== 0) and
 // `skills.map` threw during render — and with no error boundary React unmounted
 // the root, so the whole app went blank. MemorySurface had this guard; this is
-// that guard, once (AUDIT F11-3).
+// that guard, once.
 
 /** The server's own sentence for a bad body. Rigma's routes answer `{error}`;
  *  FastAPI's own HTTPException answers `{detail}`. Both are read. */

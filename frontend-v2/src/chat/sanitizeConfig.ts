@@ -1,6 +1,6 @@
 import type { Config } from "dompurify";
 
-/** What the sanitiser may leave behind (AUDIT F58).
+/** What the sanitiser may leave behind.
  *
  *  Kept in its own module, free of DOM and CSS imports, so a test can load it:
  *  `Markdown.tsx` pulls in highlight.js stylesheets and touches `document`, and
@@ -8,11 +8,10 @@ import type { Config } from "dompurify";
  *
  *  DOMPurify's stock config already strips the things people expect it to —
  *  `<script>`, event handlers, `javascript:` URLs — and, MEASURED rather than
- *  assumed, the `<style>`, `<iframe>`, `<object>` and `<embed>` ELEMENTS too. The
- *  audit that prompted this file said the stock allowlist "includes `style`"; it
- *  does not, and neither does it include the other three. That part of the finding
- *  was wrong, and it was the part the finding led with. Running the real sanitiser
- *  under jsdom is what showed it (dompurify 3.4.12).
+ *  assumed, the `<style>`, `<iframe>`, `<object>` and `<embed>` ELEMENTS too. It
+ *  is sometimes claimed that the stock allowlist "includes `style`"; it
+ *  does not, and neither does it include the other three. Running the real
+ *  sanitiser under jsdom is what showed it (dompurify 3.4.12).
  *
  *  What stock really does allow, same measurement:
  *

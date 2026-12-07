@@ -1,4 +1,4 @@
-"""OD-15 option 1: `POST /api/restore` must TRULY replace the store.
+"""`POST /api/restore` must TRULY replace the store.
 
 The Backup/Restore card promised "replaces the whole store… anything not in the
 file is gone". Measured behaviour before this change: memory WAS replaced
@@ -9,9 +9,9 @@ document with one method, `settings: {}` and `memory: []` left a second method
 (`keepme`) and `idle_unload_minutes=12` in place.
 
 The accepted resolution makes the route destructive in a new way — anything
-created after the backup is deleted — so the A11 snapshot/rollback must cover
+created after the backup is deleted — so the snapshot/rollback must cover
 the new delete/reset steps, and a failed restore must leave the store EXACTLY
-as it was. That is the owner's-data guarantee these tests pin.
+as it was. That is the user's-data guarantee these tests pin.
 """
 import pytest
 from fastapi.testclient import TestClient
@@ -31,7 +31,7 @@ def home(tmp_path, monkeypatch):
 @pytest.fixture
 def client(home):
     # raise_server_exceptions=False: a failed restore answers a NAMED 500, not
-    # a traceback (A11).
+    # a traceback.
     return TestClient(build_app(upstream_port=1),
                       raise_server_exceptions=False)
 
@@ -94,7 +94,7 @@ def test_restore_deletes_methods_and_resets_settings_the_document_omits(
 
 def test_a_failure_in_the_delete_step_leaves_the_store_exactly_as_it_was(
         client, home, monkeypatch):
-    """The owner's-data guarantee. The delete step is the new destructive one;
+    """The user's-data guarantee. The delete step is the new destructive one;
     when it fails on its SECOND call the first delete must be undone and every
     store put back byte for byte."""
     store = _seed(home, method_ids=("mine", "keepme", "other"), minutes=12)
@@ -137,7 +137,7 @@ def test_a_memory_failure_after_the_deletes_restores_the_deleted_methods(
 
     The delete-step test above never gets past its second delete. Here the
     methods are really gone before memory fails, so the rollback has to put them
-    back — otherwise a failed restore would have destroyed the owner's methods
+    back — otherwise a failed restore would have destroyed the user's methods
     on its way to failing.
     """
     store = _seed(home, method_ids=("mine", "keepme"), minutes=12)
@@ -173,7 +173,7 @@ def test_a_memory_failure_after_the_deletes_restores_the_deleted_methods(
 
 def test_restore_clears_macro_trust_for_every_method_it_writes_or_deletes(
         client, home):
-    """ODR-5: trust is keyed `method_id:macro_id` and deliberately lives
+    """Trust is keyed `method_id:macro_id` and deliberately lives
     outside the method file (that is why `/api/methods/import` refuses to
     overwrite an id), so a restore that REPLACES a trusted method's macro — or
     deletes the method — must drop the old "Always allow" too. Otherwise a
@@ -201,7 +201,7 @@ def test_restore_clears_macro_trust_for_every_method_it_writes_or_deletes(
 
 
 def test_restore_returns_the_ids_it_deleted(client, home):
-    """ODR-7: the response must name every method id the restore actually
+    """The response must name every method id the restore actually
     deleted — the card's confirmation could not say how many existed before,
     and the route reported only "restored N method(s)" after silently
     deleting the rest. Additive: the existing fields stay."""
@@ -228,7 +228,7 @@ def test_the_happy_path_still_restores_memory(client, home):
     """The replace must not break the section that already worked.
 
     On the base, the memory half of this passes (memory was always replaced);
-    the failure is the two OD-15 clauses — the omitted settings key surviving
+    the failure is the two replace clauses — the omitted settings key surviving
     and the un-named method surviving — so this is the regression guard for the
     section the change must NOT disturb.
     """

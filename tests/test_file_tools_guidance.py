@@ -116,7 +116,7 @@ def test_the_error_paths_do_not_break_the_progress_log_rescue(ws):
     assert "progress log" in out.lower(), out
 
 
-# --- AUDIT 05-6: the prompt's path rule matches what the tools do -------------
+# --- the prompt's path rule matches what the tools do -------------
 
 def test_the_prompt_scopes_absolute_paths_to_the_read_tools(ws):
     from rigma import prompt as _prompt

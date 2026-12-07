@@ -49,16 +49,16 @@ _NOTICE_WORTHY = ("tool", "error", "fail", "denied", "retry", "timeout")
 
 # The session-event types this process has already warned about. An unknown type
 # is logged ONCE, not once per occurrence: a per-occurrence line would be the
-# noise the old filter existed to prevent, and a silent drop is what item B2
-# removes. Module-level, so "once" means once for the life of this runner process
+# noise the old filter existed to prevent, and a silent drop is what this notice
+# avoids. Module-level, so "once" means once for the life of this runner process
 # (which spans every turn of one live runtime).
 _WARNED_UNKNOWN_TYPES: set[str] = set()
 
 # The identifying fields an unknown event may contribute to its notice, in the
 # order a person reads them. This is an ALLOW-list on purpose, not a filter over
-# the payload: a notice is a progress line, and §0.3 forbids prose, message bodies
-# or prompt text in one — a payload walk would leak whatever a future event
-# happens to carry. DSH's envelope uses camelCase ids (`sessionId`, `callId`);
+# the payload: a notice is a progress line, and prose, message bodies or
+# prompt text do not belong in one — a payload walk would leak whatever a
+# future event happens to carry. DSH's envelope uses camelCase ids (`sessionId`, `callId`);
 # both spellings are accepted because `tool/call` already accepts either. A field
 # the event does not carry is simply not mentioned; none is invented.
 _UNKNOWN_NOTICE_FIELDS = (
@@ -120,7 +120,7 @@ _STATE_EVENTS = (
     # returns a malformed tool call, the visible effect is a turn that sits there.
     "llm/retry",
     "llm/retry-started",
-    # R6-WORKFLOW: programmatic tool calling, which Rigma mounts
+    # Programmatic tool calling, which Rigma mounts
     # (`data/dsh/agent-capabilities.patch.yml` rows `ptc-runtime`, `workflow-ptc`,
     # `tool-workflow`) and therefore fires in a real PTC turn.
     #
@@ -312,7 +312,7 @@ def _project(notification, streamed: "_Streamed | None" = None) -> list[dict]:
 
     if kind in _STATE_EVENTS:
         if kind == "subagent/descriptor" and not data.get("childId"):
-            # B3: DSH appends the descriptor INSIDE the child's own session
+            # DSH appends the descriptor INSIDE the child's own session
             # (`descriptor.ts`: "Providers append it turn-enclosed in the child's
             # initial turn"), so the envelope's `sessionId` — which
             # `_event_and_data` throws away — IS the child's id. The descriptor's
@@ -335,7 +335,7 @@ def _project(notification, streamed: "_Streamed | None" = None) -> list[dict]:
         return [{"type": "state", "event": kind, "data": data}]
 
     if kind == _USAGE_EVENT:
-        # R5-STEPTEXT: the step's PROSE goes out as well as its token count.
+        # The step's PROSE goes out as well as its token count.
         #
         # This branch used to return only `usage` and drop `data.message` on the
         # floor. Because the SDK's `final_response` returns only the LAST
@@ -394,7 +394,7 @@ def _notice_line(*parts: object) -> str:
     path, the exception's own type name and message. All of them go through the
     same collapse-and-cap as everything else, so none can add a line or exceed
     `_NOTICE_MAX` — including the exception message, which is the one place a
-    §0.3 prose leak could ride in.
+    prose leak could ride in.
     """
     return _one_line(" ".join(str(p) for p in parts))[:_NOTICE_MAX]
 
@@ -404,7 +404,7 @@ def _unknown_notice_text(kind: str, data: dict) -> str:
 
     Only the fields in `_UNKNOWN_NOTICE_FIELDS` are considered, and only scalar
     values: a notice is rendered live as a progress line, so a payload dump would
-    be both noise and a §0.3 leak. The event `type` is the ONE value here that is
+    be both noise and a prose leak. The event `type` is the ONE value here that is
     not from that allow-list, and it is named on purpose — an unknown event that
     could not say which type it was would be the silent drop this replaces. It
     goes through `_notice_line` with everything else, so it is collapsed to one
@@ -472,22 +472,22 @@ def _forward(notification, streamed: "_Streamed | None" = None) -> None:
         events = _project(notification, streamed)
     except Exception as exc:
         method = str(getattr(notification, "method", "") or "notification")
-        # B2c: the LOG line takes the same whitespace collapse as the notice it
+        # The LOG line takes the same whitespace collapse as the notice it
         # accompanies. Before this, a multi-line exception message put its
         # newlines straight into the log record — one projector failure read as
         # a wall of lines, and a message that merely wrapped was mis-shaped —
-        # and the raw message was the one place §0.3 prose could ride into a
+        # and the raw message was the one place prose could ride into a
         # log. This is `_one_line` (collapse), NOT the notice's 200-char cap: a
         # log is read after the fact, so its diagnostic value stays whole on one
-        # line, and whether logs must also be capped is the §0.3 policy question
-        # the backlog leaves open rather than a call this fix makes.
+        # line, and whether logs must also be capped is left open rather than
+        # decided here.
         _log.warning("dsh: projector failed for %s: %s: %s",
                      _one_line(method), type(exc).__name__, _one_line(exc))
         # The WHOLE line goes through `_notice_line`, not just the detail: the
         # old shape capped `f"{type(exc).__name__}: {exc}"` at 200 and then
         # prepended a ~40-character prefix, so the finished notice could reach
         # ~240 — and an exception message can carry arbitrary prose, which is
-        # the one place §0.3's no-owner-prose rule could leak.
+        # the one place prose could leak.
         events = [{"type": "notice",
                    "text": _notice_line("session.event could not be projected:",
                                         f"{type(exc).__name__}: {exc}")}]
@@ -612,7 +612,7 @@ def _run_turn(job: dict, live: _Live) -> int:
             # The capability patch goes FIRST and the per-turn llm patch LAST:
             # patch layers are applied in order and the last write wins per row.
             cap = str(job.get("capability_path") or "")
-            # R4-SKILL-1: the skill provider's roots. Generated HERE, into this
+            # The skill provider's roots. Generated HERE, into this
             # runtime's own scratch directory, because it carries an absolute path
             # that the shipped capability patch cannot — and because the parent
             # has no scratch directory to write into. Writing it beside the chat's
@@ -624,7 +624,7 @@ def _run_turn(job: dict, live: _Live) -> int:
                 skills = skills_patch_file(live.scratch)
             except Exception:
                 skills = ""     # a missing skill root is a smaller loss than no turn
-            # R6-MCP: Rigma's OWN tools, as an MCP server. mcode has received
+            # Rigma's OWN tools, as an MCP server. mcode has received
             # these since `harness_mcode.ensure_mcp`; DSH received nothing, so a
             # DSH turn could not search the user's indexed documents or remember
             # anything, and no line in the capability menu said so. Generated
@@ -655,7 +655,7 @@ def _run_turn(job: dict, live: _Live) -> int:
             live.harness.start()
             live.key = key
 
-        # R5-STEPTEXT: per-turn, so one turn's text can never suppress the next
+        # Per-turn, so one turn's text can never suppress the next
         # turn's. `done` emits only what this has not already sent.
         streamed = _Streamed()
 
@@ -673,7 +673,7 @@ def _run_turn(job: dict, live: _Live) -> int:
             on_notification=on_notification,
         )
         live.session_id = str(getattr(result, "session_id", "") or "") or live.session_id
-        # R5-STEPTEXT: the final answer, MINUS whatever was already streamed as
+        # The final answer, MINUS whatever was already streamed as
         # this message's own `assistant/message`. Usually that is all of it, so
         # this emits nothing and `done` carries no duplicate text. When the SDK's
         # final_response says more than the last step's event did, the difference

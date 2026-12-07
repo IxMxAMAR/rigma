@@ -1,4 +1,4 @@
-/** R6-ACP-CONTROL: the control plane's decisions, tested without a renderer. */
+/** The control plane's decisions, tested without a renderer. */
 import { describe, expect, it } from "vitest";
 
 import {
@@ -18,7 +18,7 @@ import {
   rowActionReady,
 } from "./controlPlane";
 
-describe("R6-ACP-CONTROL: controlOpError", () => {
+describe("controlOpError", () => {
   it("requires the field the operation actually needs", () => {
     const goal = CONTROL_OPS.find((o) => o.op === "goal_create")!;
     const queue = CONTROL_OPS.find((o) => o.op === "queue_enqueue")!;
@@ -39,7 +39,7 @@ describe("R6-ACP-CONTROL: controlOpError", () => {
   });
 });
 
-describe("R6-ACP-CONTROL: controlParams", () => {
+describe("controlParams", () => {
   it("names the field the protocol expects, not a generic one", () => {
     // `objective` and `text` are different fields on different methods; sending `text`
     // to goal/create would create a goal with no objective.
@@ -55,7 +55,7 @@ describe("R6-ACP-CONTROL: controlParams", () => {
   });
 });
 
-describe("R6-ACP-CONTROL: controlResultText", () => {
+describe("controlResultText", () => {
   it("says what CHANGED, because a mutation with no feedback is indistinguishable "
      + "from a failure", () => {
     expect(controlResultText("goal_create", { goal: { objective: "ship it" } }))
@@ -100,7 +100,7 @@ describe("R6-ACP-CONTROL: controlResultText", () => {
   });
 });
 
-describe("R6-ACP-SETTINGS: the session's advertised modes", () => {
+describe("the session's advertised modes", () => {
   it("lists exactly what the session advertised, in its own order", () => {
     const list = acpModeList({
       availableModes: [
@@ -142,7 +142,7 @@ describe("R6-ACP-SETTINGS: the session's advertised modes", () => {
   });
 });
 
-describe("R6-ACP-CONTROL: controlAvailability", () => {
+describe("controlAvailability", () => {
   it("names the transport as the reason, because that is what the user can change", () => {
     // `exec` is the DEFAULT, so this is the state most users are in — and a panel that
     // simply did not appear would leave them with no idea a control plane exists.
@@ -167,7 +167,7 @@ describe("R6-ACP-CONTROL: controlAvailability", () => {
   });
 });
 
-describe("R6-ACP-CONTROL: the operation table", () => {
+describe("the operation table", () => {
   it("names operations the server's allowlist actually has", () => {
     // Pinned against the server's own list. A typo here is a button that 400s, and the
     // failure would only appear when a user pressed it.
@@ -199,7 +199,7 @@ describe("R6-ACP-CONTROL: the operation table", () => {
   });
 });
 
-describe("R6-ACP-CONTROL-ROW: per-row actions", () => {
+describe("per-row actions", () => {
   it("offers the queue's actions and withholds the one that needs an editor", () => {
     // `queue_update` edits a message's TEXT, which is a different interaction from a
     // button. Declared as absent rather than silently missing.

@@ -21,7 +21,7 @@ _FIELD_DEFAULTS = {
     "model": "", "quant": "", "public_port": 0, "engine_pid": -1, "ui_pid": -1,
     "backend": "unknown", "use_case": "general", "ctx": 0, "unloaded": False,
     "kv_cache": "", "no_vision": False, "gguf": "", "kv_fp": "",
-    # AUDIT F08-1: a PID alone does not identify a process. Windows reallocates
+    # A PID alone does not identify a process. Windows reallocates
     # numbers, and state.json outlives the processes it names, so a stale record
     # can point at anything. These are the create times of engine_pid/ui_pid as
     # recorded at launch, and they are what makes "this is still our process"
@@ -29,15 +29,15 @@ _FIELD_DEFAULTS = {
     # or a pid that had already exited) and is treated as no evidence, not as a
     # mismatch — an old state.json keeps behaving exactly as it used to.
     "engine_started_at": 0.0, "ui_started_at": 0.0,
-    # R3-STORE-2: the engine RUNTIME (llamacpp/vllm). Named here so a record
+    # The engine RUNTIME (llamacpp/vllm). Named here so a record
     # written before the field existed still merges to a usable value instead of
     # raising KeyError out of `update_state` — see `_write_record`.
     "engine": None,
-    # R3-ENG-3: which BINARY served the launch, as a dict, or None for "not
+    # Which BINARY served the launch, as a dict, or None for "not
     # recorded". Separate from `engine` above: that one is the runtime name and
     # is compared for equality by calibration, so it must stay a string.
     "engine_binary": None,
-    # DR2-1-res: the DEVICE-SIDE PLACEMENT the launch actually used —
+    # The DEVICE-SIDE PLACEMENT the launch actually used —
     # `{"ngl": int, "n_cpu_moe": int}`, the plan's own flags as launched. The
     # VRAM axis (`engine_log.compare_plan`) can only judge the engine's device
     # buffers against a DEVICE-SIDE prediction, and the plan's weight term is
@@ -47,7 +47,7 @@ _FIELD_DEFAULTS = {
     # and MUST NOT be read as ngl=99 / n_cpu_moe=0 ("fully resident"), which is
     # the confident assumption that made the axis unusable for MoE. A record
     # written before this field existed has no `placement` and reads as unknown.
-    # DR21RN1-n1: the dict also carries `"ubatch": int`, the `-ub` the launch
+    # The dict also carries `"ubatch": int`, the `-ub` the launch
     # emitted (0 = none, engine default 512). It is OPTIONAL in the reader: a
     # record written before it existed reads it as absent/unknown, never as 0.
     "placement": None,
@@ -73,7 +73,7 @@ def _recorded_identity_matches(pid: int, started_at):
     to check (started_at 0.0): a pre-upgrade record, or the 0.0 that
     `runs._driver_stamp` writes when it cannot read its own create time. The
     caller must then choose the safe direction for ITS action — the two
-    predicates below choose opposite ones, on purpose (DR4-3).
+    predicates below choose opposite ones, on purpose.
     """
     if pid <= 0:
         return False
@@ -94,7 +94,7 @@ def _is_recorded_process(pid: int, started_at) -> bool:
     TERMINATION direction.
 
     An unknown identity (started_at 0.0) counts as OURS, so a pre-upgrade
-    state.json is never made unkillable (AUDIT F08-1). A pid whose create time
+    state.json is never made unkillable. A pid whose create time
     cannot be read (the process is gone) or that has moved is not ours, so
     nothing is killed that we cannot identify.
     """
@@ -111,7 +111,7 @@ def _is_identified_process(pid: int, started_at) -> bool:
     alive forever: `runs._driver_stamp` writes exactly 0.0 when it cannot read
     its own create time, so reading that as "live elsewhere" would leave
     active.json unreconcilable and restore the start_run 409 wedge the boot
-    sweep exists to clear (DR4-3, deep-review-4.md). Only a create time that
+    sweep exists to clear. Only a create time that
     MATCHES is a yes; unknown is a no.
     """
     return _recorded_identity_matches(pid, started_at) is True
@@ -127,7 +127,7 @@ def _write_record(rec: dict) -> dict:
         "use_case": rec["use_case"], "ctx": rec["ctx"],
         "started_at": rec["started_at"], "unloaded": rec["unloaded"],
         "kv_cache": rec["kv_cache"],
-        # AUDIT F08-1: the identity of the two pids above, so a later
+        # The identity of the two pids above, so a later
         # `rigma stop` can tell "our engine" from "whatever now owns that
         # number". See _is_recorded_process.
         "engine_started_at": rec["engine_started_at"],
@@ -144,12 +144,12 @@ def _write_record(rec: dict) -> dict:
         # and a re-derivation that disagreed with what actually launched is
         # precisely the mismatch kvcache exists to prevent.
         "kv_fp": rec["kv_fp"],
-        # R3-VLLM-4: the ENGINE RUNTIME (llamacpp/vllm). This dict is a fixed key
+        # The ENGINE RUNTIME (llamacpp/vllm). This dict is a fixed key
         # list, so a field not named here is SILENTLY dropped from disk — the
         # first version of this fix added it to write_state's signature only and
         # `read_state()["engine"]` raised KeyError. Its own test caught it.
         #
-        # R3-STORE-2: `.get`, not `[...]`. The same KeyError was still reachable
+        # `.get`, not `[...]`. The same KeyError was still reachable
         # from the other direction: a state.json written by a build BEFORE this
         # field existed has no `engine`, and `update_state` merges the defaults
         # into the stored record before rewriting it — so `perform_unload()` on
@@ -158,15 +158,15 @@ def _write_record(rec: dict) -> dict:
         # so a caller who does not set it gets the documented default rather than
         # a crash. A record that predates a field must degrade, not explode.
         "engine": rec.get("engine"),
-        # R3-ENG-3: WHICH BINARY served this launch — {"kind", "name", "path", "source"}.
+        # WHICH BINARY served this launch — {"kind", "name", "path", "source"}.
         # Distinct from `engine` above, which is the runtime (llamacpp/vllm). Needed
         # because a registered third-party build can now be chosen over the pin, and
-        # "which engine is actually running" was previously unanswerable from state: the
-        # owner found out only by reading the process table. `.get` for the same
+        # "which engine is actually running" was previously unanswerable from state:
+        # it was only discoverable by reading the process table. `.get` for the same
         # back-compat reason as `engine` — a record written before this field exists must
         # degrade rather than raise.
         "engine_binary": rec.get("engine_binary"),
-        # DR2-1-res: the plan's device-side placement (see _FIELD_DEFAULTS). `.get`
+        # The plan's device-side placement (see _FIELD_DEFAULTS). `.get`
         # for the same back-compat reason: a record written before this field
         # existed must degrade to "unknown" rather than raise. A dict (never a
         # bare number) so an absent record and a fully-resident record stay
@@ -201,7 +201,7 @@ def write_state(model_slug: str, quant: str, public_port: int,
     state.json ever written — including one from a vLLM launch that named it —
     assert llama.cpp. Absent means "not recorded"; a launcher that knows says so.
 
-    `placement` (DR2-1-res) is the device-side placement the launch used —
+    `placement` is the device-side placement the launch used —
     `{"ngl", "n_cpu_moe"}`, the plan's own flags. It defaults to None ("not
     recorded") for the same reason: an adopted engine did not choose a plan and
     cannot recover these, so it must say unknown rather than assert a placement.
@@ -220,7 +220,7 @@ def write_state(model_slug: str, quant: str, public_port: int,
 def update_state(**changed) -> dict:
     """Overwrite ONLY the named fields of the record on disk; return the result.
 
-    AUDIT F22: docs/audit-2026-09-04-full.md — `write_state` rebuilds the whole
+    `write_state` rebuilds the whole
     record from keyword defaults, so a caller that forgets one silently reverts
     it. perform_unload omitted `no_vision` and `kv_cache`: unloading a vision
     model that was running text-only turned the projector back on and ate the
@@ -234,7 +234,7 @@ def update_state(**changed) -> dict:
     """
     cur = read_state()
     if cur is None:
-        # AUDIT F22: there is nothing to merge into. Falling back to the
+        # There is nothing to merge into. Falling back to the
         # defaults here would RESURRECT state.json as an all-empty record
         # (model "", port 0, ui_pid -1) — which is what happens when a
         # `clear_state()` lands between a caller's own read and this one, or
@@ -243,7 +243,7 @@ def update_state(**changed) -> dict:
         return {}
     rec = {**_FIELD_DEFAULTS, **cur, **changed}
     rec["started_at"] = changed.get("started_at", time.time())
-    # AUDIT F08-1: a record that changes hands (a new engine pid after a model
+    # A record that changes hands (a new engine pid after a model
     # switch, or -1 after an unload) must not carry the previous process's
     # identity forward: a stale stamp would make the NEW pid look like a
     # mismatch and so unkillable.
@@ -303,11 +303,11 @@ def kill_recorded(s: dict, pid_key: str) -> bool:
     """Terminate the process a state record names — but only if it is still
     that process. Returns True when a process was actually signalled.
 
-    AUDIT F08-1: the old call sites asked only `pid_alive(pid)` and then killed
+    The old call sites asked only `pid_alive(pid)` and then killed
     whatever owned the number. state.json survives the processes it names (it is
     cleared only by `rigma stop`, `server_running()` or `up`'s finally block),
     and Windows reallocates pids, so a record left behind by a crash could name
-    the owner's editor, browser or build. `_is_recorded_process` requires the
+    the user's editor, browser or build. `_is_recorded_process` requires the
     create time recorded at launch to still match; on a mismatch nothing is
     killed and the caller clears the record.
     """

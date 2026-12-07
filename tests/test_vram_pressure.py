@@ -1,6 +1,6 @@
 """What the DESKTOP is holding, measured instead of assumed.
 
-Measured 2026-08-21 on the owner's machine: rigma budgets 1200 MB for
+Measured 2026-08-21 on a Windows desktop machine: rigma budgets 1200 MB for
 everything that is not the model; an idle Windows desktop with a browser and an
 editor open held 3,955 MB. So rigma planned a "fully GPU-resident" config that
 could not be resident, reported 0% offload, and Windows WDDM silently paged
@@ -182,7 +182,7 @@ def test_crediting_falls_back_to_the_largest_when_the_file_is_unknown():
 def test_a_loaded_model_is_not_reported_as_other_apps(monkeypatch, tmp_path):
     """The adapter counter includes our own engine.
 
-    Reported by the owner 2026-08-25 with a 15.7GB model loaded: the panel read
+    Reported 2026-08-25 with a 15.7GB model loaded: the panel read
     "other apps hold 15.7 GB of VRAM - leaving 0.1 GB of 15.9 GB for the model"
     and advised closing a browser. The resolver had credited the running model
     back since 2026-08-21; this read had not, so the number shown and the
@@ -251,7 +251,7 @@ def test_an_unloaded_engine_leaves_the_reading_alone(monkeypatch):
 
 
 def _bonsai_at_262k():
-    """The owner's 27B at ctx 262144 / q5_1: a 6,872 MiB file, an engine holding
+    """A 27B at ctx 262144 / q5_1: a 6,872 MiB file, an engine holding
     13,545 MiB, and the whole card reading 13,652 (measured 2026-10-03)."""
     from rigma.models import CpuInfo, GgufFile, GpuInfo, HardwareProfile, ModelSpec
     spec = ModelSpec(slug="m", family="qwen35", kind="dense", n_layers=64,

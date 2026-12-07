@@ -7,12 +7,9 @@
 // absent when a backend reports none of it — which is the case for the built-in
 // loop, whose plan lives in the Autonomous surface instead.
 //
-// R4-PERSIST: this comment used to say they "outlive the turn that produced them",
-// and that is FALSE as rendered. `AgentState` is mounted inside `LiveTurn`, and
-// `chatStore` drops the stream when the turn ends, so the block disappears on
-// reload even though the agent's own state is durable. The claim is removed rather
-// than left standing, because a comment that reads as a guarantee is how a real
-// gap survives a review — this one survived several.
+// They do not outlive the turn that produced them as rendered: `AgentState` is mounted
+// inside `LiveTurn`, and `chatStore` drops the stream when the turn ends, so the block disappears on
+// reload even though the agent's own state is durable.
 //
 // The four facts and their shapes come from the backend, not from inference:
 //   goal       — the backend's goal snapshot (phase, objective, revision, rounds)
@@ -29,7 +26,7 @@ import type {
   AcpDelegation,
   AcpQueueItem,
 } from "./chatStore";
-// R6-WORKFLOW: the run shape lives in api.ts, beside `SavedAgentState`, because the
+// The run shape lives in api.ts, beside `SavedAgentState`, because the
 // DURABLE copy of a run is stored in the same shape the live one is drawn from.
 import type { WorkflowAgent, WorkflowRun } from "../lib/api";
 import {
@@ -87,7 +84,7 @@ function SubagentRow({ row }: { row: Subagent }) {
       <span className={`font-mono mt-px ${tone}`} aria-hidden="true">{glyph}</span>
       <span className="flex-1 min-w-0">
         <span className="font-mono text-[11.5px] text-secondary">
-          {/* R4-MCODE-2: the child's NAME when the backend supplied one. DSH's
+          {/* The child's NAME when the backend supplied one. DSH's
               lifecycle pair carries no name, so before this a row could only say
               "subagent running" — unreadable as soon as two ran at once. The name
               arrives on `subagent/descriptor`/`catalog` (`label`) and on mcode's
@@ -121,7 +118,7 @@ function SubagentRow({ row }: { row: Subagent }) {
  *  transcript — which is exactly why they belong beside the turn, not in it.
  */
 /**
- * R6-WORKFLOW: one programmatic-tool-calling run.
+ * One programmatic-tool-calling run.
  *
  * WHY THIS IS A BLOCK AND NOT A CHIP. A run is a group of agents working together, and
  * the four DSH events that describe it arrive as separate lines. Before this they
@@ -224,11 +221,11 @@ function workflowTone(outcome: string): string {
 
 function GovernanceBlock({ gov, onAnswer }: {
   gov: Governance;
-  /** R6-ACP-APPROVE: answer a request that is BLOCKING a turn, or absent when there
+  /** Answer a request that is BLOCKING a turn, or absent when there
    *  is nothing that can be answered — the durable panel passes none, because a
    *  permission request does not outlive the turn that is waiting on it.
    *
-   *  B4: a QUESTION is answered through the same handler, with `answer` instead of
+   *  A QUESTION is answered through the same handler, with `answer` instead of
    *  `allow`. The server accepts exactly one of the two on the one route, and the
    *  slot's own `kind` refuses the wrong one, so the two shapes cannot be
    *  confused — passing `false` for `allow` alongside an `answer` is the
@@ -290,7 +287,7 @@ function GovernanceBlock({ gov, onAnswer }: {
                     policy in force: <span className="font-mono">{a.policy}</span>
                   </span>
                 )}
-                {/* R6-ACP-APPROVE: the one place in Rigma where an approval can be
+                {/* The one place in Rigma where an approval can be
                     ANSWERED rather than only read.
 
                     Drawn on `awaiting` and NOT on "no outcome yet", because those are
@@ -325,7 +322,7 @@ function GovernanceBlock({ gov, onAnswer }: {
                     </span>
                   </span>
                 )}
-                {/* B4b: a question is NOT an approval. The server puts mcode's
+                {/* A question is NOT an approval. The server puts mcode's
                     `ask_user` on this same channel with `kind: "question"`, and
                     before this branch the row fell through to the Allow-once/
                     Refuse card above — whose buttons POST `{allow}`, which the
@@ -411,7 +408,7 @@ export function usageLine(usage: Record<string, unknown>): string {
   // an object, so the numeric loop above skipped it and the user never saw what
   // the turn cost. Last, because the money is the summary of the numbers before
   // it. `cost` is in `known` so a bare numeric cost cannot reappear above as
-  // `cost 0.01` — a number with no currency names nothing (B6).
+  // `cost 0.01` — a number with no currency names nothing.
   const cost = costLine(usage.cost);
   if (cost) bits.push(cost);
   return bits.join(" · ");
@@ -442,7 +439,7 @@ function modelName(model: unknown): string {
   return "";
 }
 
-/** R6-ACP: mcode's control plane, which only the Agent Client Protocol transport
+/** Mcode's control plane, which only the Agent Client Protocol transport
  *  can report.
  *
  *  WHY THIS IS WORTH A PANEL AT ALL. `mcode exec` is a projection of one turn, so
@@ -469,7 +466,7 @@ function AcpBlock({
   config: AcpConfigOption[];
   commands: AcpCommand[];
   plan: Record<string, unknown> | null;
-  /** R6-ACP-CONTROL-ROW: perform a per-row operation.
+  /** Perform a per-row operation.
    *
    *  ABSENT ON A DURABLE TURN, deliberately. The queue and the delegation tree of a
    *  turn that has ENDED are history — the ids in them refer to a session that may be
@@ -477,7 +474,7 @@ function AcpBlock({
    *  live render passes this; the historical one does not, and the buttons simply are
    *  not drawn. */
   onRowOp?: (op: string, params: Record<string, unknown>) => void;
-  /** B6c: run a command the BACKEND advertised.
+  /** Run a command the BACKEND advertised.
    *
    *  The list used to be a dead menu: `/name description` with no control, so a
    *  capability mcode had announced could not be invoked from the UI at all. Each
@@ -613,7 +610,7 @@ function AcpBlock({
               const name = String(c.name ?? "");
               return (
                 <li key={`${name}-${i}`} className="flex gap-1.5">
-                  {/* B6c: a command the backend advertised is RUNNABLE. The name is
+                  {/* A command the backend advertised is RUNNABLE. The name is
                       the whole control — the invocation is a prompt whose text is
                       `/<name>`, sent by the caller through `send()` so Rigma's own
                       slash parser (which knows a different roster) cannot intercept
@@ -646,7 +643,7 @@ function AcpBlock({
   );
 }
 
-/** R6-ACP-CONTROL-ROW: the per-row control actions.
+/** The per-row control actions.
  *
  *  A row is only actionable when the backend actually sent the id the operation needs AND
  *  the row is in a state the operation applies to — `rowActionReady` decides both, and a
@@ -782,33 +779,33 @@ export default function AgentState({
   todos: { content: string; status: string }[];
   planMode: boolean;
   subagents: Subagent[];
-  /** R5-PERSIST: optional because the DURABLE panel has no usage to show — a
+  /** Optional because the DURABLE panel has no usage to show — a
    *  token count describes a step, not the conversation, so it is not persisted.
    *  Required-and-passed-null would work too, but making it optional says why. */
   usage?: Record<string, unknown> | null;
   governance: Governance;
-  /** R6-ACP: optional and defaulted, so every existing call site — including the
+  /** Optional and defaulted, so every existing call site — including the
    *  durable panel, which has none of this — keeps compiling and drawing. */
   acpQueue?: AcpQueueItem[];
   acpDelegation?: AcpDelegation | null;
   acpConfig?: AcpConfigOption[];
   acpCommands?: AcpCommand[];
   acpPlan?: Record<string, unknown> | null;
-  /** R6-WORKFLOW: programmatic-tool-calling runs. Defaulted empty for the same reason
+  /** Programmatic-tool-calling runs. Defaulted empty for the same reason
    *  the ACP props are — the durable panel and older call sites have none. */
   workflow?: WorkflowRun[];
-  /** R6-ACP-APPROVE: answers a permission request that is BLOCKING the turn. Absent
+  /** Answers a permission request that is BLOCKING the turn. Absent
    *  on the DURABLE panel, which has no live turn to unblock.
    *
-   *  B4: the same handler answers a QUESTION, with `answer` instead of `allow`. */
+   *  The same handler answers a QUESTION, with `answer` instead of `allow`. */
   onAnswerApproval?: (requestId: string, allow: boolean,
                       answer?: Record<string, unknown>) => void;
-  /** R6-ACP-CONTROL-ROW: a per-row control action (steer or drop a queued message,
+  /** A per-row control action (steer or drop a queued message,
    *  stop a delegated child). Passed ONLY by the live turn — a durable turn's queue and
    *  delegation tree are history, and a control there would act on a session that may be
    *  long gone. */
   onRowOp?: (op: string, params: Record<string, unknown>) => void;
-  /** B6c: run an ACP command the backend advertised. Passed ONLY by the live
+  /** Run an ACP command the backend advertised. Passed ONLY by the live
    *  turn, like `onRowOp`: the advertised list belongs to a running session, and
    *  the invocation is a prompt that session has to receive. */
   onRunCommand?: (name: string) => void;
@@ -923,12 +920,12 @@ export default function AgentState({
         </div>
       )}
 
-      {/* R6-WORKFLOW: programmatic tool calling. Above the ACP block because a
+      {/* Programmatic tool calling. Above the ACP block because a
           workflow is the work itself, and the ACP block describes the session the
           work is happening in. */}
       <WorkflowBlock runs={workflow} />
 
-      {/* R6-ACP: the control plane, above governance because it is about the
+      {/* The control plane, above governance because it is about the
           WORK (what is queued, what was delegated, which plan) rather than about
           the connection's permissions. */}
       <AcpBlock queue={acpQueue} delegation={acpDelegation} config={acpConfig}

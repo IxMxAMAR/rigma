@@ -7,7 +7,7 @@ keystroke. A heavy user (long fiction sessions, images as base64 parts) hits
 multi-second sidebar loads within months. One indexed table + an FTS5 index
 turns both into single queries.
 
-Scope deliberately narrow (audit 2026-07-21): sessions ONLY. state.json,
+Scope deliberately narrow (2026-07-21): sessions ONLY. state.json,
 calibration.json and run artifacts stay files — cross-process visibility and
 hand-debuggability are features there, and none has a cross-entity read
 pattern. Memory stays JSONL: it's small, append-only, and defensively coded.
@@ -46,7 +46,7 @@ CREATE TABLE IF NOT EXISTS purged(
   done INTEGER NOT NULL DEFAULT 0
 );
 """
-# `purged` is the permanent delete's tombstone (owner request 2026-11-02). It
+# `purged` is the permanent delete's tombstone (2026-11-02). It
 # holds ids only — no title, no text — and exists for three reasons: a chat is
 # gone the moment its purge STARTS (every read below skips a tombstoned id),
 # no save can ever write that id again (the resurrection a stale snapshot's
@@ -57,7 +57,6 @@ CREATE TABLE IF NOT EXISTS purged(
 # The one-time scrub below is recorded in the database's own user_version, so
 # it runs once per database file however many processes open it.
 _SCRUBBED = 1
-# AUDIT F1: docs/audit-2026-09-04-full.md
 # Columns added after the table shipped. ALTER TABLE ... ADD COLUMN is the
 # entire migration: SQLite records it in the schema without rewriting the
 # table, existing rows read back with the DEFAULT (rev 0, no index hash), and
@@ -96,7 +95,7 @@ def connect() -> sqlite3.Connection:
     c = sqlite3.connect(p, timeout=10)
     c.execute("PRAGMA journal_mode=WAL")
     c.execute("PRAGMA synchronous=NORMAL")
-    # Owner request 2026-11-02, permanent delete. Every save is a whole-row
+    # Permanent delete (2026-11-02). Every save is a whole-row
     # upsert, so each one frees the previous copy of the chat's body; without
     # this the freed copies stayed readable in the file until something reused
     # the pages, and a deleted chat could be read back out of its own earlier
@@ -109,7 +108,7 @@ def connect() -> sqlite3.Connection:
         have = {r[1] for r in c.execute("PRAGMA table_info(sessions)")}
         for col, ddl in _MIGRATIONS:
             if col not in have:
-                # AUDIT 10-4: `have` is read once, outside any transaction, so
+                # `have` is read once, outside any transaction, so
                 # two connections opened at the same moment (the server opens
                 # one per worker thread) can both decide a column is missing and
                 # one gets "duplicate column name". That error IS the condition
@@ -136,7 +135,7 @@ def connect() -> sqlite3.Connection:
 def _scrub_once(c: sqlite3.Connection, key: str) -> None:
     """Make an existing database what `secure_delete` would have kept it, once.
 
-    Owner request 2026-11-02, permanent delete. A database written before
+    Permanent delete (2026-11-02). A database written before
     `secure_delete` was on carries every chat's earlier saves in its free pages,
     and its FTS5 index keeps deleted terms in old segments. So, once per file:
     merge the index to drop what earlier deletes left, and VACUUM to rebuild
@@ -178,7 +177,7 @@ def _fts_write(c: sqlite3.Connection, sid: str, title: str | None = None,
     """Replace (title given) or drop the FTS row for `sid`, degrading to "no
     FTS" if the table is not there.
 
-    AUDIT R3-10-14: `has_fts()` defaults to True for a path this process has
+    `has_fts()` defaults to True for a path this process has
     not decided about, and only `connect()` ever decides — once per process.
     So a database whose `session_fts` table is absent (a build without FTS5
     created it and left the file without the table; a restart, or another
@@ -204,7 +203,7 @@ def _fts_text(session: dict, cap: int = 1_000_000) -> str:
     """The searchable text of a session: title + message bodies (vision parts
     contribute their text only).
 
-    AUDIT F16: docs/audit-2026-09-04-full.md — `total` replaces a
+    `total` replaces a
     `sum(len(x) for x in parts)` re-walked once per message. That rescan is
     O(n^2) in the message count and measured 206 ms on a ~4000-message
     session, on the same event loop that carries the token stream. The
@@ -238,7 +237,7 @@ def _fts_digest(text: str) -> str:
 def upsert_session(session: dict, base_rev: int | None = None) -> int | None:
     """Write the session; return its new revision, or None if `base_rev` lost.
 
-    AUDIT F1: docs/audit-2026-09-04-full.md — `base_rev` is the lost-update
+    `base_rev` is the lost-update
     guard. Given one, the row is written ONLY while its stored rev is still
     exactly that value, and the test lives in the WHERE of the single UPDATE
     that does the write: a SELECT to check followed by a separate UPDATE is
@@ -353,7 +352,7 @@ def get_session_body(session_id: str) -> str | None:
 
 def delete_session(session_id: str) -> bool:
     """Delete the row and its search entry so the bytes are gone, not just
-    unlinked from the b-tree (owner request 2026-11-02, permanent delete).
+    unlinked from the b-tree (2026-11-02, permanent delete).
 
     A plain DELETE only marks the cells free: the chat's text stays readable in
     the page until something happens to overwrite it, and the FTS5 index keeps
@@ -369,7 +368,7 @@ def delete_session(session_id: str) -> bool:
     with connect() as c:
         cur = c.execute("DELETE FROM sessions WHERE id=?", (session_id,))
         if has_fts():
-            # same missing-table degradation as upsert_session (AUDIT R3-10-14):
+            # Same missing-table degradation as upsert_session:
             # a failed index delete must not stop the row delete
             _fts_write(c, session_id)
             if has_fts():
@@ -382,7 +381,7 @@ def delete_session(session_id: str) -> bool:
 
 def checkpoint() -> bool:
     """Copy the WAL into the database and cut it to zero bytes; True when done
-    (owner request 2026-11-02, permanent delete).
+    (2026-11-02, permanent delete).
 
     The WAL keeps whole page images of recent writes — a deleted chat's
     included — until a checkpoint truncates it. Waiting is never worth it here:

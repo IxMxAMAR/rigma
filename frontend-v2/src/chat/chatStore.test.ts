@@ -408,7 +408,7 @@ describe("store: choosing an agent backend", () => {
     expect(useChat.getState().lastError).toMatch(/cannot run a turn yet/);
   });
 
-  // R3-UI-1. On a fresh page `currentId` is null — a chat exists only once one
+  // On a fresh page `currentId` is null — a chat exists only once one
   // is opened or a first message is sent — but the Sidecar renders its harness
   // picker and grant checkboxes anyway. Every one of those writes used to
   // `if (!currentId) return`, so the controls looked live and did nothing: the
@@ -471,7 +471,7 @@ describe("store: choosing an agent backend", () => {
   });
 });
 
-// R3-UI-2. Failures that were invisible: a write that was dropped, a failure
+// Failures that were invisible: a write that was dropped, a failure
 // reported as an empty list, and one destructive write ordered before the guard
 // that was supposed to prevent it.
 describe("store: a failed write is never silent", () => {
@@ -485,7 +485,7 @@ describe("store: a failed write is never silent", () => {
   });
 
   it("regenerate sets the reply aside BEFORE the destructive write", async () => {
-    // R3-UI-2, and the reason the obvious fix was wrong. msgs has the last
+    // The reason the obvious fix was wrong: msgs has the last
     // assistant reply POPPED OFF, so the PUT persists a transcript that no
     // longer contains it; the set-aside take is then the only copy left.
     //
@@ -727,7 +727,6 @@ describe("store: one chat's turn never lands in another chat", () => {
 
   it("re-opening a streaming chat does not draw the server checkpoint beside the live turn",
      async () => {
-    // (REVIEW-2026-11 frontend-1)
     holdOpen();
     await useChat.getState().open("A");
     const turn = useChat.getState().send("first");
@@ -986,7 +985,7 @@ describe("errText", () => {
   });
 });
 
-// AUDIT F11-1: the composer draft was component state, so it outlived the chat
+// The composer draft was component state, so it outlived the chat
 // it was typed in — a paragraph written in "chapter one" and Entered after
 // switching to "chapter two" was sent, and persisted, in the wrong chapter.
 // The draft now lives in the store, keyed by session.
@@ -1030,7 +1029,7 @@ describe("drafts are keyed to the chat they were typed in", () => {
 });
 
 
-// --- R5-PERSIST: which events outlive the turn -------------------------------
+// --- which events outlive the turn -------------------------------
 //
 // Goals, todos and plan mode outlive the turn that reported them, and the panel
 // was drawn from the live turn only — so a reload lost a goal the agent was still
@@ -1100,7 +1099,7 @@ describe("durableFromEvent", () => {
 });
 
 
-// --- R5-PERSIST: the durable state is per-chat and must be cleaned up ---------
+// --- the durable state is per-chat and must be cleaned up ---------
 describe("savedAgent is dropped with the chat", () => {
   beforeEach(() => {
     vi.clearAllMocks();

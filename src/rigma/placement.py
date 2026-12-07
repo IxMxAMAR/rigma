@@ -167,7 +167,7 @@ def from_offload(n_off: int, expert_mb: float, file_mb: float, kv_mb: float,
     This is the reporting half of `split`. A placement that Rigma did not choose
     still has a budget, and the interesting case is the one where it does not
     fit: a curated registry combo pins `n_cpu_moe` for a hardware class, not for
-    this machine on this afternoon, so `fits` being False is the honest answer
+    one machine at one moment, so `fits` being False is the honest answer
     to "does the combo still fit here" — the same question `_combo_rejection`
     asks about ctx, answered about the weights.
     """
@@ -177,7 +177,7 @@ def from_offload(n_off: int, expert_mb: float, file_mb: float, kv_mb: float,
                else expert_mb * n_off / n_layers)
     gpu_mb = file_mb - host_mb
     if 0 <= n_gpu_layers < n_layers:
-        # (REVIEW-2026-11 placement-1) `-ngl N` keeps only N layers' weights on
+        # `-ngl N` keeps only N layers' weights on
         # the card; the rest sit in RAM. A dense spill is expressed only this
         # way, and charging it the whole file reported a plan that fits as
         # 5GB over budget.
@@ -231,7 +231,7 @@ def split(expert_mb: float, file_mb: float, kv_mb: float, extra_mb: float,
     if need <= 0:
         n_off = 0
     elif block_mb is not None:
-        # (REVIEW-2026-11 placement-2) the smallest N whose first N blocks hold
+        # The smallest N whose first N blocks hold
         # enough expert bytes to cover `need`.
         freed = 0.0
         for n_off, mb in enumerate(block_mb, 1):

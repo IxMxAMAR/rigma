@@ -99,7 +99,7 @@ def test_tools_on_by_default(home):
 
 
 def test_confirm_exec_reaches_the_tool_ctx(home, upstream, monkeypatch):
-    """AUDIT 13-3 regression, second half: a granted chat must actually carry
+    """Regression, second half: a granted chat must actually carry
     `confirm_exec` into the ctx the tool loop builds (serve.py's tctx), or the
     grant is decorative and every run_shell still refuses."""
     seen: dict = {}
@@ -207,7 +207,7 @@ def test_runaway_tool_loop_keeps_tools_on_last_round(home, always_upstream):
     st.write_state("m", "Q4", 11500, engine_pid=os.getpid(), ui_pid=os.getpid())
     client = TestClient(build_app(upstream_port=always_upstream))
     sid = client.post("/api/sessions", json={}).json()["id"]
-    # R3-CHAT-2: `_AlwaysToolUpstream` asks for the SAME call with the SAME
+    # `_AlwaysToolUpstream` asks for the SAME call with the SAME
     # arguments every round, so the repeat breaker now stops this turn before the
     # round limit — which is the breaker working, not a regression. What THIS test
     # is about is that the last round still advertises tools (a withheld tool
@@ -513,7 +513,7 @@ def test_a_quiet_step_after_tools_is_asked_for_its_reply(home, nudged_upstream):
 
 class _ThinkOnlyUpstream(BaseHTTPRequestHandler):
     """The model reasons and then ends: reasoning_content only — no text, no
-    tool calls. Live 2026-07-21: the owner saw 'generating' for 8 seconds and
+    tool calls. Live 2026-07-21: a user saw 'generating' for 8 seconds and
     then the turn vanished without a trace or a word of explanation."""
     def do_POST(self):
         n = int(self.headers.get("content-length", 0))

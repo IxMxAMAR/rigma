@@ -61,7 +61,7 @@ export default function MacroStrip() {
       }
       await runMacro(macro.id);
     } catch (e) {
-      // AUDIT F11-4: a preview the server refuses used to leave the strip
+      // A preview the server refuses used to leave the strip
       // exactly as it was — indistinguishable from a dead button.
       setErr((e as Error).message);
     }

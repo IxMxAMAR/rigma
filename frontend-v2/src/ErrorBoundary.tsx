@@ -2,7 +2,7 @@
 //
 // A fetch guard stops the non-array crash at the source, but nothing catches a
 // throw that gets past it: with no boundary React unmounts the root and the
-// whole shell disappears, with the reason only in the console (AUDIT F11-3).
+// whole shell disappears, with the reason only in the console.
 // The caller keys this by surface, so switching screens clears the error.
 import { Component, type ErrorInfo, type ReactNode } from "react";
 

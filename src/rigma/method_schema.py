@@ -3,9 +3,8 @@
 A Method used to be a preset with a nicer name. It is now an authorable
 document whose Rules, Macros and Workflows are three presentations of ONE
 primitive -- a step list. That is what makes a single validator and a single
-interpreter possible. The only rigma import is sessions' effort vocabulary
-(AUDIT 10-8), so the schema cannot drift from the levels the engine actually
-accepts; everything else is pure data rules.
+interpreter possible. The only rigma import is sessions' effort vocabulary, so the schema
+cannot drift from the levels the engine actually accepts; everything else is pure data rules.
 
 Spec: the custom-methods design note (local)
 """
@@ -49,7 +48,7 @@ def _with_apply_defaults(apply: dict) -> dict:
            for k, v in _APPLY_DEFAULTS.items()}
     out.update(apply)
     return out
-# AUDIT 10-8: this used to be a private copy ("", "off", "auto", "on") that
+# This used to be a private copy ("", "off", "auto", "on") that
 # stopped at the binary thinking switch. sessions gained four named reasoning
 # levels (low/medium/high/xhigh) that serve.py maps onto
 # chat_template_kwargs.reasoning_effort, so a method authored for a reasoning
@@ -188,7 +187,7 @@ def _validate_steps(steps, where: str, var_names: set[str],
                 errs.append(f"{at}: note op must be 'append' or 'replace'")
         elif kind == "new_chat":
             carry = step.get("carry") or []
-            if not isinstance(carry, (list, tuple)):   # AUDIT F43: "carry": 5
+            if not isinstance(carry, (list, tuple)):   # "carry": 5
                 errs.append(f"{at}: carry must be a list of field names")
                 carry = []
             for f in carry:
@@ -250,7 +249,7 @@ def validate(doc: dict, tool_names: set[str]) -> list[str]:
             if not str(r.get("text") or "").strip():
                 errs.append(f"rule '{rid}': a standing rule needs text")
             continue
-        # AUDIT F43: docs/audit-2026-09-04-full.md — `or {}` rescues null but not
+        # `or {}` rescues null but not
         # a wrong TYPE: `"on": "boom"` is truthy, so `.get` below raised
         # AttributeError straight out of validate() and POST /api/methods and
         # /import answered an unhandled 500 instead of the documented 400 with a
@@ -269,7 +268,7 @@ def validate(doc: dict, tool_names: set[str]) -> list[str]:
                 and on["tool"] not in tool_names:
             errs.append(f"rule '{rid}': no such tool '{on['tool']}'")
         if on.get("event") == "every_n_turns":
-            try:                                   # AUDIT F43: "n": "two"
+            try:                                   # "n": "two"
                 n_ok = int(on.get("n", 0) or 0) >= 1
             except (TypeError, ValueError):
                 n_ok = False

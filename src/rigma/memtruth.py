@@ -87,7 +87,7 @@ _NEEDS_RE = re.compile(r"cannot meet free memory target of (?P<target>-?\d+) MiB
 # The oracle cannot measure a model it cannot load, and the reason matters: a
 # quantised GGUF whose ggml type the pinned build does not know is a REAL,
 # actionable defect ("upgrade the engine pin"), not a parsing problem. Measured
-# on the owner's machine: Ternary-Bonsai-2-27B-PQ2_0 is ggml type 142, the pin is
+# on one machine: Ternary-Bonsai-2-27B-PQ2_0 is ggml type 142, the pin is
 # b9867 which accepts [0, 42), so Rigma planned a model its own engine cannot
 # serve. Reporting that as "printed no memory breakdown" would hide it.
 _LOAD_FAIL_RE = re.compile(
@@ -172,7 +172,7 @@ def parse_fit_output(stderr: str, stdout: str = "") -> FitResult:
     ok = bool(devices) and proj is not None and needs is None
     load = _LOAD_FAIL_RE.search(stderr or "")
     load_error = load.group("why").strip() if load else ""
-    # R3-MEM-1, the Windows trap. WDDM (and NVIDIA's Sysmem Fallback Policy,
+    # The Windows trap. WDDM (and NVIDIA's Sysmem Fallback Policy,
     # driver branch 536.40+) lets an allocation LARGER than dedicated VRAM
     # SUCCEED out of system RAM. The model then runs over PCIe at a fraction of
     # the speed and llama.cpp prints NO error — so on Windows "the server
@@ -377,8 +377,8 @@ def free_memory_disagreement(oracle_free_mb: int | None,
                              total_mb: int | None) -> str | None:
     """Why the engine's idea of "free" cannot be trusted, or None.
 
-    MEASURED, and it changes how the rest of this module must be read. On the
-    owner's machine (RX 9070 XT, ROCm on Windows), with ComfyUI holding 13,137 MiB
+    MEASURED, and it changes how the rest of this module must be read. On a
+    machine (RX 9070 XT, ROCm on Windows), with ComfyUI holding 13,137 MiB
     of DEDICATED VRAM out of 16,304 MiB, `llama-fit-params` reported:
 
         common_memory_breakdown_print: | - ROCm0 (RX 9070 XT) | 16304 = 16140 + (899 = 82 + 720 + 97) + -735 |
@@ -428,7 +428,7 @@ def planned_mb(plan, spec=None) -> float:
     a `hasattr`, so it returned 0.0 for every real plan and compared nothing.
     A silent zero here would make every plan look catastrophically under-budgeted.
 
-    DR2-2: a caller that has ALREADY resolved the spec from a registry (in
+    A caller that has ALREADY resolved the spec from a registry (in
     particular a registry it was handed, not the process global) must pass it as
     `spec`. The weight term follows `plan.gguf.bytes` — the caller's registry —
     so a fresh `Registry.load()` here for the KV term made the prediction a

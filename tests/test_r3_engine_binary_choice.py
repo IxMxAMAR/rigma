@@ -1,7 +1,7 @@
-"""R3-ENG-3, the launch half: a registered engine must actually be used.
+"""A registered engine must actually be used.
 
 `engine_registry` could already describe, verify and `select` a non-pinned engine, but
-nothing in the launch path called `select`. So the owner installed PrismML's fork,
+nothing in the launch path called `select`. So a user installed PrismML's fork,
 registered it, and `rigma up` still chose the pinned b9867 build and died with
 `invalid ggml type 142. should be in [0, 42)` — the exact failure registration exists to
 prevent.
@@ -221,7 +221,7 @@ def test_an_unreadable_header_yields_no_opinion(wired, monkeypatch, tmp_path):
 def test_an_ordinary_model_stays_on_the_pin_beside_a_covering_fork(
         wired, monkeypatch, tmp_path):
     """A fork carries mainline's table, so it covers every ordinary model, and the
-    pin never served one: on the owner's machine prism-b10743 launched every file,
+    pin never served one: a registered fork (prism-b10743) launched every file,
     and a Qwen4 model would have reached a build that predates its architecture.
     A registered build is for the files the pin cannot load."""
     _register(monkeypatch, tmp_path, name="prism", path=_exe(tmp_path),
@@ -244,7 +244,7 @@ def test_an_ordinary_model_takes_a_registered_build_where_nothing_is_pinned(
 
 
 def test_state_round_trips_the_engine_binary(home):
-    """`rigma status` must be able to say WHICH BINARY is serving, because the owner
+    """`rigma status` must be able to say WHICH BINARY is serving, because a user
     otherwise learned it only by reading the process table."""
     from rigma import state as st
     st.write_state("m", "Q2_0", 11500, engine_pid=-1, ui_pid=1, backend="vulkan",

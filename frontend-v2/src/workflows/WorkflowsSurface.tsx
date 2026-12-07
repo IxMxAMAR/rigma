@@ -14,7 +14,7 @@ interface WorkflowMethod {
 
 export default function WorkflowsSurface() {
   const [methods, setMethods] = useState<WorkflowMethod[]>([]);
-  // AUDIT F11-3: this state had no setter, so the banner below was dead code
+  // This state had no setter, so the banner below was dead code
   // and a failed fetch could only ever render as "No workflows found."
   const [err, setErr] = useState<string | null>(null);
 

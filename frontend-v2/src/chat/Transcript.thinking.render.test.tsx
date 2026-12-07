@@ -7,7 +7,7 @@ import type { ChatMessage } from "../lib/api";
 import { emptyTurn, useChat } from "./chatStore";
 import Transcript from "./Transcript";
 
-// Owner report 2026-10-23: "the chat was progressing when the model's thinking
+// Reported 2026-10-23: "the chat was progressing when the model's thinking
 // block just vanished, so I don't know if it's processing or still working."
 //
 // Two separate defects produced that, and both are render-level, so both are
@@ -86,7 +86,6 @@ describe("the thinking block", () => {
   });
 
   it("does not carry one chat's expanded thinking into another chat", async () => {
-    // (REVIEW-2026-11 frontend-6)
     seed([{ role: "assistant", content: "the answer", thinking: THINKING }]);
     await act(async () => {
       root.render(<Transcript />);

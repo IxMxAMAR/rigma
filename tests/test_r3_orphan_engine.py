@@ -1,4 +1,4 @@
-"""R3-ORPHAN: an engine whose UI died, and the two commands that recover.
+"""An engine whose UI died, and the two commands that recover.
 
 The failure this covers is not "the port is busy". It is that the port is held by
 **Rigma's own engine** while `state.json` — the only thing that could stop it — is
@@ -277,14 +277,14 @@ def test_stop_refuses_to_guess_between_two_engines(home, monkeypatch):
 
 
 # --------------------------------------------------------------------------
-# R3-CTX-1 — the record the recovery writes must be one the registry resolves
+# The record the recovery writes must be one the registry resolves
 
 
 def _a_model_whose_stem_differs_from_its_slug():
     """(slug, gguf) for a model where the file stem is NOT the registry slug.
 
     The bug only shows up on those, and which models they are depends on the
-    registry in play — so this finds one rather than naming the owner's.
+    registry in play — so this finds one rather than naming a particular one.
     """
     from pathlib import Path
 
@@ -304,7 +304,7 @@ def test_the_record_names_the_registry_slug_not_the_file_stem():
     VRAM back to the budget, and does NOTHING when the lookup fails — so a file
     stem written where a slug belongs makes the card look full of someone else's
     memory, and the next context change is refused while the engine is running
-    fine. Measured on the owner's machine: usable VRAM 6,254 MiB (refused at
+    fine. Measured: usable VRAM 6,254 MiB (refused at
     8,192) versus 13,726 MiB (accepted at 65,536), differing only in this string.
     """
     found = _a_model_whose_stem_differs_from_its_slug()

@@ -29,7 +29,7 @@ PROFILES = {"all", "no-network", "no-delete", "confined"}
 MAX_ITERS = 2000
 # What a RESTART grants on top of a used-up step budget, the counterpart of the
 # grace hour `restart_run` gives the clock: a resume exists to finish work, not
-# to instantly re-die on the old cap (AUDIT F45).
+# to instantly re-die on the old cap.
 RESTART_ITER_GRACE = 500
 BUDGET_HOURS_DEFAULT = 8.0
 BUDGET_HOURS_MAX = 48.0
@@ -41,7 +41,7 @@ def _runs_dir() -> Path:
     return d
 
 
-# DR3-4: WHO is driving a run, in a form a LATER boot can check.
+# WHO is driving a run, in a form a LATER boot can check.
 #
 # The boot sweep reconciles every `running`/`paused` run directory, because at
 # boot no task here is driving anything. That is right for a run left over by a
@@ -81,7 +81,7 @@ def driver_is_live_elsewhere(run: dict) -> bool:
     process (a `running` record WE hold at boot is exactly the orphan the sweep
     is for), and for a stamp whose process is gone or whose pid has been reused.
 
-    DR4-3: also False when the stamp carries NO usable identity — the key is
+    also False when the stamp carries NO usable identity — the key is
     missing or `driver_started_at` is 0.0, which `_driver_stamp` writes when it
     cannot read its own create time. Answering "live elsewhere" there would
     leave the run unreconciled forever (the start_run 409 wedge the sweep exists
@@ -107,7 +107,6 @@ def driver_is_live_elsewhere(run: dict) -> bool:
 # uvicorn decodes before routing -- so GET /api/runs/..%5C..%5Cfoo%5Cbar built
 # arbitrary directory trees, on the READ path, from a CORS-simple request that
 # needed no rebinding. Same guard as skills._path_for.
-# AUDIT F40: docs/audit-2026-09-04-full.md
 _SAFE_ID = re.compile(r"^[A-Za-z0-9][A-Za-z0-9_-]{0,63}$")
 # CON, PRN, AUX, NUL, COM1-9, LPT1-9 are unopenable as files on Windows
 _WIN_DEVICE = re.compile(r"^(con|prn|aux|nul|com[1-9]|lpt[1-9])$", re.I)
@@ -142,7 +141,7 @@ def new_id() -> str:
 
 
 def _atomic_write(path: Path, text: str) -> None:
-    """R3-STORE-10: this used a FIXED `<name>.tmp` beside the target, so two
+    """This used a FIXED `<name>.tmp` beside the target, so two
     concurrent writers collided — one replaced the other's temp mid-write, or the
     rename failed with `PermissionError [WinError 32]`. The run loop saves
     `run.json` every turn and a tool thread can save `live.json` at the same
@@ -200,7 +199,7 @@ def save(run: dict, revive: bool = False) -> None:
     accounting) still persists. `revive=True` is the single deliberate
     exception — restart_run, which reattaches a loop on purpose.
 
-    DR3-4: a NON-TERMINAL write also stamps the writing process, so a boot sweep
+    a NON-TERMINAL write also stamps the writing process, so a boot sweep
     in another Rigma process on the same home can tell a live run from an orphan.
     Stamping here rather than at each start site means the stamp cannot go stale
     while a loop keeps saving — which is the property the check needs.
@@ -245,7 +244,7 @@ def set_status(run: dict, status: str, halt_reason: str = "") -> None:
     run["status"] = status
     if halt_reason:
         run["halt_reason"] = halt_reason
-    # IMP-8: persist a stable CODE alongside the prose. The run view has to
+    # Persist a stable CODE alongside the prose. The run view has to
     # tell "finished" from "gave up" and name which cap was hit; matching on a
     # human sentence would break the first time a sentence is reworded.
     run["stop_reason"] = (stop_code(status, run.get("halt_reason", ""))
@@ -257,7 +256,7 @@ def set_status(run: dict, status: str, halt_reason: str = "") -> None:
             clear_active()
 
 
-# IMP-8: the closed set of ways a run can end. `unknown` is deliberate — a
+# The closed set of ways a run can end. `unknown` is deliberate — a
 # stop nobody classified is reported as unclassified, never guessed at.
 STOP_REASONS = ("completed", "step_cap", "token_cap", "time_budget",
                 "frozen_streak", "tool_errors", "no_progress",
@@ -483,7 +482,7 @@ def read_tail_bytes(path, max_bytes: int = _LOG_TAIL_BYTES) -> tuple[str, bool]:
     hundreds of megabytes, and the whole-file read this replaces was the reason
     opening the log page slowed the server down. A first line cut in half by
     the seek is dropped, so no caller sees a fragment that reads as a whole
-    line. IMP-11 shares this with the engine-log route instead of each writing
+    line. This is shared with the engine-log route instead of each writing
     its own seek-and-split.
     """
     try:
@@ -570,7 +569,7 @@ def iter_ceiling(run: dict) -> int:
     Normally MAX_ITERS; a restart that had already spent it raises it by
     RESTART_ITER_GRACE (see `serve.restart_run`). The ceiling is a separate
     field rather than a smaller `iteration` because the counter is also the
-    honest record of how much work the run has done (AUDIT F45)."""
+    honest record of how much work the run has done."""
     try:
         got = int(run.get("iter_ceiling") or MAX_ITERS)
     except (TypeError, ValueError):

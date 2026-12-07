@@ -87,8 +87,8 @@ def test_already_small_sessions_are_untouched():
 
 
 def test_legacy_sessions_without_the_kind_tag_still_mask():
-    # sessions written before this change have no kind/tools keys — the owner
-    # has live runs on disk, so masking must recognise them by prefix
+    # sessions written before this change have no kind/tools keys — live runs on
+    # disk may predate it, so masking must recognise them by prefix
     msgs = _msgs()
     for m in msgs:
         m.pop("kind", None)

@@ -128,7 +128,7 @@ def _conf_min_in_range(v: float) -> float:
     return f
 
 
-# AUDIT 04-10: `NUL.gguf` is the NUL device, not a file — the download/delete
+# `NUL.gguf` is the NUL device, not a file — the download/delete
 # sinks would "succeed" against the device and the model would never exist.
 _RESERVED_DEVICE = re.compile(
     r"^(?:con|prn|aux|nul|com[1-9]|lpt[1-9])(?:\..*)?$", re.I)
@@ -146,7 +146,7 @@ class GpuInfo(BaseModel):
     arch: str = "unknown"
     slug: str = "unknown"
     backends: list[str] = Field(default_factory=list)
-    # R3-CAL-1: what a calibration needs to say WHICH card it was measured on.
+    # What a calibration needs to say WHICH card it was measured on.
     # `device_id` identifies the model, not the card, so it is not enough alone —
     # `device_uuid` is the per-card value. All three are optional because the CPU
     # backend has none and an old loader may not report a UUID.
@@ -256,8 +256,6 @@ class GgufFile(BaseModel):
                 f"{len(self.part_bytes)} part size(s) were given")
         return self
 
-    # AUDIT F57: docs/audit-2026-09-04-full.md
-    #
     # `file` is joined onto `models_dir()` at every sink that WRITES or UNLINKS a
     # model file — `hangar.delete_file`, `delete_model`, `_download_file`,
     # `start_pull` — and nothing on that path checked where the join landed. A
@@ -319,7 +317,7 @@ class UseCase(BaseModel):
 class LaunchDefaults(BaseModel):
     """How this model should be launched when nothing else says otherwise.
 
-    Owner request 2026-08-19: "I have to change context then KV and model
+    Reported 2026-08-19: "I have to change context then KV and model
     reloads 2 times to get me to my idle config." Applying them in one relaunch
     was fixed then; remembering them was not, so every plain load still landed
     wherever the resolver put it.
@@ -386,10 +384,10 @@ class LaunchDefaults(BaseModel):
     # Vulkan backend loads them without complaint and then falls back to CPU
     # for every ternary tensor, which reads as a hang rather than an error.
     backend: str = ""
-    # C10: the two batch sizes and the GPU-layer cap were Rigma-PRODUCIBLE
+    # The two batch sizes and the GPU-layer cap were Rigma-PRODUCIBLE
     # (`ComboFlags.batch`/`ubatch`/`ngl`, and the exhaustive sweep set
     # 16384/2048) but had no way in from the UI: a caller could not ask for
-    # them, so the owner could not launch at a chosen batch/ubatch/ngl.
+    # them, so a chosen batch/ubatch/ngl could not be launched.
     #
     # 0 on either batch field = NO OPINION (the engine's 2048 / 512 stand).
     # `ubatch` is the one that costs memory: llama.cpp sizes its compute buffer
@@ -464,7 +462,7 @@ class ModelSpec(BaseModel):
     # Stored so a spec written by an older probe can be re-derived without the
     # multi-GB file being on disk.
     full_attention_interval: int = 0
-    # AUDIT F19: docs/audit-2026-09-04-full.md — a sliding-window model keeps a
+    # A sliding-window model keeps a
     # SECOND, window-sized KV cache for the layers `full_attn_layers` excludes.
     # Budgeting those layers as zero is ~400 MiB unaccounted on a 27B-class SWA
     # model, and it errs toward accepting a plan the card cannot hold — the one
@@ -484,13 +482,13 @@ class ModelSpec(BaseModel):
     ssm_inner_size: int = 0
     ssm_conv_kernel: int = 0
     ssm_group_count: int = 0
-    # A2d: positive evidence of recurrent state whose COUNT or SIZE the probe
+    # Positive evidence of recurrent state whose COUNT or SIZE the probe
     # could not derive — a pure-Mamba header, an explicit
     # `attention.recurrent_layers` array, or a partial `ssm.*` set. The fit
     # reports `rs=unknown` rather than charging a zero it cannot stand behind;
     # a confident wrong number is the failure mode.
     rs_geometry_unknown: bool = False
-    # A2d-kv: positive evidence of a KV cache whose WIDTH or LAYER SPLIT the
+    # Positive evidence of a KV cache whose WIDTH or LAYER SPLIT the
     # probe could not derive — a missing `attention.head_count_kv`, a partial
     # sliding-window geometry, or a declared recurrent-layers array over a
     # scalar kv count. The fit reports `kv=unknown` rather than presenting a
@@ -595,7 +593,7 @@ class ComboFlags(BaseModel):
     # server_args for what a checkpoint count does on a recurrent hybrid.
     ctx_checkpoints: int = -1
     env: dict[str, str] = Field(default_factory=dict)  # engine-spawn env overrides
-    # C2: a SWEEP-TRIALLED lever, never a launch default. `--no-op-offload`
+    # A SWEEP-TRIALLED lever, never a launch default. `--no-op-offload`
     # keeps llama.cpp's KV-cache KQ/KQV ops on the CPU instead of offloading
     # them to the device. Verified at BOTH pins:
     #   raw.githubusercontent.com/PrismML-Eng/llama.cpp/87268f77/common/arg.cpp
@@ -828,7 +826,7 @@ class RunPlan(BaseModel):
         # memory harvest). With ONE slot every aux call evicted the main
         # trajectory's prompt cache, forcing a full re-prefill of 20-60K
         # tokens (~30-90s dead) before the next real turn — the single
-        # biggest hidden latency tax on agent runs (audit 2026-07-21).
+        # biggest hidden latency tax on agent runs (2026-07-21).
         # --kv-unified keeps ONE shared KV pool of size ctx, so the memory
         # the resolver budgeted is unchanged (non-unified would allocate a
         # full ctx PER SLOT — the 4x overflow the old --parallel 1 avoided).
@@ -855,7 +853,7 @@ class RunPlan(BaseModel):
         args += ["-fa", self.flags.flash_attn]
         args += ["--cache-type-k", self.flags.cache_type_k,
                  "--cache-type-v", self.flags.cache_type_v]
-        # C2: keep the KV KQ/KQV ops on the CPU. The default (False) emits
+        # Keep the KV KQ/KQV ops on the CPU. The default (False) emits
         # nothing, so no existing launch or argv changes; only a sweep that
         # trialled and crowned this axis turns it on. Flag spelling and the
         # op-offload-ON default verified at both pins — see

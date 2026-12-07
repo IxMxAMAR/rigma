@@ -1,4 +1,4 @@
-"""R3 adversarial-review regressions: the tool-surface and store fixes.
+"""Adversarial-review regressions: the tool-surface and store fixes.
 
 Every test here fails against the code as it was before the fix it names. They
 are grouped in one file because they share a shape — each one is a case the
@@ -42,7 +42,7 @@ def ctx(ws):
     return {"workspace": str(ws), "allow_code": True, "profile": "all"}
 
 
-# --- R3-TOOL-1: the credential denylist belongs in the shared walker ----------
+# --- the credential denylist belongs in the shared walker ----------
 
 def test_grep_does_not_read_credential_files(ctx):
     """`grep` took a pattern and applied no denylist at all.
@@ -75,7 +75,7 @@ def test_find_files_hides_credential_names(ctx):
     assert "id_rsa" not in out and ".env" not in out and "secret.pem" not in out
 
 
-# --- R3-TOOL-3: the denylist is checked on the RESOLVED hit -------------------
+# --- the denylist is checked on the RESOLVED hit -------------------
 
 @pytest.mark.parametrize("pattern", [".en*", "sec*", "*.pem", ".ss*"])
 def test_read_file_glob_cannot_resolve_onto_a_credential(ctx, pattern):
@@ -93,7 +93,7 @@ def test_read_file_glob_still_reads_an_ordinary_file(ctx):
     assert "print" in out and "hello" in out
 
 
-# --- R3-TOOL-4: an out-of-workspace write is its own grant --------------------
+# --- an out-of-workspace write is its own grant --------------------
 
 def test_absolute_write_needs_its_own_grant(ws, tmp_path):
     """`move_files`/`copy_files` reached any absolute destination on disk needing
@@ -157,7 +157,7 @@ def test_every_ctx_the_product_builds_names_the_write_grant():
     assert '"allow_absolute_writes": allow_absolute_writes()' in mcp
 
 
-# --- R3-TOOL-5: view_image is a read and needs the read grant ----------------
+# --- view_image is a read and needs the read grant ----------------
 
 def test_view_image_absolute_needs_the_read_grant(ws, tmp_path):
     """This was the one read path that ignored `allow_absolute_reads`, while
@@ -180,7 +180,7 @@ def test_view_image_absolute_needs_the_read_grant(ws, tmp_path):
     assert tools.IMAGE_SENTINEL in out, out
 
 
-# --- R3-TOOL-6: edit_file has the same ceiling as read_file ------------------
+# --- edit_file has the same ceiling as read_file ------------------
 
 def test_edit_file_refuses_a_file_too_large_to_read(ws):
     """`edit_file` read the whole file and then read it AGAIN for the undo
@@ -210,7 +210,7 @@ def test_edit_file_still_edits_an_ordinary_file(ws):
     assert "goodbye" in (ws / "app.py").read_text(encoding="utf-8")
 
 
-# --- R3-TOOL-7: the spill recovery path must be readable --------------------
+# --- the spill recovery path must be readable --------------------
 
 def test_spilled_result_is_readable_by_the_tool_it_names(ws):
     """The model was told `read_file path="<rigma_home>/results/..."`, but the
@@ -242,7 +242,7 @@ def test_spilled_result_is_hidden_from_the_models_own_searches(ws):
     assert ".rigma-results" not in found, found
 
 
-# --- R3-STORE-1/2: atomic stores and a record that predates a field ----------
+# --- atomic stores and a record that predates a field ----------
 
 def test_atomic_write_leaves_no_temp_behind(tmp_path):
     p = tmp_path / "x.json"
@@ -309,10 +309,10 @@ def test_update_state_tolerates_a_record_that_predates_engine(tmp_path,
     assert st.read_state()["unloaded"] is True
 
 
-# --- R3-HARN-6: one adapter kept the environment leak the other had fixed -----
+# --- one adapter kept the environment leak the other had fixed -----
 
 def test_no_harness_hands_the_agent_the_owners_secrets(monkeypatch):
-    """AUDIT 13-6 fixed this for mcode and left DSH doing `os.environ.copy()`,
+    """A previous fix covered mcode and left DSH doing `os.environ.copy()`,
     so the identical leak survived in the sibling adapter. Both must now filter
     through the one shared allowlist."""
     from rigma import harness, harness_mcode
@@ -374,7 +374,7 @@ def test_harness_env_also_passes_a_name_the_child_cannot_start_without(
             .get("DEEPSEEK_API_KEY") == "local-placeholder")
 
 
-# --- R3-STORE-4: RIGMA_HOME="" put the whole store in the CWD -----------------
+# --- RIGMA_HOME="" put the whole store in the CWD -----------------
 
 def test_an_empty_rigma_home_is_not_the_current_directory(monkeypatch):
     """`os.environ.get("RIGMA_HOME", default)` substitutes only when the variable
@@ -401,7 +401,7 @@ def test_an_empty_rigma_home_is_not_the_current_directory(monkeypatch):
         importlib.reload(runtime)
 
 
-# --- R3-RUN-3: the spill directory was unbounded ------------------------------
+# --- the spill directory was unbounded ------------------------------
 
 def test_spills_are_pruned_by_count(monkeypatch, tmp_path):
     """One full-size file per oversized tool result and nothing ever removed
@@ -447,7 +447,7 @@ def test_pruning_never_removes_a_file_it_cannot_see(tmp_path):
     serve._prune_spills(tmp_path)                        # nothing to do
 
 
-# --- R3-RUN-4: a NaN budget produced a six-minute run -------------------------
+# --- a NaN budget produced a six-minute run -------------------------
 
 def test_a_nan_budget_is_refused_not_silently_shortened():
     """`nan <= 0` is False and `max(0.1, min(nan, 48.0))` is 0.1, so a client
@@ -462,7 +462,7 @@ def test_a_nan_budget_is_refused_not_silently_shortened():
     assert math.isfinite(8.0)
 
 
-# --- R3-RUN-5: an unreadable run.json stranded the slot ----------------------
+# --- an unreadable run.json stranded the slot ----------------------
 
 def test_an_unreadable_run_is_not_reported_as_deleted(tmp_path, monkeypatch):
     """`runs.load` returns None for BOTH "deleted" and "could not read", so a
@@ -516,7 +516,7 @@ def test_a_transient_read_failure_is_retried_before_giving_up(tmp_path,
     assert calls["n"] == 2, calls
 
 
-# --- R3-ENG-1: the engine fetch followed a redirect anywhere ------------------
+# --- the engine fetch followed a redirect anywhere ------------------
 
 def test_an_engine_redirect_off_the_allowlist_is_refused(monkeypatch, tmp_path):
     """`_manifest_ok` checks where the request STARTS; `follow_redirects=True` was
@@ -567,7 +567,7 @@ def test_the_real_github_asset_hop_is_still_allowed():
         del os.environ["RIGMA_ENGINE_URL_ALLOW"]
 
 
-# --- R3-STORE-10: fixed temp names collided under concurrency -----------------
+# --- fixed temp names collided under concurrency -----------------
 
 def test_every_whole_file_store_uses_a_unique_temp():
     """A fixed `<name>.tmp` beside the target means two concurrent writers
@@ -631,11 +631,11 @@ def test_create_only_refuses_to_clobber(tmp_path):
     assert json.loads(p.read_text(encoding="utf-8"))["id"] == "third"
 
 
-# --- R3-CLI-3/4: `recalibrate --all` wiped without asking, and not atomically -
+# --- `recalibrate --all` wiped without asking, and not atomically -
 
 def test_recalibrate_all_asks_before_destroying_every_measurement(tmp_path,
                                                                  monkeypatch):
-    """R3-CLI-3: `--all` cleared every stored tune on the machine with no
+    """`--all` cleared every stored tune on the machine with no
     confirmation and no way back. A tune is the result of a sweep that takes
     minutes per model and is not reconstructible from anything else."""
     from typer.testing import CliRunner
@@ -661,7 +661,7 @@ def test_recalibrate_all_asks_before_destroying_every_measurement(tmp_path,
 
 
 def test_recalibrate_one_model_writes_atomically(tmp_path, monkeypatch):
-    """R3-CLI-4: this call site was missed by the atomic-writer pass. A bare
+    """This call site was missed by the atomic-writer pass. A bare
     `write_text` that crashes mid-write leaves a truncated calibration.json, which
     loads as {} and destroys every OTHER model's measurement on the next save."""
     from typer.testing import CliRunner
@@ -676,7 +676,7 @@ def test_recalibrate_one_model_writes_atomically(tmp_path, monkeypatch):
     assert list(left) == ["modelB:Q4:vulkan:ident1:2026-09-01"], left
 
 
-# --- R3-MEM-1: vectors from different embedding spaces were compared ----------
+# --- vectors from different embedding spaces were compared ----------
 
 def test_a_vector_from_another_embedder_is_not_compared():
     """A stored `vec` carried no record of the embedder that produced it, and the
@@ -729,7 +729,7 @@ def test_editing_a_memory_moves_its_tag_with_its_vector(tmp_path, monkeypatch):
     assert out["embed"] == memory.embedder_name()
 
 
-# --- R3-TOOL-8: the outbound-data gate had two holes -------------------------
+# --- the outbound-data gate had two holes -------------------------
 
 def test_a_query_string_is_a_body_for_the_outbound_gate(monkeypatch):
     """The gate tested `args.get("json") or args.get("headers")`, so a plain GET
@@ -800,7 +800,7 @@ def test_the_grant_restores_every_shape(monkeypatch):
                                   grant).startswith("error"), args
 
 
-# --- R3-CHAT-1: a message-less turn bypassed the per-session guard ------------
+# --- a message-less turn bypassed the per-session guard ------------
 
 def test_a_continuation_cannot_start_a_second_turn_on_one_session(tmp_path,
                                                                  monkeypatch):

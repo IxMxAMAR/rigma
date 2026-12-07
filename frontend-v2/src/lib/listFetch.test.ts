@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 
 import { bodyError, readList, readListField, responseError } from "./listFetch";
 
-// AUDIT F11-3: a non-array body (a FastAPI 500's {detail}, a 404's error
+// A non-array body (a FastAPI 500's {detail}, a 404's error
 // object) used to reach `.map` during render and blank the whole app. These
 // pin the guard: a failed status OR a non-array body is an error, never rows.
 function res(status: number, body: unknown): Response {
@@ -52,7 +52,7 @@ describe("reading a list endpoint", () => {
   });
 
   it("names a refused action's reason, not just its status", async () => {
-    // AUDIT F11-4: pause/stop/resume/restart and the per-quant actions render
+    // pause/stop/resume/restart and the per-quant actions render
     // this sentence; a bare status would still be better than the silence they
     // replaced, but the server's own words are what tells the user what to do.
     expect(await responseError(res(409, { error: "run is not restartable" })))

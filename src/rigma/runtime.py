@@ -22,7 +22,7 @@ from .models import GgufFile, RunPlan
 def rigma_home() -> Path:
     """Where Rigma keeps its state: models, engines, sessions, settings.
 
-    R3-STORE-4: `os.environ.get("RIGMA_HOME", default)` only substitutes the
+    `os.environ.get("RIGMA_HOME", default)` only substitutes the
     default when the variable is ABSENT, so `RIGMA_HOME=""` returned `Path("")`
     — which is the CURRENT WORKING DIRECTORY. Every store then landed in whatever
     folder the command happened to be run from: `rigma up` in a git checkout
@@ -35,20 +35,19 @@ def rigma_home() -> Path:
     return Path(raw) if raw else Path.home() / ".rigma"
 
 
-# AUDIT F26: docs/audit-2026-09-04-full.md
 # Every byte of the engine is downloaded from url_base + an asset name and then
 # Popen'd with the user's environment, so url_base is the one field in the
 # manifest that decides who gets code execution. A fetched engines.json
 # permanently outranks the copy in the wheel, so this is checked on the way in
 # AND on the way out to disk AND at the download itself — a manifest written
 # before this landed is re-judged on read rather than trusted forever.
-# Scope, honestly: the manifest comes from the owner's own registry branch over
+# Scope, honestly: the manifest comes from the project's own registry branch over
 # HTTPS, and ComboFlags.env is already free-form registry data merged into the
 # engine's environment — this is defence in depth on an already-trusted root,
 # worth having because it is three lines and because the FIRST install of any
 # backend has no trust-on-first-use digest to compare against.
 ENGINE_URL_ALLOWLIST = ("https://github.com/ggml-org/llama.cpp/releases/download/",)
-# R3-ENG-1: where the pinned host is allowed to send us. Measured 2026-09-28,
+# Where the pinned host is allowed to send us. Measured 2026-09-28,
 # GitHub answers a release-asset GET with a 302 here, so without it every
 # legitimate engine download would be refused. Extend with
 # `RIGMA_ENGINE_URL_ALLOW` (comma-separated prefixes) if you mirror the engine.
@@ -171,7 +170,7 @@ def update_engines_manifest_result(url: str = ENGINES_MANIFEST_URL) -> ManifestU
         current = None
     p = rigma_home() / "engines.json"
     try:
-        # R3-STORE-10: fixed temp name -> unique temp + retried replace.
+        # Unique temp name + retried replace.
         atomic_write_json(p, cand, indent=1)
     except Exception:
         return ManifestUpdate(MANIFEST_UNSAVED, version)
@@ -183,7 +182,7 @@ def update_engines_manifest_result(url: str = ENGINES_MANIFEST_URL) -> ManifestU
 def _redirect_allowed(url: str) -> bool:
     """Whether a request may END at `url`.
 
-    R3-ENG-1. `_manifest_ok` checks the pinned `url_base` is on the allowlist, but
+    `_manifest_ok` checks the pinned `url_base` is on the allowlist, but
     that is a statement about where the request STARTS. `follow_redirects=True`
     was unbounded, so a redirect served by (or injected into) the pinned host
     could deliver the archive from anywhere — and this is the archive whose
@@ -252,7 +251,6 @@ def _extract(archive: Path, dest: Path) -> None:
             z.extractall(dest)
     else:
         with tarfile.open(archive) as t:
-            # AUDIT F29: docs/audit-2026-09-04-full.md
             # extractall(filter=) landed in 3.12 and was backported only to
             # 3.11.4, while the package declares 3.11 — on 3.11.0-3.11.3 this
             # was a TypeError, which is not a RuntimeError, so the CLI's
@@ -294,7 +292,7 @@ def has_engine_asset(backend: str, os_name: str) -> bool:
 
 def installed_engine(backend: str, os_name: str) -> Path | None:
     """The pinned engine if it is already extracted here, else None. Never
-    downloads (REVIEW-2026-11 specdecode-2): `up --dry-run` and the speculative
+    downloads: `up --dry-run` and the speculative
     gate ask this, and neither may fetch hundreds of MB to find out."""
     man = _engines_manifest()
     root = rigma_home() / "engines" / man["version"] / backend
@@ -322,14 +320,14 @@ def ensure_engine(backend: str, os_name: str) -> Path:
     found = installed_engine(backend, os_name)
     if found:
         return found
-    # AUDIT F26: docs/audit-2026-09-04-full.md — the last gate before bytes are
+    # This is the last gate before bytes are
     # fetched and run. It sits BELOW the .ready short-circuit on purpose: an
     # engine already extracted here was already verified, and refusing to launch
     # it because a manifest looks wrong turns a download problem into "rigma no
     # longer starts". _engines_manifest() has already discarded a stored
     # manifest that fails this, so reaching it means the packaged pin is bad —
     # deleting ~/.rigma/engines.json would not help, and saying so would send
-    # the owner down the wrong path.
+    # the user down the wrong path.
     if not _manifest_ok(man):
         raise RuntimeError(
             "refusing to download an engine: this build's pinned url_base is "
@@ -337,7 +335,7 @@ def ensure_engine(backend: str, os_name: str) -> Path:
             "packaging fault, not something on your machine — please report it.")
     root.mkdir(parents=True, exist_ok=True)
     lock_path = rigma_home() / "engines" / "lock.json"
-    # AUDIT F08-4: the lock is read on every engine bootstrap and was written
+    # The lock is read on every engine bootstrap and was written
     # non-atomically, so a crash/power loss/full disk between open and close left
     # a torn file that made `rigma up` and `rigma sweep` die with a raw
     # JSONDecodeError before they could do anything — the only cure was finding
@@ -349,7 +347,7 @@ def ensure_engine(backend: str, os_name: str) -> Path:
         lock = {}
     if not isinstance(lock, dict):
         lock = {}
-    # AUDIT F25: docs/audit-2026-09-04-full.md — carry the pre-fix entries over
+    # Carry the pre-fix entries over
     # instead of orphaning them. They are keyed on the bare os/backend but each
     # one already records the `asset` and `version` the new key is built from,
     # so every machine provisioned before this release keeps the digest it
@@ -366,7 +364,6 @@ def ensure_engine(backend: str, os_name: str) -> Path:
         archive = root / asset
         _fetch(man["url_base"] + asset, archive)
         digest = hashlib.sha256(archive.read_bytes()).hexdigest()
-        # AUDIT F25: docs/audit-2026-09-04-full.md
         # the lock key MUST carry the version. Every asset filename embeds the
         # build id, so a pin bump always changes the bytes; keyed on the bare
         # os/backend the trust-on-first-use check compared the new download
@@ -387,9 +384,9 @@ def ensure_engine(backend: str, os_name: str) -> Path:
                           "version": man["version"]}
         _extract(archive, root)
         archive.unlink()
-    # AUDIT F08-4: temp-file + replace, like update_engines_manifest — a plain
+    # Temp-file + replace, like update_engines_manifest — a plain
     # write_text leaves a torn lock.json behind if the process dies mid-write.
-    # R3-STORE-10: and the temp name must be unique, or two processes installing
+    # The temp name must be unique, or two processes installing
     # engines at once collide on `lock.tmp` and one replaces the other's
     # half-written file.
     atomic_write_json(lock_path, lock, indent=2)
@@ -401,7 +398,7 @@ def ensure_engine(backend: str, os_name: str) -> Path:
 
 
 def ensure_model(gguf: GgufFile) -> Path:
-    # Classic downloader, unthrottled (owner decision 2026-07-14: no artificial
+    # Classic downloader, unthrottled (decision 2026-07-14: no artificial
     # speed caps, ever — while gaming the right move is to not download, not to
     # throttle). xet stays off: it hung mid-download on Windows twice
     # (2026-07-06, 2026-07-14); classic runs at line rate on HF's CDN and
@@ -448,7 +445,7 @@ def server_argv(exe, plan: RunPlan, model_path, port: int,
                 extra_args: list[str] | None = None) -> list[str]:
     """The exact llama-server command line a launch runs.
 
-    AUDIT F15-3: `rigma up --dry-run` printed only `plan.server_args(...)`, so
+    `rigma up --dry-run` printed only `plan.server_args(...)`, so
     it omitted every flag the real launch adds — `--mmproj`,
     `--chat-template-file` and the always-present `--slot-save-path`. One
     helper means the preview cannot drift from what actually launches.

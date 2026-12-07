@@ -1,4 +1,4 @@
-"""R3-CAL-1 — keying a calibration by the hardware it was measured on.
+"""Keying a calibration by the hardware it was measured on.
 
 Why the key needs hardware identity (llama.cpp CUDA scoreboard, Llama-2-7B Q4_0):
 nine distinct 24 GB cards span tg128 54.74 -> 189.33, so VRAM size is not an

@@ -42,7 +42,7 @@ export const COMMANDS: SlashCommand[] = [
     argHint: "off | smart | full",
   },
   {
-    // R6-EXPORT: the route has existed all along (`GET /api/sessions/{sid}/export`)
+    // The route has existed all along (`GET /api/sessions/{sid}/export`)
     // and the per-session rail in ChatSurface already links it — but there was no way
     // to reach it FROM THE COMPOSER, which is where someone finishing a conversation
     // actually is. No backend work: this wraps a capability Rigma already had.
@@ -53,7 +53,7 @@ export const COMMANDS: SlashCommand[] = [
   { name: "help", summary: "list these commands", takesArgs: false },
 ];
 
-/** B6c: what to send to RUN a command the BACKEND advertised.
+/** What to send to RUN a command the BACKEND advertised.
  *
  *  ACP's `available_commands_update` names commands mcode itself resolves, and
  *  the invocation is a `session/prompt` whose text is the command. Rigma's
@@ -145,7 +145,7 @@ export function helpText(): string {
  *  made — the server validates too, and refusing early is the better error. */
 export const PERMISSION_MODES = ["off", "smart", "full"] as const;
 
-/** R6-ACP-REACH: is this chat configured into a combination that CANNOT work?
+/** Is this chat configured into a combination that CANNOT work?
  *
  *  `smart` means "ask before risky actions". On mcode's `exec` wire there is nobody to
  *  ask: mcode raises the request, the turn fails, and its own guard then refuses to

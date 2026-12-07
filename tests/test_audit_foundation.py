@@ -1,8 +1,7 @@
-"""Audit 2026-09-04, foundation findings: the lost-update guard on session
-writes (F1/F2/F4/F15), the index cost per save (F16), the export that dropped
-the compacted half of a manuscript (F6), the DRY allowance that never reached
-the engine (F3), and the session id that could name a file outside ~/.rigma
-(F40)."""
+"""Foundation tests: the lost-update guard on session writes, the index cost
+per save, the export that dropped the compacted half of a manuscript, the DRY
+allowance that never reached the engine, and the session id that could name a
+file outside ~/.rigma."""
 import json
 import logging
 import re
@@ -21,7 +20,7 @@ def home(tmp_path, monkeypatch):
     return tmp_path
 
 
-# --------------------------------------------------------------- F1: writes
+# --------------------------------------------------------------- writes
 
 def test_stale_writer_is_refused_and_the_first_write_survives():
     s = sessions.create("novel")
@@ -207,7 +206,7 @@ def test_an_old_database_migrates_in_place(home):
 
 
 def test_losing_the_migration_race_is_not_fatal(home, monkeypatch):
-    """10-4: db.connect's `_initialised`/`have` check-then-ALTER is not atomic,
+    """db.connect's `_initialised`/`have` check-then-ALTER is not atomic,
     so two threads (the server opens connections from to_thread workers) or two
     processes can both decide a column is missing and one gets
     "duplicate column name: rev" straight out of connect().
@@ -239,7 +238,7 @@ def test_a_genuinely_broken_migration_still_raises(home, monkeypatch):
     db._initialised.discard(str(db.db_path()))
 
 
-# ------------------------------------------------------------ F16: indexing
+# ------------------------------------------------------------ indexing
 
 def test_search_follows_an_edit_and_a_rename():
     s = sessions.create("first title")
@@ -308,7 +307,7 @@ def test_fts_text_is_byte_identical_to_the_summing_version():
         assert db._fts_text(session, cap) == summing(session, cap)
 
 
-# ---------------------------------------------------------------- F6: export
+# ---------------------------------------------------------------- export
 
 def test_export_carries_the_archive_and_the_digest():
     s = sessions.create("saga")
@@ -333,7 +332,7 @@ def test_export_without_compaction_is_unchanged():
         "# tale\n\n> be a bard\n\n**You:**\n\nsing\n"
 
 
-# ------------------------------------------------------------------- F3: DRY
+# ------------------------------------------------------------------- DRY
 
 def _shipped_allowance() -> int:
     """The allowance hangar deliberately ships — never hand-copied here."""
@@ -383,7 +382,7 @@ def test_dropping_an_authored_model_default_is_logged(caplog):
     assert caplog.records == []
 
 
-# -------------------------------------------------------------- F40: id path
+# -------------------------------------------------------------- id path
 
 def test_a_session_id_cannot_escape_the_chats_directory(home):
     outside = home / "budget.json"

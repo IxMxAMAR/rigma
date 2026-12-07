@@ -49,7 +49,7 @@ _AUX_MTP_RE = re.compile(
 # case this filter was written for was a 240MB head next to a 26GB model, 0.9%
 # of it. A full model that happens to carry the head is the same order of size
 # as its plain sibling — 0bserverx ships RVN-IQ3_M.gguf at 12.6GB and
-# RVN-IQ3_M-mtp.gguf at 13.0GB, the head adding 0.4GB (owner, 2026-08-19).
+# RVN-IQ3_M-mtp.gguf at 13.0GB, the head adding 0.4GB (measured 2026-08-19).
 # Name alone cannot tell those apart, and guessing wrong hid 26 of that repo's
 # 53 files, including a 50.5GB BF16 — the MTP builds being exactly the ones that
 # make speculative decoding possible.
@@ -238,7 +238,7 @@ def _spec_from_repo(repo: str) -> tuple[ModelSpec, dict]:
                  "parts are missing were skipped)"
                  if rf["split_skipped"] else "")
         raise HangarError(f"no usable gguf in that repo{extra}")
-    # AUDIT 07-3: two names differing only in case are one file on Windows.
+    # Two names differing only in case are one file on Windows.
     # Refuse the repo rather than build a spec whose rows share a file.
     names = [g["file"] for g in rf["ggufs"]]
     if rf.get("mmproj"):
@@ -380,7 +380,7 @@ def _already_msg(repo: str, slug: str, existing) -> str:
     filling the library with copies. The cost is that the slug can look
     unrelated to what you typed: 0bserverx/Qwen3.8-27B-Heretic-Abliterated-
     Uncensored-GGUF calls itself "Qwen38 Ara v5" internally, so it lands at
-    qwen38-ara-v5 and the old message named only that (owner, 2026-07-30).
+    qwen38-ara-v5 and the old message named only that (2026-07-30).
     """
     srcs = [s.rsplit("/", 2)[-2] + "/" + s.rsplit("/", 1)[-1]
             if s.startswith("http") else s

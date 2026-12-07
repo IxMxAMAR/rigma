@@ -29,7 +29,7 @@ Every session row carries a monotonic integer revision, bumped by each write.
     CURRENT revision under REV_KEY — ready to hand straight to `save()` as
     `base_rev` — or None if the session was deleted meanwhile.
 
-Why (audit 2026-09-04, F1/F2/F4/F15): `save()` writes the whole row, so any
+Why: `save()` writes the whole row, so any
 writer holding a snapshot taken before someone else's write silently destroyed
 everything that landed in between.
 """
@@ -81,20 +81,20 @@ MUTABLE_FIELDS = ("title", "system_prompt", "use_rag", "messages",
                   # A SESSION field rather than a constant because the honest
                   # default is a trade, not a fact: headless has nobody to ask,
                   # so a mode that wants to ask FAILS THE RUN. Rigma therefore
-                  # defaults to `full` (do not ask) and lets the owner choose
+                  # defaults to `full` (do not ask) and lets the user choose
                   # otherwise with the cost stated — rather than hardcoding the
                   # choice and calling it the only option.
                   "permission",
-                  # AUDIT 13-3: spawning a process is its own grant. The
+                  # Spawning a process is its own grant. The
                   # destructive-command regex is a literal-text advisory and
                   # cannot be the boundary, so run_shell/start_job/run_python
                   # need this explicit confirmation as well as allow_code.
                   "confirm_exec",
-                  # AUDIT 13-2: reads default to the workspace and outbound
+                  # Reads default to the workspace and outbound
                   # POSTs carrying a body are refused. These two grants restore
                   # the pre-fix behaviour explicitly rather than by default.
                   "allow_absolute_reads", "allow_outbound_post",
-                  # R3-TOOL-4: writing OUTSIDE the workspace is its own grant.
+                  # Writing OUTSIDE the workspace is its own grant.
                   # `write_file`/`edit_file` have always been confined to the
                   # workspace, but `move_files`/`copy_files` reached any absolute
                   # destination on disk with only the default-on `allow_code` —
@@ -105,16 +105,16 @@ MUTABLE_FIELDS = ("title", "system_prompt", "use_rag", "messages",
                   # one are different risks, and a user who granted one did not
                   # grant the other.
                   "allow_absolute_writes",
-                  # OD-2 (R3-10): the ABSOLUTE WRITE ROOTS a `copy_files`/
+                  # The ABSOLUTE WRITE ROOTS a `copy_files`/
                   # `move_files` destination may land in without the blanket
-                  # grant above. The owner accepted option 1 of OD-2 — restrict
+                  # grant above. The chosen design is to restrict
                   # the destination to the workspace plus an allowlist seeded
                   # from the folders they already work in — because a single
                   # blanket switch cannot express "these folders are fine, the
                   # Startup folder is not". A LIST, so it is typed `list` below
                   # and never read through the boolean coercion table.
                   "write_allowlist",
-                  # R5-PERSIST: the agent's own durable state — its goal, its todo
+                  # The agent's own durable state — its goal, its todo
                   # list, whether it is in plan mode. The backend reports these as
                   # SSE events, and the UI drew them from the LIVE TURN only, so
                   # the whole panel vanished on reload even though the agent's
@@ -127,7 +127,7 @@ MUTABLE_FIELDS = ("title", "system_prompt", "use_rag", "messages",
                   # restored after a reload would claim a child that is long gone,
                   # and a panel that lies is worse than a panel that is empty.
                   "agent_state",
-                  # R6-ACP-TURN: WHICH of mcode's two wires drives this chat.
+                  # WHICH of mcode's two wires drives this chat.
                   #
                   # mcode has two transports and they are not equivalent. `exec` is a
                   # projection of one turn; ACP is a session, so it can report a queue,
@@ -150,7 +150,7 @@ MCODE_TRANSPORTS = ("exec", "acp")
 # is refused headlessly by mcode itself ("requires an interactive host"), so it
 # is not offered. Measured, with the caveat that `full` is NOT "no safety": a
 # hard, workspace-scoped policy bounds recursive writes and deletes under every
-# one of these modes — see docs/mcode-permission-modes.md.
+# one of these modes.
 PERMISSION_MODES = ("full", "smart", "off")
 # "" / off / auto / on are Rigma's own binary thinking switch. The named
 # levels are what Qwen chat templates read from `reasoning_effort` — verified
@@ -162,7 +162,7 @@ PERMISSION_MODES = ("full", "smart", "off")
 QWEN_EFFORTS = ("low", "medium", "high", "xhigh")
 EFFORT_LEVELS = ("", "off", "auto", "on") + QWEN_EFFORTS
 
-# AUDIT 01-3: the PATCH body is JSON of any shape and `update_session` copied
+# The PATCH body is JSON of any shape and `update_session` copied
 # every MUTABLE_FIELD straight through. A wrong type did not fail the write —
 # it failed LATER, in a reader: `export_markdown` joins message content into a
 # str-only list, `build_messages` joins system_prompt into the system block,
@@ -175,30 +175,30 @@ _FIELD_TYPES: dict[str, type] = {
     "title": str, "system_prompt": str, "preset_id": str, "notes": str,
     "digest": str, "effort": str, "authors_note": str, "prefill": str,
     "workspace": str, "method": str, "harness": str, "permission": str,
-    # R6-ACP-TURN: a str, and validated against MCODE_TRANSPORTS at the write like
+    # A str, and validated against MCODE_TRANSPORTS at the write like
     # `permission` is. Typing it here is not enough on its own — the type only stops
     # a list reaching a reader; the VALUE check is what stops an unknown transport
     # name reaching the adapter and being treated as "not acp".
     "mcode_transport": str,
     "messages": list, "archive": list, "pending_nudges": list,
     "params": dict, "trigger_state": dict,
-    # R5-PERSIST: a dict like `params`/`trigger_state`, so a client cannot store a
+    # A dict like `params`/`trigger_state`, so a client cannot store a
     # string where the reader subscripts. Nothing on the PATCH surface sets it
     # today — the SERVER writes it mid-turn — but it is typed here because
     # `test_r3_session_field_types.py` asserts every MUTABLE_FIELD has an entry,
     # and that guard is what stops a future field inheriting the
     # `bool("false") is True` hole.
     "agent_state": dict,
-    # AUDIT 13-3 regression: this is a GRANT, so it is type-checked where the
+    # This is a GRANT, so it is type-checked where the
     # other booleans are not. `bool("false")` is True, and a client that sent
     # the string form of "no" would otherwise have been read as "yes" — the one
     # mistake here that hands a chat process spawning.
     "confirm_exec": bool,
-    # R3-1: the hole the comment above admitted. `bool("false")` is True for
+    # The hole the comment above admitted. `bool("false")` is True for
     # EVERY switch below too, and two of them are grants, so a client that sent
     # the quoted form of "no" turned the capability ON — the exact mistake
-    # 09-6 fixed for methods/macros (method_schema.SETTINGS_FIELDS) and 13-3
-    # fixed for `confirm_exec` alone. Measured before this: PATCH
+    # `method_schema.SETTINGS_FIELDS` fixed for methods/macros, and
+    # `confirm_exec` was fixed on its own. Measured before this: PATCH
     # {"allow_absolute_reads": "false"} answered 200, stored the string, and
     # `tools._absolute_reads_allowed` read it as a GRANT; {"use_tools": "false"}
     # left tools on. The UI's `grants.readGrants` only honours a literal `true`,
@@ -206,9 +206,9 @@ _FIELD_TYPES: dict[str, type] = {
     "use_tools": bool, "use_rag": bool, "allow_code": bool,
     "auto_compact": bool, "one_action": bool, "carry_reasoning": bool,
     "allow_absolute_reads": bool, "allow_outbound_post": bool,
-    # R3-TOOL-4: bool like its siblings, so the quoted "false" cannot grant it.
+    # A bool like its siblings, so the quoted "false" cannot grant it.
     "allow_absolute_writes": bool,
-    # OD-2: a LIST of path strings, like `messages`/`archive`/`pending_nudges`
+    # A LIST of path strings, like `messages`/`archive`/`pending_nudges`
     # — NOT a bool, so it must not join the coercion table above. A string
     # where a list belongs is refused by `validate_field_types`, and
     # `_write_path` ignores any entry that is not an absolute path.
@@ -243,7 +243,7 @@ def validate_field_types(body: dict) -> None:
         elif want is bool and not isinstance(value, bool):
             # bool first: isinstance(1, int) is True, so the int branch below
             # would have accepted 1 for a switch — and `_exec_confirmed` would
-            # then read it as a grant. Only a real boolean is a boolean (09-6).
+            # then read it as a grant. Only a real boolean is a boolean.
             raise ValueError(f"{key}: must be true or false")
         elif want is int and (isinstance(value, bool)
                               or not isinstance(value, int)):
@@ -259,7 +259,7 @@ PARAM_RANGES = {"temperature": (0.0, 4.0), "top_p": (0.0, 1.0),
                 "presence_penalty": (-2.0, 2.0),
                 # modern anti-repetition samplers (llama-server per-request)
                 "dry_multiplier": (0.0, 2.0), "dry_base": (1.0, 4.0),
-                # AUDIT F3: docs/audit-2026-09-04-full.md — the cap was 10,
+                # The cap was 10,
                 # and hangar._DRY_BASELINE deliberately ships 16 (a filename
                 # is 8-12 tokens and DRY must not punish re-typing one).
                 # _safe_params dropped it key by key, so chat turns ran on
@@ -267,8 +267,7 @@ PARAM_RANGES = {"temperature": (0.0, 4.0), "top_p": (0.0, 1.0),
                 "dry_allowed_length": (1, 64),
                 # was MISSING here, so validation silently stripped it and
                 # DRY scanned the whole context — RUN_PARAMS' cap (serve.py)
-                # never reached the engine on chat turns. Found by the
-                # 2026-07-21 Gemini code audit.
+                # never reached the engine on chat turns.
                 "dry_penalty_last_n": (-1, 262144),
                 "xtc_probability": (0.0, 1.0), "xtc_threshold": (0.0, 0.5),
                 "top_n_sigma": (-1.0, 5.0)}
@@ -280,7 +279,7 @@ _MAX_STOPS = 4
 # as end-of-document: it answers with instant EOS. See tools._defuse_control_bytes.
 _CTRL_RUN = re.compile(r"[\x00-\x08\x0b\x0c\x0e-\x1f\x7f]+")
 
-# AUDIT 10-9: the stored document's schema version, stamped by save(). It exists
+# The stored document's schema version, stamped by save(). It exists
 # so the 50->1000 lift below runs on a body written by an old build and NOT on
 # every load, which is what made a deliberate 50 revert forever.
 _SESSION_SCHEMA = 1
@@ -291,12 +290,12 @@ _SESSION_DEFAULTS = {"title": "New chat", "system_prompt": "",
                      "use_rag": False, "preset_id": "", "params": {},
                      "notes": "", "digest": "", "effort": "", "archive": [],
                      "authors_note": "", "authors_note_depth": 3,
-                     # tools on by default, full power (owner's call, their
-                     # own local machine) — empty workspace resolves to home
+                     # Tools on by default, full power (a deliberate default for
+                     # a local machine) — empty workspace resolves to home
                      "prefill": "", "use_tools": True, "allow_code": True,
                      "workspace": "", "auto_compact": True,
                      # per-turn tool-round backstop. 1000 = effectively
-                     # unlimited (owner call 2026-07-21: a whole-story verify
+                     # unlimited (decided 2026-07-21: a whole-story verify
                      # legitimately needs more than 50, and in chat the user
                      # is present with a stop button); it exists only to stop
                      # a true runaway loop.
@@ -308,7 +307,7 @@ _SESSION_DEFAULTS = {"title": "New chat", "system_prompt": "",
                      # trigger rules: one-line reminders queued for the next
                      # turn, and the loop-guard bookkeeping (see triggers.py)
                      "pending_nudges": [], "trigger_state": {},
-                     # R5-PERSIST: the agent's durable state, empty until a backend
+                     # The agent's durable state, empty until a backend
                      # reports one. Named here rather than left absent for the same
                      # reason the grants above are: a reader that subscripts a chat
                      # that predates the field would otherwise KeyError, and the UI
@@ -319,13 +318,13 @@ _SESSION_DEFAULTS = {"title": "New chat", "system_prompt": "",
                      # `harness.resolve` refuses an unknown or unusable backend
                      # rather than quietly substituting the built-in.
                      "harness": "native",
-                     # AUDIT 13-3 regression: execution is its own grant and
+                     # Execution is its own grant and
                      # defaults OFF. Naming it here (rather than leaving it
                      # absent) is what lets a reader — the UI toggle, the CLI,
                      # an API client — SEE the current value and offer to
                      # change it. `serve.py` and `mcp_server.py` read it.
                      "confirm_exec": False,
-                     # R3-1: the other two grants 13-2 added were left OUT of
+                     # The other two grants were left OUT of
                      # the defaults while `confirm_exec` was named, so a chat
                      # that predates them loads without the keys at all and any
                      # reader that subscripts them gets a KeyError. The product
@@ -334,18 +333,18 @@ _SESSION_DEFAULTS = {"title": "New chat", "system_prompt": "",
                      # surface cannot SEE is one it cannot offer to change.
                      "allow_absolute_reads": False,
                      "allow_outbound_post": False,
-                     # R3-TOOL-4: named here for the same reason as the two
+                     # Named here for the same reason as the two
                      # above — a grant a surface cannot see is one it cannot
                      # offer to change.
                      "allow_absolute_writes": False,
-                     # OD-2: the configured absolute write roots for
+                     # The configured absolute write roots for
                      # copy_files/move_files. `[]` is today's behaviour — an
                      # absolute destination then needs the blanket grant.
-                     # `create()` seeds it from the folders the owner already
+                     # `create()` seeds it from the folders the user already
                      # works in; a chat that predates the field loads with `[]`
                      # rather than KeyError-ing a subscripting reader.
                      "write_allowlist": [],
-                     # AUDIT 10-9: the schema version this document was written
+                     # The schema version this document was written
                      # at. Stamped by save(); a body that predates the key is
                      # what the max_tool_rounds migration below keys on.
                      "schema": _SESSION_SCHEMA,
@@ -358,7 +357,6 @@ def chats_dir() -> Path:
     return d
 
 
-# AUDIT F40: docs/audit-2026-09-04-full.md
 # A session id becomes a FILENAME here, and the id arrives over HTTP:
 # Starlette's {param} converter is [^/]+, which blocks %2f but not %5c, and
 # uvicorn percent-decodes before routing — so on Windows a DELETE of
@@ -418,8 +416,8 @@ def _import_legacy() -> None:
 def _store_workspaces(base: Path) -> list[str]:
     """The `workspace` of every session in the store under `base`.
 
-    OD-2: read through SQLite's JSON1 extractor so the message BODIES never
-    leave the database — the seed is PATHS, never prose (standing rule 3). A
+    Read through SQLite's JSON1 extractor so the message BODIES never
+    leave the database — the seed is PATHS, never prose. A
     store that does not exist, has no JSON1, or holds a body that is not JSON
     yields nothing: the seed is an optimisation, and failing to build it must
     never fail a create.
@@ -484,7 +482,7 @@ def _resolved_dirs(raw: list) -> list[Path]:
 def _appdata_bases() -> list[Path]:
     """The roaming-profile roots to floor, from the environment.
 
-    ODR-2b: `%APPDATA%` can be UNSET (a service or a stripped environment). The
+    `%APPDATA%` can be UNSET (a service or a stripped environment). The
     Windows fallback is `home/AppData/Roaming`, and the home floor does NOT
     cover it — it neither equals nor contains the home dir — so the fallback
     must be added explicitly. Off Windows there is no roaming profile and this
@@ -519,9 +517,9 @@ def _seed_broad_floors() -> list[Path]:
 def _seed_persistence_floors() -> list[Path]:
     """The known persistence/profile locations, derived from the environment.
 
-    ODR-2: a stored workspace that IS `...\\Startup` (or lives inside it) is a
-    persistence root, not a folder the owner works in, so it must never become
-    a seeded write root. These are the same shapes the OD-2 write denylist
+    A stored workspace that IS `...\\Startup` (or lives inside it) is a
+    persistence root, not a folder the user works in, so it must never become
+    a seeded write root. These are the same shapes the write denylist
     names — Startup (per-user and all-user), the Start Menu trees, the
     PowerShell profile dirs and `System32\\Tasks`. An unset variable simply
     contributes nothing, so this is a no-op off Windows; the per-user family
@@ -562,7 +560,7 @@ def _seed_floor_reason(p: Path, broad: list[Path],
                        persistence: list[Path]) -> str:
     """Why `p` may NOT be a seeded write root, or "" when it may.
 
-    ODR-2. `p` is already absolute and resolved. A filesystem root contains
+    `p` is already absolute and resolved. A filesystem root contains
     everything; a broad floor is refused when `p` equals it OR contains it (an
     ancestor of the home dir is as wide as the home dir); a persistence floor
     is refused when `p` equals it, contains it, OR sits inside it. A narrow
@@ -586,27 +584,27 @@ def _seed_floor_reason(p: Path, broad: list[Path],
 
 
 def default_write_allowlist(home=None) -> list[str]:
-    r"""OD-2: the absolute write roots a NEW session starts with.
+    r"""The absolute write roots a NEW session starts with.
 
-    The owner's EXISTING working folders, used as metadata only: the
+    The user's EXISTING working folders, used as metadata only: the
     `workspace` of every session already in the store, plus the folders
     registered as RAG sources (what `rag.load_sources()` returns for the same
     home). Nothing is opened or read — only path strings.
 
-    Seeding from what the owner already uses is the point of the accepted
+    Seeding from what the user already uses is the point of the accepted
     option: an allowlist that defaulted to `[]` would refuse every absolute
     destination the moment `allow_absolute_writes` is off, which is a
     regression rather than a confinement. An EMPTY store and no RAG sources
     therefore returns `[]` — exactly today's behaviour.
 
-    ODR-2: the seed is FLOORED. A single old chat whose `workspace` was the
+    The seed is FLOORED. A single old chat whose `workspace` was the
     home dir, a drive root, an ancestor of `%APPDATA%` or a persistence folder
     would otherwise hand every new chat that root, and the UI never shows the
-    list — the owner could neither see nor remove it. The floor keeps "the
-    folders the owner works in" from becoming "the whole machine"; a narrow
+    list — the user could neither see nor remove it. The floor keeps "the
+    folders the user works in" from becoming "the whole machine"; a narrow
     folder (including one inside the home dir) is seeded exactly as before.
 
-    ODR-2b: `resolve()` does NOT normalize an extended-length (`\\?\`), device
+    `resolve()` does NOT normalize an extended-length (`\\?\`), device
     (`\\.\`) or UNC (`\\host\share`) path, so an alias of the home dir would
     never match the floor's lexical comparison and would be seeded — and
     `_write_path` would then admit an absolute destination under it. A local
@@ -623,7 +621,7 @@ def default_write_allowlist(home=None) -> list[str]:
     seen: set[str] = set()
     for raw in _store_workspaces(base) + _rag_source_folders(base):
         text = str(raw).strip()
-        # ODR-2b: `\\?\`, `\\.\` and `\\host\share` (either separator) are
+        # `\\?\`, `\\.\` and `\\host\share` (either separator) are
         # aliases `resolve()` leaves untouched, so the floor cannot see them.
         if text.startswith(("\\\\", "//")):
             continue
@@ -631,7 +629,7 @@ def default_write_allowlist(home=None) -> list[str]:
             cand = Path(text)
         except (OSError, ValueError, TypeError):
             continue
-        # ODR-2: test `is_absolute` on the RAW entry, BEFORE `resolve()`.
+        # Test `is_absolute` on the RAW entry, BEFORE `resolve()`.
         # Resolving first made this check dead: a stored `workspace` of "."
         # or "C:" became the SERVER's current directory and was seeded.
         if not cand.is_absolute():
@@ -657,8 +655,8 @@ def create(title: str = "New chat", system_prompt: str = "",
                "id": secrets.token_hex(6), "title": title,
                "system_prompt": system_prompt,
                "created_at": now, "updated_at": now}
-    # OD-2: a session created WITHOUT an explicit allowlist gets the seed —
-    # the folders the owner already works in. An explicit list, including an
+    # A session created WITHOUT an explicit allowlist gets the seed —
+    # the folders the user already works in. An explicit list, including an
     # empty one, is honoured as given; an empty store seeds `[]`.
     session["write_allowlist"] = (default_write_allowlist()
                                   if write_allowlist is None
@@ -670,7 +668,7 @@ def create(title: str = "New chat", system_prompt: str = "",
 def save(session: dict, *, base_rev: int | None = None) -> int:
     """Persist the session; return the revision it now sits at.
 
-    AUDIT F1: docs/audit-2026-09-04-full.md — pass `base_rev` (from
+    Pass `base_rev` (from
     `session[REV_KEY]`, which `load()` set) and the write happens only while
     the stored row is still at that revision; anything else raises
     StaleWriteError and writes NOTHING. Omit it and this is the unconditional
@@ -679,7 +677,7 @@ def save(session: dict, *, base_rev: int | None = None) -> int:
     from . import db
     _import_legacy()
     session["updated_at"] = time.time()
-    # AUDIT 10-9: stamp the schema version so the one-time migrations in load()
+    # Stamp the schema version so the one-time migrations in load()
     # never run against a document this build wrote.
     session["schema"] = _SESSION_SCHEMA
     rev = db.upsert_session(session, base_rev=base_rev)
@@ -704,7 +702,7 @@ def load(session_id: str) -> dict | None:
         raw = json.loads(body)
     except Exception:
         return None
-    # AUDIT 10-9: this heuristic used to run on EVERY load, so a user who
+    # This heuristic used to run on EVERY load, so a user who
     # deliberately lowered max_tool_rounds to 50 had it rewritten to 1000 the
     # next time the chat was opened. Gate it on the stored schema version,
     # checked on the RAW body before the defaults backfill below: only a
@@ -726,7 +724,7 @@ def reload_and_extend(sid: str, messages: list, since: int,
                       *, amend_from: int | None = None) -> dict | None:
     """Re-read `sid` and graft this turn's messages onto what is stored NOW.
 
-    AUDIT F1: docs/audit-2026-09-04-full.md — the merge half of the
+    The merge half of the
     reload-then-write pattern. `since` is how many messages the caller's list
     held when it took its snapshot: everything from that index on is this
     turn's own work and goes last, after whatever the store has gained
@@ -767,7 +765,7 @@ def archive_path(session_id: str) -> Path:
 
     Named here, beside `_path`, so the writer (serve._spill_archive) and the
     purge below cannot disagree about where a chat's archive lives — and so the
-    same F40 id guard covers it."""
+    same id guard covers it."""
     return _path(session_id).parent.parent / "archive" / f"{session_id}.jsonl"
 
 
@@ -790,8 +788,7 @@ _RESUME_MAX = 5
 
 def purge(session_id: str) -> dict | None:
     """Delete a chat and everything Rigma derived from it; the receipt, or None
-    for an unknown id (owner request 2026-11-02, permanent delete: "deletes
-    even its conversations and history off permanently").
+    for an unknown id (permanent delete).
 
     There is no soft delete to keep — the UI already confirms — so this IS the
     delete. It is the one place that knows the list of stores; each store's own
@@ -807,7 +804,7 @@ def purge(session_id: str) -> dict | None:
     deleting the chat again — or deleting any other chat — finishes it, so a
     leftover can never be stranded behind a row that is already gone.
 
-    The receipt: `left` is what the owner should know about THIS chat — a copy
+    The receipt: `left` is what the user should know about THIS chat — a copy
     Rigma does not own, a store that failed — and is empty when everything
     went, so a UI shows it only when it says something. `unattributed` is
     older data no chat is recorded on (it may or may not be this one's): kept,
@@ -850,7 +847,7 @@ def _purge(session_id: str) -> dict | None:
     failed: list[str] = []
     # a chat with nothing in it never reached the engine: erasing a slot of
     # unknown occupant for it (`rigma chat` then exit, an unused "New chat")
-    # would cost the owner a re-prefill, and deleting the unattributed dumps
+    # would cost the user a re-prefill, and deleting the unattributed dumps
     # would throw away their restore — both for nothing
     said = resuming or bool(s.get("messages") or s.get("archive")
                             or s.get("digest"))
@@ -924,8 +921,8 @@ def _prefix_keys_for(session: dict, fps: set[str]) -> set[str]:
 
 def _purge_engine_cache(session: dict, removed: dict, unattributed: list,
                         failed: list) -> None:
-    """The engine-state dumps on disk that hold this conversation (owner
-    request 2026-11-02, permanent delete): prefix snapshots are gigabytes of
+    """The engine-state dumps on disk that hold this conversation (permanent
+    delete): prefix snapshots are gigabytes of
     the model's computed state for the chat, readable back into an engine."""
     from . import kvcache, prefixcache
     from . import state as st
@@ -949,7 +946,7 @@ def _purge_engine_cache(session: dict, removed: dict, unattributed: list,
 
 def _purge_tool_output(session_id: str, removed: dict, unattributed: list,
                        failed: list) -> None:
-    """What the chat's tools left on disk (owner request 2026-11-02, permanent
+    """What the chat's tools left on disk (permanent
     delete): undo snapshots hold the text its writes replaced, spilled results
     and MCP artifacts are its tools' output. Whatever predates attribution is
     kept and named, never guessed at."""
@@ -978,15 +975,15 @@ def _purge_tool_output(session_id: str, removed: dict, unattributed: list,
 
 
 def _purge_harness_state(session: dict, removed: dict, left: list) -> None:
-    """An external agent backend's hold on the chat (owner request 2026-11-02,
-    permanent delete).
+    """An external agent backend's hold on the chat (permanent
+    delete).
 
     Rigma keeps no per-chat file for either backend: the mapping to the
     backend's own session is `harness_sessions` on the row, gone with it. What
     is left is the backends' OWN state, in their own formats — DSH's runner
     process (stopped here) and their stores on disk, which Rigma does not edit:
     it would be writing a third-party database it does not understand. So the
-    receipt says where they are, for the owner to clear with the tool itself.
+    receipt says where they are, for the user to clear with the tool itself.
     """
     from . import harness_dsh, harness_mcode
     sid = session["id"]
@@ -1012,7 +1009,7 @@ def _note_run(session: dict, left: list) -> None:
     """A run this chat drove is its own record — listed on the Runs page, with
     its mission, plan and progress log — and is not deleted with the chat. It
     still holds the chat's words, so the receipt names it rather than letting
-    "deleted" read as "everything went" (owner request 2026-11-02)."""
+    "deleted" read as "everything went" (permanent delete)."""
     from . import runs
     rid = str(session.get("run_id") or "")
     if not rid:
@@ -1027,15 +1024,15 @@ def _note_run(session: dict, left: list) -> None:
 
 
 def _purge_engine_slots(session_id: str, removed: dict, left: list) -> None:
-    """Erase the chat from the RUNNING engine's memory (owner request
-    2026-11-02, permanent delete).
+    """Erase the chat from the RUNNING engine's memory (permanent
+    delete).
 
     Slot 1 always: titles, compaction and delegate saw this chat's text there,
     and it holds nothing worth keeping. Slot 0 when this chat may be what it
     holds — it was the last chat served there by this engine process, or
     nobody knows (a request llama-server routed itself, or no turn since the
     engine started) — but NOT when another chat is known to be resident:
-    erasing that would cost the owner a multi-minute re-prefill for nothing.
+    erasing that would cost the user a multi-minute re-prefill for nothing.
     An engine that is down or refuses is reported, never fatal: the delete
     already happened."""
     from . import kvcache
@@ -1065,7 +1062,7 @@ def _purge_engine_slots(session_id: str, removed: dict, left: list) -> None:
 
 def delete(session_id: str) -> bool:
     """True when the chat existed. Every delete is the permanent purge above
-    (owner request 2026-11-02); this is its yes/no for callers that only need
+    (permanent delete); this is its yes/no for callers that only need
     that."""
     return purge(session_id) is not None
 
@@ -1187,7 +1184,7 @@ def build_messages(session: dict, default_prompt: str = "",
     # Qwen3.6's agent guidance — with preserve_thinking the model stops
     # re-deriving its plan every turn. Only the last few turns' worth, capped,
     # so carried thinking never bloats the window.
-    # Back to runs only, after shipping it for chats cost the owner most of
+    # Back to runs only, after shipping it for chats cost the user most of
     # their speed (2026-08-28).
     #
     # The four-turn window SLIDES. Every turn drops the oldest carried block and
@@ -1310,7 +1307,6 @@ def _safe_params(raw: dict, source: str = "") -> dict:
         try:
             out.update(validate_params({key: value}))
         except ValueError as e:
-            # AUDIT F3: docs/audit-2026-09-04-full.md
             # Stored junk still never blocks a chat turn — but a model card's
             # default is deliberately authored, and dropping one in silence is
             # what hid dry_allowed_length=16 for weeks while DRY ran at the
@@ -1364,7 +1360,7 @@ def duplicate(session_id: str) -> dict | None:
 def _as_text(value) -> str:
     """The str `export_markdown`'s join needs, whatever the stored JSON holds.
 
-    AUDIT 01-3: a session written before the write guard can hold a null, a
+    A session written before the write guard can hold a null, a
     dict or an int where the schema says string — the export used to raise
     `TypeError` on exactly that, so a chat became permanently unexportable.
     Coerce instead of raising; the guard stops new ones at the write.
@@ -1401,7 +1397,6 @@ def export_markdown(session: dict) -> str:
                           _as_text(m["thinking"]), "", "</details>", ""])
         lines.extend([content, ""])
 
-    # AUDIT F6: docs/audit-2026-09-04-full.md
     # After any compaction `messages` holds only the tail, so exporting it
     # alone handed back the last handful of turns of a 200-turn manuscript
     # with no marker that the rest ever existed. `archive` is chronological

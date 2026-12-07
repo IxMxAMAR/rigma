@@ -43,8 +43,8 @@ def test_proxy_get_and_streaming_post(upstream):
     # A RAW body, deliberately: the passthrough guarantee is BYTE-for-byte, and
     # `json={"x": 1}` only proved what the TEST CLIENT's serializer emits. That
     # changed between starlette/httpx versions (compact vs `{"x": 1}`) and broke
-    # this test with the proxy itself untouched — found by the CI `floors` job
-    # (AUDIT F61). Spaces and all, the engine must see exactly these bytes.
+    # this test with the proxy itself untouched — caught by the CI `floors` job.
+    # Spaces and all, the engine must see exactly these bytes.
     raw = b'{"x":1, "pad" : "  keep   the   spacing  "}'
     r = client.post("/v1/chat/completions", content=raw,
                     headers={"content-type": "application/json"})
@@ -54,7 +54,7 @@ def test_proxy_get_and_streaming_post(upstream):
 
 def test_proxy_applies_tool_params_only_when_tools_are_present(
         upstream, tmp_path, monkeypatch):
-    """B7: the passthrough stays byte-for-byte unless the request carries
+    """The passthrough stays byte-for-byte unless the request carries
     `tools`. When it does, the tool-call parameter layer (model card <
     RUN_PARAMS < caller) is applied, because at the engine's stock ~0.8 an
     IQ-quant model's call SYNTAX drifts and the strict parser misses it. The
@@ -92,7 +92,7 @@ def test_proxy_applies_tool_params_only_when_tools_are_present(
 
 def test_proxy_ignores_a_tools_field_that_is_not_a_nonempty_list(
         upstream, tmp_path, monkeypatch):
-    """B7d: `tools` was checked for TRUTHINESS, so any non-empty non-list value
+    """`tools` was checked for TRUTHINESS, so any non-empty non-list value
     ("abc", {"a": 1}, 1, true) took the merge path and the engine received
     re-serialised JSON instead of the caller's exact bytes. Only a non-empty
     LIST is a tool request; everything else keeps the byte-identical
@@ -111,7 +111,7 @@ def test_proxy_ignores_a_tools_field_that_is_not_a_nonempty_list(
 
 
 def test_v1_passthrough_engine_down_is_openai_502(tmp_path, monkeypatch):
-    """01-4: a dead engine must not surface as Starlette's plain-text 500 —
+    """A dead engine must not surface as Starlette's plain-text 500 —
     every OpenAI client parses the body as JSON and then reports a decode
     error, telling the user their client is broken instead of the engine."""
     monkeypatch.setenv("RIGMA_HOME", str(tmp_path))
@@ -135,7 +135,7 @@ def test_root_serves_html(upstream):
 
 
 def test_rizz_serves_real_legacy_chat_ui(upstream):
-    # the complete legacy app moved to /rizz (owner cutover 2026-07-21);
+    # the complete legacy app moved to /rizz (cutover 2026-07-21);
     # the point of this test is unchanged — the REAL app, not the fallback
     client = TestClient(build_app(upstream_port=upstream))
     body = client.get("/rizz").text

@@ -1,6 +1,6 @@
 """A lost bind race reports the port, not a traceback.
 
-AUDIT F16-3: the pre-check (`_port_holder`) and uvicorn's bind are separate, so
+The pre-check (`_port_holder`) and uvicorn's bind are separate, so
 another process can take the port in between. `uvicorn.run` then raises OSError
 ("address already in use") or SystemExit, and neither `up` nor its `finally`
 caught it.
@@ -120,7 +120,7 @@ def test_run_ui_binds_the_host_it_is_given(monkeypatch):
     monkeypatch.setattr(uvicorn, "run", lambda app, **kw: got.update(kw))
     serve.run_ui(11500, 11499, "0.0.0.0")
     assert got == {"host": "0.0.0.0", "port": 11500, "log_level": "warning"}
-    # the request guard is told the bind too (REVIEW-2026-11 serve-security-3)
+    # The request guard is told the bind too
     assert built == {"host": "0.0.0.0"}
 
 

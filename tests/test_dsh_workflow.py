@@ -1,4 +1,4 @@
-"""R6-WORKFLOW: programmatic tool calling reached the UI as a bare string.
+"""Programmatic tool calling reached the UI as a bare string.
 
 THE DEFECT THIS PINS, and it was an ACCIDENT rather than a decision. `tool-workflow/*`
 was not in the runner's `_STATE_EVENTS`, so it fell through to the notice path — which
@@ -81,7 +81,7 @@ def test_the_agent_payload_keeps_label_and_seq():
 
 def test_serve_has_an_arm_for_the_workflow_name():
     """The runner is only hop one of three. Without an arm here the state event reaches
-    `serve.py` and is dropped, which is the failure mode the R6-DRIFT guard exists for
+    `serve.py` and is dropped, which is the failure mode the drift guard exists for
     — and this test is the same check applied to a name the guard was not told about."""
     src = inspect.getsource(serve.build_app)
     assert '_ev.startswith("tool-workflow/")' in src, (

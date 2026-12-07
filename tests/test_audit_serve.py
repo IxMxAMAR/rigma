@@ -1,4 +1,4 @@
-"""The HTTP/turn-layer findings of the 2026-09-04 audit.
+"""HTTP/turn-layer regressions.
 
 Every test here reproduces a specific way the server lost work, blocked the
 event loop, killed a healthy run, or answered a request it should have
@@ -28,7 +28,7 @@ from rigma.serve import build_app
 BASE = "http://127.0.0.1:11500"
 
 
-# --- AUDIT F01-1: the rebinding guard was a prefix test -----------------------
+# --- the rebinding guard was a prefix test -----------------------
 def test_a_host_that_merely_starts_with_127_is_not_loopback():
     # A publishable name an attacker can point at 127.0.0.1. The guard used
     # `h.startswith("127.")`, so every one of these was treated as the local UI.
@@ -100,7 +100,7 @@ def test_a_private_literal_host_is_admitted_without_any_server():
 
 
 def test_a_loopback_desktop_bind_admits_no_private_literal_host():
-    # REVIEW-2026-11 serve-security-3: the private-literal rule exists for a
+    # The private-literal rule exists for a
     # container behind a proxy that rewrites Host. A desktop bound to loopback
     # has no such proxy, so there it only widened what the guard admits.
     for h in ("192.168.1.9:11500", "10.0.0.1", "100.65.31.217:11500",
@@ -118,7 +118,7 @@ _POD = "https://abc123-11500.proxy.runpod.net"
 
 
 def test_a_proxied_same_origin_post_is_admitted():
-    # REVIEW-2026-11 serve-security-2: Runpod's edge rewrites Host to the pod's
+    # Runpod's edge rewrites Host to the pod's
     # CGNAT address but leaves Origin as the public URL, so every POST from the
     # page was refused as cross-origin. Sec-Fetch-Site is set by the browser
     # and cannot be forged by a page, so it proves the request is same-origin.
@@ -204,7 +204,7 @@ class Engine(BaseHTTPRequestHandler):
                     time.sleep(Engine.stream_delay)
             self.wfile.write(b"data: [DONE]\n\n")
         except (BrokenPipeError, ConnectionResetError, OSError):
-            pass          # the client hung up: exactly what F7 is about
+            pass          # the client hung up: exactly what this test is about
 
     def log_message(self, *a):
         pass
@@ -370,7 +370,7 @@ def _seed(client, n, run=False):
 
 
 # --------------------------------------------------------------------------
-# F39 — no Host / Origin check
+# No Host / Origin check
 
 
 def test_a_page_the_owner_visits_cannot_drive_a_body_less_post(home, engine):
@@ -408,7 +408,7 @@ def test_the_apps_own_page_is_untouched(home, engine):
                headers={"Origin": BASE, "Referer": BASE + "/"})
     assert r.status_code == 200 and "[DONE]" in r.text
     assert sessions.load(sid)["messages"][-1]["content"] == "ok"
-    # localhost is the other address the owner types
+    # localhost is the other address a user types
     c2 = TestClient(build_app(upstream_port=engine.port),
                     base_url="http://localhost:11500")
     assert c2.get("/api/sessions").status_code == 200
@@ -474,7 +474,7 @@ def _asgi_upload(app, declared: int, body: bytes) -> dict:
 
 
 # --------------------------------------------------------------------------
-# F4 — compaction destroyed anything written while it ran
+# Compaction destroyed anything written while it ran
 
 
 def test_compaction_keeps_a_turn_that_landed_while_it_folded(home, engine):
@@ -529,7 +529,7 @@ def test_compact_is_refused_while_the_chat_is_streaming(home, engine):
 
 
 # --------------------------------------------------------------------------
-# F5 — the archive cap destroyed the oldest prose
+# The archive cap destroyed the oldest prose
 
 
 def test_a_chats_archive_is_never_trimmed(home, engine):
@@ -582,7 +582,7 @@ def test_the_spill_refuses_a_hostile_session_id(home):
 
 
 # --------------------------------------------------------------------------
-# F7 — a refresh mid-generation lost the whole reply
+# A refresh mid-generation lost the whole reply
 
 
 def test_a_disconnect_mid_generation_keeps_what_was_generated(home, engine):
@@ -657,7 +657,7 @@ def test_a_finished_turn_leaves_no_partial_behind(home, engine):
 
 def test_a_turn_that_cannot_be_saved_is_not_reported_as_saved(
         home, engine, monkeypatch, caplog):
-    """A1: if every persist attempt loses the CAS race, the finished reply is
+    """If every persist attempt loses the CAS race, the finished reply is
     not in the store. `alive` started True and was only ever assigned on
     SUCCESS, so exhaustion left it True and the turn was treated as saved —
     silently, with the reply living only in whatever partial happened to have
@@ -693,7 +693,7 @@ def test_a_turn_that_cannot_be_saved_is_not_reported_as_saved(
 
 def test_an_unsaved_turn_must_not_compact_over_a_concurrent_writer(
         home, engine):
-    """DR3 (A1): the `not saved` branch fell through into post-save housekeeping
+    """The `not saved` branch fell through into post-save housekeeping
     that assumes `s` IS the store. `s.update(out)` never ran, so `s["messages"]`
     is the pre-turn snapshot plus this turn — and the concurrent writer whose
     saves beat the three CAS attempts is exactly the difference. `_compact`
@@ -701,7 +701,7 @@ def test_an_unsaved_turn_must_not_compact_over_a_concurrent_writer(
     messages are dropped from the store, and `_mfresh["messages"] = masked` in
     the run path writes the stale list over them outright.
 
-    The owner's need: a second writer's messages must SURVIVE a turn that could
+    The need: a second writer's messages must SURVIVE a turn that could
     not be saved. Staleness is real here (a genuine concurrent write, not a fake
     rev on a 2-message chat) and the auto-compact threshold is genuinely
     crossed, so the compaction path is reached with a stale `s`."""
@@ -774,12 +774,12 @@ def test_an_unsaved_turn_must_not_compact_over_a_concurrent_writer(
 
 def test_the_unsaved_reply_is_held_when_the_first_checkpoint_loses(
         home, engine):
-    """DR3 secondary: the fallback was ONE forced checkpoint, and
+    """The fallback was ONE forced checkpoint, and
     `_write_checkpoint` returns silently on `StaleWriteError` — the same
     contention that just beat three CAS attempts. A competing write landing in
     its load/save window therefore stored the finished reply NOWHERE, and for a
     reply shorter than CHECKPOINT_SECS the periodic checkpoint had never stored
-    it either. The owner's need: the words are held, so a lost final save is
+    it either. The need: the words are held, so a lost final save is
     recoverable instead of silent."""
     _running(ctx=131072)
     Engine.script = [_say("the whole reply")]
@@ -838,7 +838,7 @@ def test_a_partial_never_reaches_the_model(home, engine):
 
 
 # --------------------------------------------------------------------------
-# F10 — /api/server probed the hardware on the event loop, every poll
+# /api/server probed the hardware on the event loop, every poll
 
 
 def test_server_info_probes_off_the_loop_and_only_once_per_poll_burst(
@@ -872,7 +872,7 @@ def test_server_info_probes_off_the_loop_and_only_once_per_poll_burst(
 
 
 # --------------------------------------------------------------------------
-# F11 — one malformed request wedged every engine control
+# One malformed request wedged every engine control
 
 
 def test_a_malformed_backend_does_not_wedge_the_switch_lock(home, engine,
@@ -897,7 +897,7 @@ def test_a_malformed_backend_does_not_wedge_the_switch_lock(home, engine,
 
 
 # --------------------------------------------------------------------------
-# F12 — in-run compaction was policed by a watchdog it could not satisfy
+# In-run compaction was policed by a watchdog it could not satisfy
 
 
 def test_compaction_heartbeats_so_the_watchdog_measures_the_engine(
@@ -922,7 +922,7 @@ def test_compaction_heartbeats_so_the_watchdog_measures_the_engine(
 
 
 # --------------------------------------------------------------------------
-# F13 — the KV prefix restore blocked the event loop for seconds
+# The KV prefix restore blocked the event loop for seconds
 
 
 def test_prefix_warm_and_snapshot_run_off_the_event_loop(home, engine,
@@ -952,7 +952,7 @@ def test_prefix_warm_and_snapshot_run_off_the_event_loop(home, engine,
 
 def test_a_snapshot_is_not_skipped_after_the_engine_was_replaced(
         monkeypatch, tmp_path):
-    """AUDIT 02-2: `warm_key` asserts what the LIVE engine's slot 0 holds.
+    """`warm_key` asserts what the LIVE engine's slot 0 holds.
 
     It used to be the bare prefix key, so after a switch away and back — a new
     engine process with an empty slot 0 — the matching snapshot on disk was
@@ -1006,7 +1006,7 @@ def test_a_snapshot_is_not_skipped_after_the_engine_was_replaced(
 
 def test_a_long_chat_does_not_suppress_a_new_chats_snapshot(monkeypatch,
                                                             tmp_path):
-    """AUDIT 02-5: the growth heuristic used ONE process-wide `last_point`.
+    """The growth heuristic used ONE process-wide `last_point`.
 
     A 60-message/60K-token chat A therefore made a new chat B that had grown
     past the snapshot floor but not past A look like it had not grown at all
@@ -1055,7 +1055,7 @@ def test_a_long_chat_does_not_suppress_a_new_chats_snapshot(monkeypatch,
 
 
 # --------------------------------------------------------------------------
-# F14 — idle auto-unload killed the engine under a running job
+# Idle auto-unload killed the engine under a running job
 
 
 def test_idle_unload_never_fires_while_a_turn_is_streaming(home, engine,
@@ -1110,7 +1110,7 @@ def test_idle_unload_never_fires_while_a_turn_is_streaming(home, engine,
 
 def test_a_failed_idle_unload_is_logged_and_leaves_the_engine_loaded(
         home, engine, monkeypatch, caplog):
-    """A9: the poller's unload sat under `except Exception: pass`, so a failed
+    """The poller's unload sat under `except Exception: pass`, so a failed
     unload left the card occupied and nothing said why. The failure must be
     logged with its reason, and the idle state left exactly as it was —
     `perform_unload` records `unloaded=True` only on success, so a raise must
@@ -1154,7 +1154,7 @@ def test_a_failed_idle_unload_is_logged_and_leaves_the_engine_loaded(
 
 
 # --------------------------------------------------------------------------
-# F15 — steering a run was confirmed to the user and then discarded
+# Steering a run was confirmed to the user and then discarded
 
 
 def test_steering_survives_the_loop_writing_its_snapshot_back(home):
@@ -1193,7 +1193,7 @@ def test_a_consumed_steer_entry_is_not_resurrected(home):
 
 
 # --------------------------------------------------------------------------
-# F32 — the delegate helper could run any tool, invisibly
+# The delegate helper could run any tool, invisibly
 
 
 def test_the_delegate_helper_cannot_run_a_tool_it_was_never_offered(
@@ -1316,7 +1316,7 @@ def test_the_compaction_fold_asks_for_no_thinking(home, engine):
 
 def test_no_more_than_two_delegates_run_at_once(home, engine):
     """The model fired 10 delegates in one round; all of them queued on the one
-    aux slot at once (owner request 2026-11-18: two at a time)."""
+    aux slot at once (2026-11-18: two at a time)."""
     _running()
     Engine.script = [
         [{"choices": [{"delta": {"tool_calls": [
@@ -1349,7 +1349,7 @@ def test_no_more_than_two_delegates_run_at_once(home, engine):
 
 
 # --------------------------------------------------------------------------
-# F47 — auto-compaction could stop working and say nothing
+# Auto-compaction could stop working and say nothing
 
 
 def test_auto_compact_failure_is_logged_and_announced(home, engine, caplog):
@@ -1374,7 +1374,7 @@ def test_auto_compact_failure_is_logged_and_announced(home, engine, caplog):
 
 
 # --------------------------------------------------------------------------
-# F53 — the end-of-turn write put a mid-turn SETTINGS change back
+# The end-of-turn write put a mid-turn SETTINGS change back
 
 
 def test_every_field_the_patch_endpoint_accepts_survives_a_turn():
@@ -1400,7 +1400,7 @@ def test_a_setting_changed_mid_turn_is_not_reverted(home, engine, monkeypatch):
     turn's own end-of-turn write must not put it back.
 
     `allow_code` is the one that matters: a user switching code access OFF
-    mid-reply had it switched back on when the reply finished (audit F53). The
+    mid-reply had it switched back on when the reply finished. The
     write lands in the window between the turn's snapshot and its end-of-turn
     merge, which is the only window where it can be lost — the titler runs
     AFTER the merge, so hooking that instead would prove nothing.
@@ -1476,13 +1476,13 @@ def test_a_turn_says_which_backend_drove_it(home, engine):
 
 
 # --------------------------------------------------------------------------
-# F36 — eager tool tasks outlived the consumer that started them
+# Eager tool tasks outlived the consumer that started them
 
 
 def test_abandon_tasks_cancels_pending_and_swallows_every_result():
     """`_abandon_tasks` is the mechanism; it must cancel what is pending and
     retrieve what is done, so nothing surfaces later as "Task exception was
-    never retrieved" (AUDIT F36)."""
+    never retrieved"."""
     import asyncio
 
     async def main():
@@ -1514,7 +1514,7 @@ def test_a_disconnect_cancels_the_rounds_eager_tool_tasks(home, engine,
     """GeneratorExit / CancelledError are BaseException subclasses, so the
     `if failed:` branch that cancelled eager tool tasks never saw a tab refresh
     or a sleeping laptop — leaving an orphaned `delegate` sub-loop posting to
-    the engine's aux slot for up to 5 hops at 240s each (AUDIT F36).
+    the engine's aux slot for up to 5 hops at 240s each.
 
     The disconnect is armed from INSIDE the delegate's aux request, so it lands
     while that eagerly started task is still pending rather than at some
@@ -1550,14 +1550,14 @@ def test_a_disconnect_cancels_the_rounds_eager_tool_tasks(home, engine,
 
 def test_a_disconnect_stops_an_external_agent_and_keeps_the_partial_reply(
         home, engine, monkeypatch):
-    """AUDIT 02-4: `_external_turn` had no try/finally.
+    """`_external_turn` had no try/finally.
 
     A client disconnect throws GeneratorExit / CancelledError at its current
     `yield`, which unwound straight past `await task` and the save. Nothing set
     the adapter's `cancel`, so the harness subprocess — and every subagent it
     owns — kept running and billing against Rigma's /v1 while its events piled
-    into a queue with no consumer. The native loop already had this teardown
-    (AUDIT F7); the external path did not.
+    into a queue with no consumer. The native loop already had this teardown;
+    the external path did not.
     """
     import asyncio
 
@@ -1611,7 +1611,7 @@ def test_a_disconnect_stops_an_external_agent_and_keeps_the_partial_reply(
 
 
 # --------------------------------------------------------------------------
-# R3-CHAT-3 — a chat already over the window could never compact itself
+# A chat already over the window could never compact itself
 
 
 def test_a_chat_over_the_window_compacts_before_sending(home, engine):
@@ -1655,7 +1655,7 @@ def test_a_short_chat_is_not_compacted_before_sending(home, engine):
 
 
 # --------------------------------------------------------------------------
-# R3-CHAT-2 — nothing watched for a model repeating itself
+# Nothing watched for a model repeating itself
 
 
 def test_a_repeated_identical_call_stops_the_turn(home, engine):

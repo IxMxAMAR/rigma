@@ -78,13 +78,12 @@ function Thinking({ text, live }: { text: string; live: boolean }) {
     if (el && live && stick.current) el.scrollTop = el.scrollHeight;
   }, [text, live, open]);
   if (!text) return null;
-  // THIS BLOCK USED TO FOLD ITSELF AWAY MID-TURN (owner report 2026-10-23:
-  // "the chat was progressing when the model's thinking block just vanished, so
-  // I don't know if it's processing"). `live` was derived from `turn.text === ""`,
-  // so the first answer token flipped it false and an effect collapsed the panel
-  // the reader was watching. On a multi-round turn — answer text, a tool call,
-  // then more reasoning — that is every round after the first, and the turn
-  // looked finished while it was still working.
+  // This block used to fold itself away mid-turn, so the chat looked stalled
+  // while the model was still working. `live` was derived from
+  // `turn.text === ""`, so the first answer token flipped it false and an effect
+  // collapsed the panel the reader was watching. On a multi-round turn — answer
+  // text, a tool call, then more reasoning — that is every round after the
+  // first, and the turn looked finished while it was still working.
   //
   // A live turn's reasoning now stays open for as long as the turn runs. It is
   // only ever collapsed when it is a RECORD rather than a feed, which is the
@@ -135,8 +134,8 @@ function Bubble({ m, tailNotice }: { m: ChatMessage; tailNotice?: string }) {
           .filter((p) => p.type === "text")
           .map((p) => String(p.text ?? ""))
           .join(" ");
-  // attached images render as real thumbnails, not a "[image]" placeholder
-  // (owner report 2026-07-21) — the data URIs are right there in the parts
+  // attached images render as real thumbnails, not a "[image]" placeholder:
+  // the data URIs are right there in the parts
   const images =
     typeof m.content === "string"
       ? []
@@ -155,8 +154,8 @@ function Bubble({ m, tailNotice }: { m: ChatMessage; tailNotice?: string }) {
       </div>
     );
   // finished turns keep their tool chips: the trace is persisted precisely
-  // so it can re-render (chips used to vanish the moment a reply completed —
-  // owner assumed it was a design choice; it was a v2 parity gap)
+  // so it can re-render (chips used to vanish the moment a reply completed,
+  // which was a v2 parity gap)
   const trace = (!isUser && m.tool_trace) || [];
   return (
     <div className={isUser ? "flex justify-end" : ""}>
@@ -170,9 +169,8 @@ function Bubble({ m, tailNotice }: { m: ChatMessage; tailNotice?: string }) {
         {/* The reasoning a finished reply was produced from. The server has
             always persisted it (`thinking` on the assistant message) and the
             transcript never drew it, so it disappeared the instant the turn
-            completed — the second half of the owner's 2026-10-23 report, where
-            the block "just vanished". Collapsed by default: it is the working
-            out, not the answer, and it can be thousands of words. */}
+            completed. Collapsed by default: it is the working out, not the
+            answer, and it can be thousands of words. */}
         {!isUser && m.thinking && (
           <div className="mb-2">
             <Thinking text={m.thinking} live={false} />
@@ -230,7 +228,7 @@ function Bubble({ m, tailNotice }: { m: ChatMessage; tailNotice?: string }) {
             <HarnessBadge name={m.harness} label={m.harness_label} />
           </div>
         )}
-        {/* D3b: the tail of a reloaded transcript may be a mid-turn CHECKPOINT,
+        {/* The tail of a reloaded transcript may be a mid-turn CHECKPOINT,
             and the server's own notice on it says "interrupted". While the
             session is still `streaming` that sentence is false, so the tail's
             sentence is passed in. `undefined` (not "") leaves an ordinary
@@ -274,7 +272,7 @@ function MessageActions({ m }: { m: ChatMessage }) {
 }
 
 function Working({ label }: { label: string }) {
-  // a hairline "…" was invisible on a 2K screen (owner report 2026-07-21):
+  // a hairline "…" was invisible on a 2K screen:
   // the working state earns a real indicator — dot, words, elapsed time
   const [secs, setSecs] = useState(0);
   useEffect(() => {
@@ -316,7 +314,7 @@ function HarnessBadge({ name, label }: { name: string; label?: string }) {
 }
 
 function LiveTurn({ turn }: { turn: StreamingTurn }) {
-  // R6-ACP-APPROVE: the one place an approval can be ANSWERED. Read here rather than
+  // The one place an approval can be ANSWERED. Read here rather than
   // passed down, so the handler always names the chat actually on screen — a stale
   // closure over a previous id would send the answer to the wrong turn.
   //
@@ -329,14 +327,14 @@ function LiveTurn({ turn }: { turn: StreamingTurn }) {
     const sid = useChat.getState().currentId;
     if (!sid) return;
     try {
-      // B4: exactly one of the two shapes. The route refuses a question answered
+      // Exactly one of the two shapes. The route refuses a question answered
       // with `allow` (409) and a permission answered with an object, so the choice
       // is made here from what the card submitted rather than by sending both.
       await api.answerApproval(sid, answer !== undefined
         ? { requestId, answer } : { allow, requestId });
     } catch (e) {
       const status = apiStatus(e);
-      // B4b/OD-12: a 409 on a QUESTION is the server saying it is no longer
+      // A 409 on a QUESTION is the server saying it is no longer
       // waiting on it — the window closed, or it was already answered. Fold the
       // row terminal (the same state an expiry event produces) so the dead form
       // stops being clickable, and say so rather than repeating the wire's own
@@ -350,7 +348,7 @@ function LiveTurn({ turn }: { turn: StreamingTurn }) {
     }
   }, []);
 
-  // R6-ACP-CONTROL-ROW: a per-row control action on the LIVE turn.
+  // A per-row control action on the LIVE turn.
   //
   // Live only, and that is the whole point of passing it here rather than to every
   // `AgentState`: a durable turn's queue and delegation tree are HISTORY, and the ids in
@@ -373,7 +371,7 @@ function LiveTurn({ turn }: { turn: StreamingTurn }) {
     }
   }, []);
 
-  // B6c: run a command the BACKEND advertised.
+  // Run a command the BACKEND advertised.
   //
   // Straight to `send()`, NOT through the composer: the invocation is a
   // `session/prompt` whose text is the command, and `parseSlash` knows only
@@ -385,8 +383,7 @@ function LiveTurn({ turn }: { turn: StreamingTurn }) {
   // surfaced through the chat's notice line instead of being swallowed, because
   // a click that does nothing is indistinguishable from a broken button. (The
   // server would queue a new prompt behind the running reply — serve.py:5017 —
-  // but the store's one-turn-at-a-time guard stops it before the request; see
-  // the B6c report.)
+  // but the store's one-turn-at-a-time guard stops it before the request.)
   const runCommand = useCallback((name: string) => {
     void useChat.getState().send(commandPrompt(name)).then((ok) => {
       if (!ok) {
@@ -427,7 +424,7 @@ function LiveTurn({ turn }: { turn: StreamingTurn }) {
           by the model: its goal, its todo list, whether it is in plan mode,
           the subagents it started, and what the step cost. Rendered above the
           reply because it is the context the reply is happening in. */}
-      {/* R6-ACP-APPROVE: the one place an approval can be ANSWERED. Declared here,
+      {/* The one place an approval can be ANSWERED. Declared here,
           where the panel that draws the buttons is rendered, and it reads the CURRENT
           session at click time — a stale closure over a previous id would send the
           answer to the wrong turn.
@@ -530,13 +527,13 @@ function LiveTurn({ turn }: { turn: StreamingTurn }) {
   );
 }
 
-// UIUX-22: which of the user's own documents a grounded answer came from.
+// Which of the user's own documents a grounded answer came from.
 //
 // This is the whole value of grounding a private corpus — "which file said
 // this?" — and it was the one thing the reader could not get: the sidecar
 // returned citations on every /ask, the tool folded them into the MODEL's text as
 // a "sources: …" line, and the streaming pipeline had no citations branch at all
-// (deleted by F11-12 for want of a producer). The model could see the sources;
+// (deleted for want of a producer). The model could see the sources;
 // the person deciding whether to trust the answer could not.
 //
 // A disclosure rather than a chip list, because a passage excerpt is long and
@@ -571,9 +568,8 @@ function Sources({ rows }: { rows: Source[] }) {
   );
 }
 
-// AUDIT F49: docs/audit-2026-09-04-full.md — the reason a turn failed used to
-// live on the streaming object, which the end-of-turn reload destroys. On a
-// 3-second engine error the screen was left reading as if the model had simply
+// The reason a turn failed used to live on the streaming object, which the
+// end-of-turn reload destroys. On a 3-second engine error the screen was left reading as if the model had simply
 // chosen not to answer. It now outlives the turn and says so here.
 function TurnError({ text, onClose }: { text: string; onClose: () => void }) {
   return (
@@ -600,7 +596,7 @@ export function greeting(hour: number): string {
 export default function Transcript() {
   const messages = useChat((s) => s.messages);
   const streaming = useChat(selectStreaming);
-  // D3b: is the SERVER still generating this chat? Not `streaming`, which only
+  // Is the SERVER still generating this chat? Not `streaming`, which only
   // knows about turns this tab started — that is the whole defect.
   const remote = useChat((s) =>
     s.currentId ? s.remoteStreaming[s.currentId] === true : false);
@@ -612,7 +608,7 @@ export default function Transcript() {
   const endRef = useRef<HTMLDivElement>(null);
   const stick = useRef(true);
 
-  // D3b: while the server is generating, re-read the transcript on a bounded
+  // While the server is generating, re-read the transcript on a bounded
   // timer so the reloaded chat catches each 20 s checkpoint and stops the moment
   // the turn ends. The interval is shorter than `CHECKPOINT_SECS` so a finished
   // turn is noticed within one checkpoint, and it is torn down on a chat switch
@@ -636,7 +632,7 @@ export default function Transcript() {
   // The sentence for the tail, and whether the chat is live. See `reattach.ts`.
   const tail = liveTail(messages, remote);
 
-  // R5-PERSIST: the stored durable state for the chat on screen. Read here rather
+  // The stored durable state for the chat on screen. Read here rather
   // than passed down so the panel and the transcript cannot disagree about which
   // chat they are describing — the same reason `messages` is read here.
   const saved = useChat((s) => (currentId ? s.savedAgent[currentId] : undefined));
@@ -645,7 +641,7 @@ export default function Transcript() {
   // field names are reconciled. `undefined` for no goal, which AgentState treats
   // the same as null.
   const durableGoal = saved?.goal ? normaliseGoal(saved.goal) : null;
-  // R6-WORKFLOW: a run counts as something to show, so it joins the condition as well
+  // A workflow run counts as something to show, so it joins the condition as well
   // as the payload. Leaving it out of the CONDITION would mean a chat whose only
   // durable state is a workflow rendered no durable panel at all.
   const durable = saved && (durableGoal || (saved.todos?.length ?? 0) > 0 ||
@@ -693,13 +689,13 @@ export default function Transcript() {
           if (m.kind === "tool_result") return null;
           const isLastAssistant =
             abs === messages.length - 1 && m.role === "assistant";
-          // D3b: only the tail checkpoint gets the liveness sentence. `undefined`
+          // Only the tail checkpoint gets the liveness sentence. `undefined`
           // for every other message keeps its own notice untouched.
           const tailNotice =
             abs === messages.length - 1 && m.partial === true
               ? tail.text : undefined;
           return (
-            // (REVIEW-2026-11 frontend-6) per-block UI state (an opened thinking
+            // Per-block UI state (an opened thinking
             // block) belongs to the chat, not to the message's index.
             <div key={`${currentId}:${abs}`} className="group/msg">
               <Bubble m={m} tailNotice={tailNotice} />
@@ -708,7 +704,7 @@ export default function Transcript() {
           );
         })}
         {streaming && <LiveTurn key={currentId} turn={streaming} />}
-        {/* R5-PERSIST: the agent's DURABLE state, shown when no turn is live.
+        {/* The agent's DURABLE state, shown when no turn is live.
             Goals, todos and plan mode outlive the turn that reported them, and the
             panel above is drawn from the turn — so before this, reloading a chat
             lost a goal the agent was still working toward, and the panel silently
@@ -723,7 +719,7 @@ export default function Transcript() {
             goal={durable.goal}
             todos={durable.todos}
             planMode={durable.plan}
-            /* R6-WORKFLOW: restored, UNLIKE the ACP block below, and the difference is
+            /* Workflow runs are restored, UNLIKE the ACP block below, and the difference is
                the point. A queue or a delegation snapshot describes a session that is
                running right now, so restoring one would claim live state that is gone.
                A workflow run is a RECORD of work this conversation already did — the
@@ -733,7 +729,7 @@ export default function Transcript() {
             subagents={[]}
             usage={null}
             governance={EMPTY_GOVERNANCE}
-            /* R6-ACP: the ACP control plane is deliberately NOT restored here,
+            /* The ACP control plane is deliberately NOT restored here,
                and that is a decision rather than an omission. A queue is messages
                waiting for the NEXT turn, a delegation snapshot is live session
                state, and configOptions are the selects in force right now — all

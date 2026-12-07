@@ -1,7 +1,7 @@
-"""Where the embedding model lives (owner report 2026-10-23).
+"""Where the embedding model lives (seen 2026-10-23).
 
 The fastembed cache was `%TEMP%/fastembed_cache`, and %TEMP% is the directory
-Windows empties. The owner's nomic model was gone, retrieval had silently
+Windows empties. The nomic model was gone, retrieval had silently
 dropped to lexical-only, and the only trace was four ERROR lines from fastembed
 about a tar.gz it could not find. A model is not a temporary file.
 
@@ -46,7 +46,7 @@ def test_rigma_home_wins_once_it_has_a_model(monkeypatch, tmp_path):
 
 
 def test_an_empty_cache_dir_does_not_count_as_a_model(monkeypatch, tmp_path):
-    # This is the exact state the owner's machine was in: the folder exists,
+    # This is the exact state an affected machine was in: the folder exists,
     # holds nothing, and used to read as "cached" to anything that only checked
     # the path.
     empty = tmp_path / "temp" / "fastembed_cache"

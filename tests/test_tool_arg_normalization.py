@@ -107,7 +107,7 @@ def test_a_lone_line_number_becomes_a_range():
 # --- the rescue parser --------------------------------------------------------
 
 def test_rescue_reads_a_fenced_json_call():
-    # AUDIT 04-8: the FENCE must be the whole reply. The old test wrapped it in
+    # the FENCE must be the whole reply. The old test wrapped it in
     # "here you go:" prose and expected a rescue; that is exactly the case a
     # quoted example must NOT be executed as a call.
     name, args = tools.rescue_tool_call(
@@ -154,7 +154,7 @@ def test_rescue_reads_the_react_shape():
     assert (name, args) == ("list_directory", {"path": "."})
 
 
-# AUDIT 04-8 + 05-2: every shape used to be matched by a substring ANYWHERE in
+# every shape used to be matched by a substring ANYWHERE in
 # the reply, so prose quoting a call (or a fenced example) was executed as one.
 # A quoted call never reaches the model alone — these must all stay prose.
 @pytest.mark.parametrize("prose", [

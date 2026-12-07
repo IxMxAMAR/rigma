@@ -1,6 +1,6 @@
 """`_port_holder` must see a listener on the WILDCARD address.
 
-AUDIT F16-1: the probe is a bind to 127.0.0.1:port. On Windows that bind
+The probe is a bind to 127.0.0.1:port. On Windows that bind
 succeeds while another process already listens on 0.0.0.0:port (the two
 addresses only overlap when SO_EXCLUSIVEADDRUSE is set), and the psutil fallback
 only ran after a bind failure — so it never ran in the one case it exists for.

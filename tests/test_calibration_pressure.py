@@ -1,6 +1,6 @@
 """A calibration is only valid for the VRAM pressure it was measured under.
 
-Measured 2026-08-21 on the owner's machine, same model, same quant, same engine,
+Measured 2026-08-21 on one machine, same model, same quant, same engine,
 same context — only the desktop's VRAM footprint differed:
 
     desktop 3,955 MiB   ->   9.95 tok/s   (4,107 MiB of the model paged to RAM)

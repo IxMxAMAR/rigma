@@ -6,10 +6,10 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { useChat } from "./chatStore";
 import { EngineCard, GroundingCard, SamplingCard } from "./Sidecar";
 
-// W5F1a residual — the wave-1 D5 call site. D5 extracted the harness disclosure
-// into the pure `HarnessFacts`, but its single call site (`Sidecar.tsx:903`) had
-// no assertion: the wave-2 verifier deleted the line (and its import) and the full
-// suite stayed green at 39 files / 509 tests. `HarnessFacts` is well covered in
+// The harness disclosure call site. The disclosure is extracted into the pure
+// `HarnessFacts`, but its single call site (`Sidecar.tsx:903`) once had no
+// assertion: deleting the line (and its import) left the full suite green at
+// 39 files / 509 tests. `HarnessFacts` is well covered in
 // isolation; what was never covered is that the Sidecar actually draws it.
 //
 // `SamplingCard` owns that call and is not the default export, so it is exported
@@ -110,7 +110,6 @@ describe("the Sidecar's harness card", () => {
 
 describe("the Sidecar's session load", () => {
   it("ignores a slow answer for the chat you already left", async () => {
-    // (REVIEW-2026-11 frontend-2)
     (globalThis as unknown as { IS_REACT_ACT_ENVIRONMENT: boolean })
       .IS_REACT_ACT_ENVIRONMENT = true;
     const container = document.createElement("div");
@@ -197,10 +196,9 @@ describe("the engine card's launch-defaults tooltip", () => {
   });
 });
 
-// OD-3 option 2 (accepted). The credential-`exclude` denylist applies to new
-// indexing only, so an index built before it can still hold credentials. The
-// owner accepted a "rebuild index" button and the decision stays theirs — the
-// rebuild must never fire on its own. These pin the three things that make the
+// The credential-`exclude` denylist applies to new indexing only, so an index
+// built before it can still hold credentials. The rebuild is a user-triggered
+// "rebuild index" button and must never fire on its own. These pin the three things that make the
 // control honest: one POST per click, and the server's 409 / 400 sentence
 // reaching the screen instead of being swallowed (the `r.ok` defect this repo
 // has already fixed twice).

@@ -35,7 +35,7 @@ def _profile(vram=16368):
 
 
 def _bonsai(**over) -> ModelSpec:
-    """The owner's real hybrid: 64 layers, 48 recurrent, PQ2_0 file."""
+    """A real hybrid: 64 layers, 48 recurrent, PQ2_0 file."""
     fields = dict(
         slug="bonsai", family="qwen35", kind="dense", n_layers=64,
         full_attn_layers=16, kv_heads=4, head_dim=256, native_ctx=262144,
@@ -118,9 +118,9 @@ def test_a_recurrent_model_without_ssm_geometry_is_charged_zero_and_says_so():
 
 
 def test_the_budget_table_charges_the_recurrent_state():
-    """A2b: the fit charges RS (A2), but the display-only budget table did not —
+    """The fit charges RS, but the display-only budget table did not —
     so an explorer row could read "fits" (`over_mb` <= 0) while the fit actually
-    offloads a layer. The geometry is the owner's real hybrid, and every constant
+    offloads a layer. The geometry is a real hybrid, and every constant
     comes from the code: 48 recurrent layers of 64, ssm.* from the header,
     multiplied by LAUNCH_PARALLEL."""
     from rigma.resolve import LAUNCH_PARALLEL, _budget_rows, recurrent_state_mb
@@ -151,7 +151,7 @@ def test_the_budget_table_charges_the_recurrent_state():
 
 
 def test_an_unrecognised_recurrent_geometry_is_unknown_not_zero():
-    """A2d: the probe reports `rs_geometry_unknown` for a pure-Mamba header, an
+    """The probe reports `rs_geometry_unknown` for a pure-Mamba header, an
     explicit `attention.recurrent_layers` array, or a partial `ssm.*` set — the
     shapes whose count or buffer it cannot derive. The fit must say so instead of
     charging a confident zero."""
@@ -165,9 +165,9 @@ def test_an_unrecognised_recurrent_geometry_is_unknown_not_zero():
 
 
 def test_the_over_mb_delta_double_rounds_by_less_than_one_mb():
-    """A2e, closed as COSMETIC: no change, and this pins the arithmetic.
+    """Cosmetic: no change, and this pins the arithmetic.
 
-    A2b's verifier measured that the `over_mb` delta reads 300 for a 299.25 MiB
+    The `over_mb` delta reads 300 for a 299.25 MiB
     term. It is double rounding, not a wrong charge. `_budget_rows` reports each
     `over_mb` as `round(exact)`, and the delta differences TWO independently
     rounded numbers, so it carries up to one whole MB of rounding noise on top

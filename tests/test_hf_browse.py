@@ -406,7 +406,7 @@ def test_a_mirror_is_refused_with_the_reason_it_collided(fake_hf, home,
 
 
 # --- an MTP file can be a whole model, not a draft head ----------------------
-# Live 2026-08-19: 0bserverx republished the owner's model with MTP variants
+# Live 2026-08-19: 0bserverx republished a model with MTP variants
 # named RVN-IQ3_M-mtp.gguf, RVN-Q8_0-mtp.gguf and so on — full models with the
 # draft head baked in, 0.4 GB larger than their plain siblings. The name filter
 # treated anything ending in "-mtp.gguf" as a standalone draft head and hid 26

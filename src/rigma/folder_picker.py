@@ -2,13 +2,13 @@
 
 MEASURED 2026-10-05: setting the workspace was a text box and nothing else.
 `frontend-v2/src/WorkspacePanel.tsx:92-99` and `App.tsx:129-142` both hand the
-owner a `placeholder="D:\\Writing"` input, and the repo held no dialog API at
+user a `placeholder="D:\\Writing"` input, and the repo held no dialog API at
 all — no `FolderBrowserDialog`, no `IFileDialog`, no tkinter, no
 `SHBrowseForFolder` — so the only way to point a chat at a folder was to type an
 absolute path from memory.
 
 `IFileOpenDialog` with `FOS_PICKFOLDERS` is Explorer's own picker. The obvious
-alternative is NOT the same dialog: this machine's
+alternative is NOT the same dialog: Windows PowerShell's
 `System.Windows.Forms.FolderBrowserDialog` has no `AutoUpgradeEnabled` property
 (verified by reflection), which is the tell that it is the legacy tree-style
 "Browse for Folder" dialog. The shell picker is COM, so it needs a C# interop
@@ -17,7 +17,7 @@ already sanctions with a timeout.
 
 The dialog is drawn by THIS process on ITS desktop. A server started as a
 service, from session 0, or over SSH has no desktop to draw on, and that is
-reported as a reason rather than as an empty path: "the owner cancelled" and
+reported as a reason rather than as an empty path: "the user cancelled" and
 "there was nobody to ask" must not look identical to the caller.
 """
 from __future__ import annotations
@@ -30,7 +30,7 @@ from typing import NamedTuple
 
 
 class Picked(NamedTuple):
-    """`path` when the owner chose a folder, `cancelled` when they closed the
+    """`path` when the user chose a folder, `cancelled` when they closed the
     dialog, `reason` when no dialog could be shown at all."""
 
     path: str = ""
@@ -147,7 +147,7 @@ exit 3
 
 
 def pick_folder(initial: str = "", *, timeout: float = 300.0) -> Picked:
-    """Show the OS folder picker and return what the owner chose.
+    """Show the OS folder picker and return what the user chose.
 
     Blocking, and for as long as a human takes: every caller must run this off
     the event loop (`asyncio.to_thread`), because the dialog is modal and the
@@ -159,7 +159,7 @@ def pick_folder(initial: str = "", *, timeout: float = 300.0) -> Picked:
     if platform.system() != "Windows":
         return Picked(reason="the native folder picker is Windows-only")
     env = {**os.environ, "RIGMA_PICK_INITIAL": str(initial or "")}
-    # (REVIEW-2026-11 tools-harness-3 / frontend-4) The path arrives as base64
+    # The path arrives as base64
     # of its UTF-8 bytes. Read in the locale code page, `D:\Café` came back as
     # `D:\Caf‚` and was saved as the workspace, and `D:\Müsik` crashed the
     # reader thread into a bogus "exited with code 0". `errors="replace"` keeps

@@ -35,7 +35,7 @@ def test_server_info_fields_and_verdict(tmp_path, monkeypatch, client):
 
 
 def test_server_info_carries_the_sampler_ranges(tmp_path, monkeypatch, client):
-    """AUDIT F11-2: the UI's sampler bounds must come from the validator.
+    """The UI's sampler bounds must come from the validator.
 
     They were re-declared in Sidecar.tsx and drifted — the panel offered a
     repeat_penalty the server 400s and capped temperature below what it takes.
@@ -73,13 +73,13 @@ def test_switch_options_404_when_not_running(client):
     assert client.get("/api/server/switch-options").status_code == 404
 
 
-# --- F51: the engine's load-time decisions must be reachable ------------------
+# --- the engine's load-time decisions must be reachable ------------------
 def test_findings_reads_the_whole_log_not_a_1000_line_tail(tmp_path, monkeypatch,
                                                            client):
     """The warnings `engine_log.findings` exists for land in the FIRST few
     hundred lines of a launch. The endpoint called `log_tail(1000)`, and
     log_tail hard-caps at 1000 lines — so on any session whose log had grown
-    past that the feature reported nothing at all (AUDIT F51)."""
+    past that the feature reported nothing at all."""
     logs = tmp_path / "logs"
     logs.mkdir()
     (logs / "server-1.log").write_text(
@@ -95,7 +95,7 @@ def test_findings_reads_the_whole_log_not_a_1000_line_tail(tmp_path, monkeypatch
 def test_findings_distinguishes_cannot_look_from_found_nothing(
         tmp_path, monkeypatch, client):
     """A read failure returned `{"findings": []}`, which is indistinguishable
-    from "the engine is healthy" (AUDIT F51)."""
+    from "the engine is healthy"."""
     r = client.get("/api/server/findings")     # no logs directory at all
     assert r.status_code == 503
     assert "cannot read the engine log" in r.json()["error"]
@@ -104,7 +104,7 @@ def test_findings_distinguishes_cannot_look_from_found_nothing(
 
 def test_server_info_carries_the_findings_too(tmp_path, monkeypatch, client):
     """Folded into the response the Engine panel already polls, so they arrive
-    with everything else (AUDIT F51)."""
+    with everything else."""
     state.write_state("m", "q", 18500, engine_pid=os.getpid(),
                       ui_pid=os.getpid(), backend="vulkan",
                       use_case="creative", ctx=4096)

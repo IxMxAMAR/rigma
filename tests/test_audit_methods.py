@@ -1,8 +1,8 @@
 """Methods, macros and runs: the failures found in the 2026-09-04 audit.
 
-F42 macro confirm gate judged against a flag the macro itself changes
-F43 one type-confused method file taking down the whole Methods panel
-F40 a URL path parameter interpolated straight into a filename
+- the macro confirm gate judged against a flag the macro itself changes
+- one type-confused method file taking down the whole Methods panel
+- a URL path parameter interpolated straight into a filename
 """
 import json
 from types import SimpleNamespace
@@ -18,7 +18,7 @@ def home(tmp_path, monkeypatch):
     return tmp_path
 
 
-# --- F42: the confirm gate --------------------------------------------------
+# --- the confirm gate --------------------------------------------------
 
 def test_a_settings_step_that_turns_code_on_is_effectful():
     """The roleplay posture ships allow_code off. A macro that flips it back
@@ -70,7 +70,7 @@ def test_the_preview_names_the_elevation_instead_of_saying_read_only():
     assert "code" in line
 
 
-# --- F43: one bad file must not take down the panel -------------------------
+# --- one bad file must not take down the panel -------------------------
 
 # every shape ms.normalize() reaches for with a bare int()/list()/dict()/.items()
 _TYPE_CONFUSED = [
@@ -125,7 +125,7 @@ def test_a_type_confused_draft_file_loads_as_none(home):
     assert method_drafts.load("draft_dead") is None
 
 
-# --- F40: a path parameter is not a filename --------------------------------
+# --- a path parameter is not a filename --------------------------------
 
 _HOSTILE = ("../outside", "..\\outside", "..%5Coutside", "/etc/outside")
 

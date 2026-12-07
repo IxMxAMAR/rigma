@@ -1,13 +1,12 @@
-// R3-VLLM-4: the engine badge's decision, which was the last unwired end.
+// The engine badge's decision.
 //
 // Two silent failure modes, which is why this is a pure function with tests
 // rather than an inline expression:
 //
 //   1. ASSUMING. Records written before the `engine` field existed have none, and
 //      a badge that says "llamacpp" for them is asserting something nobody
-//      recorded — the same class of lie as the silent vLLM fallback this finding
-//      is about.
-//   2. NOT FLAGGING THE CONTRADICTION. A running engine that this machine's own
+//      recorded — the same class of lie as the silent vLLM fallback.
+//   2. NOT FLAGGING THE CONTRADICTION. A running engine that its own
 //      report calls unavailable is a real inconsistency worth looking at, and
 //      rendering it as ordinary hides exactly the thing that matters.
 import { describe, expect, it } from "vitest";

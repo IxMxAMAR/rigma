@@ -1,4 +1,4 @@
-// R6-ACP: mcode's control plane in the panel.
+// mcode's control plane in the panel.
 //
 // WHY THIS FILE EXISTS. `mcode exec` is a projection of ONE turn, so a queue, a
 // delegation tree, the live model/permission selects and a plan review have no
@@ -16,7 +16,7 @@ import { applyEvent, emptyTurn, type StreamingTurn } from "./chatStore";
 const feed = (turn: StreamingTurn, evs: [string, unknown][]) =>
   evs.reduce((t, [event, data]) => applyEvent(t, { event, data }), turn);
 
-describe("R6-ACP: the queue", () => {
+describe("the queue", () => {
   it("replaces the whole list rather than merging it", () => {
     // mcode sends the WHOLE array on every update, so a merge would resurrect a
     // queue item that was just deleted — the same reason `todos` is an assignment.
@@ -43,7 +43,7 @@ describe("R6-ACP: the queue", () => {
   });
 });
 
-describe("R6-ACP: the delegation tree", () => {
+describe("the delegation tree", () => {
   it("stores the snapshot whole", () => {
     const snap = {
       schemaVersion: 1,
@@ -70,7 +70,7 @@ describe("R6-ACP: the delegation tree", () => {
   });
 });
 
-describe("R6-ACP: the live selects", () => {
+describe("the live selects", () => {
   it("replaces the config options", () => {
     const t = feed(emptyTurn(), [
       ["acp_config", { configOptions: [{ id: "permissionMode", currentValue: "auto" }] }],
@@ -80,7 +80,7 @@ describe("R6-ACP: the live selects", () => {
   });
 });
 
-describe("R6-ACP-SETTINGS: the session's modes", () => {
+describe("the session's modes", () => {
   // B6d. `mode_set` is reachable over HTTP and had no UI because the session's
   // `availableModes` never reached a consumer. They ride the SAME `acp_config`
   // event as `configOptions` (one event, two fields), so a field an event did not
@@ -121,7 +121,7 @@ describe("R6-ACP-SETTINGS: the session's modes", () => {
   });
 });
 
-describe("R6-ACP: commands and the plan review", () => {
+describe("commands and the plan review", () => {
   it("stores the advertised commands", () => {
     const t = feed(emptyTurn(), [
       ["acp_commands", { commands: [{ name: "compact", description: "shrink" }] }],
@@ -148,7 +148,7 @@ describe("R6-ACP: commands and the plan review", () => {
   });
 });
 
-describe("R6-ACP: a turn that never spoke ACP is unchanged", () => {
+describe("a turn that never spoke ACP is unchanged", () => {
   it("starts empty and stays empty", () => {
     const t = feed(emptyTurn(), [["text", { delta: "hello" }]]);
     expect(t.acpQueue).toEqual([]);

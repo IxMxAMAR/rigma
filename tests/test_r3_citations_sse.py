@@ -1,9 +1,9 @@
-"""UIUX-22 end to end: the `citations` SSE event actually reaches the client.
+"""The `citations` SSE event actually reaches the client.
 
 `test_r3_citations.py` covers the capture. This covers the half that would fail
 silently: the turn loop reads the context AFTER the round and emits the event. If
 that wiring is wrong the tool still records and the UI still renders nothing —
-which is exactly the state F11-12 found the code in, so it is worth a real turn.
+which is exactly the state the code was once in, so it is worth a real turn.
 """
 import json
 import os

@@ -1,6 +1,6 @@
-"""R3-ENG-2 — decide whether an engine can load a model from the file itself.
+"""Decide whether an engine can load a model from the file itself.
 
-The failure this prevents, reproduced on the owner's machine:
+The failure this prevents, reproduced on a real machine:
 
     gguf_init_from_reader: tensor 'output.weight' has invalid ggml type 142.
                            should be in [0, 42)
@@ -10,7 +10,7 @@ got that. The information needed to predict it was in the model's own tensor tab
 the whole time — `read_tensor_index` already read every tensor's ggml type id (it
 sits between the dims and the offset, so it cannot be skipped) and threw it away.
 
-The type histograms below are VERBATIM from real files on this machine.
+The type histograms below are VERBATIM from real files.
 """
 from __future__ import annotations
 
@@ -213,7 +213,7 @@ def test_a_bad_type_beats_a_good_one():
 # --- the reader that feeds it -------------------------------------------------
 
 def test_the_type_histogram_counts_every_tensor(tmp_path):
-    """R3-ENG-2's enabling change: the ggml type id was already read and discarded.
+    """The enabling change: the ggml type id was already read and discarded.
     Capturing it must not change any other reading."""
     from rigma.gguf_meta import TensorIndex
     idx = TensorIndex(n_tensors=3, params=100, type_counts={0: 2, 142: 1})

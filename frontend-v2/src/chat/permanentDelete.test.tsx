@@ -7,9 +7,9 @@ import { SessionRail } from "./ChatSurface";
 import { useChat } from "./chatStore";
 import { DRAFT_KEY } from "./drafts";
 
-// Owner request 2026-11-02: deleting a chat is permanent. The rail says so
+// Deleting a chat is permanent. The rail says so
 // before it happens, nothing of the chat stays in this browser, and the
-// server's receipt reaches the owner only when it has something to say — a
+// server's receipt reaches the user only when it has something to say — a
 // copy Rigma could not remove.
 
 function reply(status: number, body: unknown): Response {
