@@ -346,8 +346,8 @@ def ensure_config() -> None:
             return
         sep = "" if not have or have.endswith("\n") else "\n"
         atomic_write_text(path, have + sep + _CONFIG_OPT_OUT)
-    except OSError:
-        pass
+    except (OSError, UnicodeDecodeError):
+        pass    # a file Rigma cannot read is left to mcode, never rewritten
 
 
 # Rigma's one channel into the agent, and it is the agent's OWN documented one:
@@ -595,14 +595,17 @@ def _run_out(argv: list[str], timeout: float) -> tuple[int, str]:
 # tool chips and background-task mapping were measured on direct calls, so a
 # turn asks for those. Builds before the flag exit 2 on it, so it is sent only
 # to a build whose `exec --help` lists it (on stdout; `help exec` prints the
-# same text to stderr). Asked once per executable.
+# same text to stderr). Asked once per executable; a timed-out answer is
+# asked again next turn rather than kept.
 _NO_PTC: dict[str, bool] = {}
 
 
 def _takes_no_ptc(exe: str) -> bool:
     if exe not in _NO_PTC:
-        _NO_PTC[exe] = "--no-ptc" in _run_out([exe, "exec", "--help"],
-                                              _VERSION_TIMEOUT)[1]
+        code, out = _run_out([exe, "exec", "--help"], _VERSION_TIMEOUT)
+        if code == 124:
+            return False
+        _NO_PTC[exe] = "--no-ptc" in out
     return _NO_PTC[exe]
 
 
@@ -619,17 +622,22 @@ def _providers(exe: str) -> list[dict] | None:
     code, out = _run_out([exe, "provider", "list", "--json"], _SETUP_TIMEOUT)
     if code != 0:
         return None
+    # The object that carries `providers`, wherever it sits: 0.8.4 logs a line
+    # to STDOUT ("Subagent model rules reloaded {...}"), measured after the
+    # JSON, which `loads` refused as extra data, so every turn failed with
+    # "would not list its providers". Taken as the list, a log object ahead of
+    # it would read as no providers and re-add Rigma's every turn.
+    dec = json.JSONDecoder()
     start = out.find("{")
-    if start < 0:
-        return None
-    try:
-        # The first JSON value only: 0.8.4 logs a line to STDOUT after it
-        # ("Subagent model rules reloaded {...}"), which `loads` refused as
-        # extra data, so every turn failed with "would not list its providers".
-        data, _ = json.JSONDecoder().raw_decode(out, start)
-    except ValueError:
-        return None
-    return [p for p in (data.get("providers") or []) if isinstance(p, dict)]
+    while start >= 0:
+        try:
+            data, _ = dec.raw_decode(out, start)
+        except ValueError:
+            data = None
+        if isinstance(data, dict) and "providers" in data:
+            return [p for p in (data["providers"] or []) if isinstance(p, dict)]
+        start = out.find("{", start + 1)
+    return None
 
 
 def _ours(provs: list[dict]) -> list[dict]:

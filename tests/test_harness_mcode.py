@@ -1381,6 +1381,35 @@ def test_a_provider_list_followed_by_a_log_line_is_still_read(fake_cli):
     assert provs == [], provs
 
 
+def test_a_log_object_ahead_of_the_provider_list_is_skipped(monkeypatch):
+    """Taken as the list, it read as no providers and re-added Rigma's."""
+    out = ('[04:29:23] INFO: reloaded {"event":"x"}\n'
+           '{"providers": [{"providerId": "custom_provider:rigma"}]}')
+    monkeypatch.setattr(harness_mcode, "_run_out", lambda argv, t: (0, out))
+    assert harness_mcode._providers("mcode") == [
+        {"providerId": "custom_provider:rigma"}]
+    monkeypatch.setattr(harness_mcode, "_run_out",
+                        lambda argv, t: (0, 'INFO {"event":"x"}'))
+    assert harness_mcode._providers("mcode") is None
+
+
+def test_a_timed_out_help_probe_is_asked_again(monkeypatch):
+    """A cold start that timed out was cached as 'no --no-ptc' for the process."""
+    answers = iter([(124, ""), (0, "  --no-ptc  disable programmatic tool calling")])
+    monkeypatch.setattr(harness_mcode, "_NO_PTC", {})
+    monkeypatch.setattr(harness_mcode, "_run_out", lambda argv, t: next(answers))
+    assert harness_mcode._takes_no_ptc("mcode") is False
+    assert harness_mcode._takes_no_ptc("mcode") is True
+
+
+def test_a_config_rigma_cannot_decode_does_not_stop_mcode(fake_cli, tmp_path):
+    cfg = tmp_path / "home" / "mcode" / "config.yaml"
+    cfg.parent.mkdir(parents=True, exist_ok=True)
+    cfg.write_bytes(b"permissionMode: \xff\xfe\n")
+    assert harness_mcode._env()["MINIMAX_DATA_DIR"]
+    assert cfg.read_bytes() == b"permissionMode: \xff\xfe\n"
+
+
 def test_a_failure_reports_what_the_exit_code_means(fake_cli, monkeypatch):
     """The number alone sends a reader to look it up."""
     monkeypatch.setenv("FAKE_MCODE_EVENTS", "[]")
