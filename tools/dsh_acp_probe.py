@@ -23,13 +23,14 @@ from __future__ import annotations
 
 import json
 import os
+import shutil
 import subprocess
 import sys
 import threading
 import time
 
-DSH = r"C:\AI\deepseek-harness\python\sdk-runtime\node_modules\.bin\dsh.CMD"
-WORKSPACE = r"C:\ComfyUI\RD\rigma-review\.scratch\acp-ws"
+DSH = os.environ.get("DSH_BIN") or shutil.which("dsh") or "dsh"
+WORKSPACE = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), ".scratch", "acp-ws")
 
 
 def main() -> int:

@@ -23,7 +23,7 @@ MCODE = os.path.expandvars(r"%APPDATA%\npm\mcode.cmd")
 
 def main() -> int:
     env = dict(os.environ)
-    env["MINIMAX_DATA_DIR"] = r"C:\ComfyUI\RD\rigma-review\.scratch\mcode-acp-probe"
+    env["MINIMAX_DATA_DIR"] = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), ".scratch", "mcode-acp-probe")
     proc = subprocess.Popen(
         [MCODE, "acp"], stdin=subprocess.PIPE, stdout=subprocess.PIPE,
         stderr=subprocess.PIPE, env=env, text=True, encoding="utf-8",
