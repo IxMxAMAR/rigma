@@ -887,7 +887,7 @@ def _planned_vram_mb(state: dict, registry) -> float | None:
         # placement says what share it left in system RAM (`_spilled`, the one
         # implementation the page and the fit already share). Subtract that share
         # so the figure is the DEVICE-side one `compare_plan` measures against.
-        whole_weights_mb = gguf.bytes / 2**20
+        whole_weights_mb = (gguf.bytes - gguf.lazy_bytes) / 2**20
         device_side_mb = whole_plus_kv - whole_weights_mb * _spilled(spec, flags)
         # DR21R-n1: the engine's device figure is `device model + KV + RS +
         # device compute` (engine_log.compare_plan), and `memtruth.planned_mb`

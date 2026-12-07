@@ -398,6 +398,15 @@ def test_planned_mb_is_weights_plus_kv_and_never_silently_zero():
     assert mb == pytest.approx(_expected_mb(plan))
 
 
+def test_planned_mb_does_not_charge_a_lazily_read_table():
+    """Qwen4's n-gram table is read under mmap and never resident; the resolver
+    already leaves it out, so charging it here read as a plan divergence."""
+    plan = _a_plan()
+    whole = memtruth.planned_mb(plan)
+    plan.gguf = plan.gguf.model_copy(update={"lazy_bytes": 2**32})
+    assert memtruth.planned_mb(plan) == pytest.approx(whole - 4096)
+
+
 def test_planned_mb_raises_rather_than_returning_a_wrong_number():
     plan = _a_plan()
     plan.model_slug = "no-such-model-in-the-registry"

@@ -450,7 +450,8 @@ def planned_mb(plan, spec=None) -> float:
     v = getattr(f, "cache_type_v", "") or "f16"
     kv = (ctx * kv_bytes_per_token(spec, k, v)
           + swa_kv_bytes(spec, k, v, ctx)) / 2**20
-    return plan.gguf.bytes / 2**20 + kv
+    # the resolver's basis: a lazily read table holds no VRAM or RAM
+    return (plan.gguf.bytes - plan.gguf.lazy_bytes) / 2**20 + kv
 
 
 def fit_argv(plan, model_path: str, *, backend_args: list[str] | None = None
