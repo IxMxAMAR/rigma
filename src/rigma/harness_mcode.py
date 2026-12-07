@@ -445,12 +445,12 @@ def _same_registration(have, spec) -> bool:
     """Is a stored `rigma` entry the one we would write?
 
     Compares the COMMAND and ARGS, which are the two things that identify which
-    Rigma is being launched, and treats the workspace as free: it is the chat's
-    directory and moves from turn to turn, so a mismatch there is normal rather
-    than drift.
+    Rigma is being launched.
 
-    `env` is compared on the keys that say WHICH rigma code and home and WHETHER
-    code tools were granted, ignoring the workspace for the same reason. Anything
+    `env` is compared on the keys that say WHICH rigma code and home, WHETHER
+    code tools were granted, and WHICH workspace: the server reads the workspace
+    from this entry at launch, so a stale one points undo and the watcher at
+    another chat's project. Anything
     else in the stored entry — a key a newer build adds — is left alone: this
     decides whether to rewrite, not what the entry should contain.
 
@@ -467,10 +467,39 @@ def _same_registration(have, spec) -> bool:
         return False
     h_env = have.get("env") if isinstance(have.get("env"), dict) else {}
     s_env = spec.get("env") if isinstance(spec.get("env"), dict) else {}
-    for key in ("PYTHONPATH", "RIGMA_HOME", "RIGMA_MCP_ALLOW_CODE"):
+    for key in ("PYTHONPATH", "RIGMA_HOME", "RIGMA_MCP_ALLOW_CODE",
+                "RIGMA_MCP_WORKSPACE"):
         if str(h_env.get(key) or "") != str(s_env.get(key) or ""):
             return False
     return True
+
+
+def _mcp_wanted(cwd: str) -> bool:
+    """Is there anything Rigma's MCP server would offer for this workspace?"""
+    try:
+        # Ask what would ACTUALLY be offered, rather than inferring it from one
+        # dependency. The gate used to be `is a RAG sidecar live`, which is only
+        # one of four roster entries: with nothing indexed the arm also lost
+        # `remember` and `recall`, and now `undo_last_change` — none of which need
+        # documents. Two facts that must agree should be one fact.
+        from . import mcp_server
+        return bool(mcp_server.offered(ws=cwd, code=True))
+    except Exception:
+        return False
+
+
+def acp_mcp_servers(cwd: str) -> list[dict]:
+    """Rigma's MCP server for ONE ACP session, or [] when nothing is offered.
+
+    Per session rather than through `mcp.json`: mcode applies this list over the
+    file's entries, so two chats in different workspaces cannot overwrite each
+    other's registration.
+    """
+    if not _mcp_wanted(cwd):
+        return []
+    spec = _mcp_spec(cwd)
+    return [{"name": "rigma", "command": spec["command"], "args": spec["args"],
+             "env": [{"name": k, "value": v} for k, v in spec["env"].items()]}]
 
 
 def ensure_mcp(cwd: str = "") -> None:
@@ -504,18 +533,7 @@ def ensure_mcp(cwd: str = "") -> None:
     if not isinstance(servers, dict):
         servers = {}
 
-    try:
-        # Ask what would ACTUALLY be offered, rather than inferring it from one
-        # dependency. The gate used to be `is a RAG sidecar live`, which is only
-        # one of four roster entries: with nothing indexed the arm also lost
-        # `remember` and `recall`, and now `undo_last_change` — none of which need
-        # documents. Two facts that must agree should be one fact.
-        from . import mcp_server
-        wanted = bool(mcp_server.offered(ws=cwd, code=True))
-    except Exception:
-        wanted = False
-
-    if wanted:
+    if _mcp_wanted(cwd):
         # An entry that is PRESENT BUT WRONG is the case that used to be
         # permanent. This only ever assigned when `wanted`, so a registration
         # naming an interpreter that cannot import Rigma — because it moved, was
@@ -529,13 +547,12 @@ def ensure_mcp(cwd: str = "") -> None:
         # The fix is to compare, not to assume. `ensure_mcp` already runs every
         # turn and already reads this file, so the drift check is free.
         #
-        # Compared WITHOUT `RIGMA_MCP_WORKSPACE`, which is the chat's workspace
-        # and changes legitimately from turn to turn. A repair must not be
-        # triggered by a value that is supposed to move.
+        # The workspace is compared too: a moved chat rewrites the entry, so the
+        # server never launches with another project's directory.
         spec = _mcp_spec(cwd)
         have = servers.get("rigma")
         if isinstance(have, dict) and _same_registration(have, spec):
-            spec = have          # keep the stored workspace; nothing to write
+            spec = have          # nothing to write
         servers["rigma"] = spec
     else:
         servers.pop("rigma", None)
@@ -564,15 +581,36 @@ def ensure_mcp(cwd: str = "") -> None:
         pass            # a registration that cannot be written is not a failed turn
 
 
+def _communicate(argv: list[str], timeout: float) -> tuple[int, str, str] | None:
+    """(code, stdout, stderr), or None when the command timed out.
+
+    Not `subprocess.run`: on a timeout it kills only the `.cmd` shim's cmd.exe and
+    then reads the pipes with NO timeout, while node keeps them open. The tree goes
+    first, while the shim is still there to walk from, and the read after it is
+    bounded.
+    """
+    proc = subprocess.Popen(argv, stdin=subprocess.DEVNULL, stdout=subprocess.PIPE,
+                            stderr=subprocess.PIPE, text=True, encoding="utf-8",
+                            errors="replace", env=_env(), creationflags=_NO_WINDOW,
+                            **_harness._detached_kwargs())
+    try:
+        out, err = proc.communicate(timeout=timeout)
+    except subprocess.TimeoutExpired:
+        _harness.kill_tree(proc)
+        try:
+            proc.communicate(timeout=5)
+        except subprocess.TimeoutExpired:
+            pass        # a grandchild the walk missed holds the pipe; the readers are daemons
+        return None
+    return proc.returncode, out or "", err or ""
+
+
 def _run(argv: list[str], timeout: float) -> tuple[int, str]:
     """Run a setup command to completion. Returns (code, combined output)."""
-    try:
-        p = subprocess.run(argv, capture_output=True, text=True, encoding="utf-8",
-                           errors="replace", env=_env(), timeout=timeout,
-                           stdin=subprocess.DEVNULL, creationflags=_NO_WINDOW)
-    except subprocess.TimeoutExpired:
+    got = _communicate(argv, timeout)
+    if got is None:
         return 124, f"timed out after {timeout:.0f}s"
-    return p.returncode, (p.stdout or "") + (p.stderr or "")
+    return got[0], got[1] + got[2]
 
 
 def _run_out(argv: list[str], timeout: float) -> tuple[int, str]:
@@ -581,13 +619,8 @@ def _run_out(argv: list[str], timeout: float) -> tuple[int, str]:
     mcode writes results to stdout and diagnostics to stderr on purpose, so
     mixing them would put a warning into the middle of the JSON.
     """
-    try:
-        p = subprocess.run(argv, capture_output=True, text=True, encoding="utf-8",
-                           errors="replace", env=_env(), timeout=timeout,
-                           stdin=subprocess.DEVNULL, creationflags=_NO_WINDOW)
-    except subprocess.TimeoutExpired:
-        return 124, ""
-    return p.returncode, p.stdout or ""
+    got = _communicate(argv, timeout)
+    return (124, "") if got is None else (got[0], got[1])
 
 
 # Programmatic tool calling hands the model one `run_code` tool that scripts
@@ -1249,6 +1282,10 @@ def drive_turn(*, base_url: str, model: str, prompt: str,
         return
     ensure_agents_md()
     ensure_mcp(cwd)
+    if cancel is not None and cancel.is_set():
+        # Setup can take minutes; the cancel watcher only exists once the child does.
+        yield TurnEvent("notice", text="stopped")
+        return
 
     resume = str((state or {}).get("session_id") or "").strip()
     # Straight through from the chat's own setting. NOT validated against a

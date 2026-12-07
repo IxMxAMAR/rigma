@@ -120,6 +120,11 @@ EXTENSION_NOTIFICATIONS = (
 PERMISSION_MODES = ("default", "auto", "bypassPermissions")
 
 
+# mcode answers a session it does not have with ACP's resourceNotFound (`jv`,
+# run-acp-command-*.js, 0.8.4): code -32002, "Resource not found: <id>".
+_RESOURCE_NOT_FOUND = -32002
+
+
 class AcpError(RuntimeError):
     """A JSON-RPC error the server returned, or a transport failure."""
 
@@ -1516,9 +1521,9 @@ def drive_control(op: str, params: dict | None = None, *,
     # routes that use it too. A third each, with a floor so a small budget cannot produce
     # an instant timeout on work that would have succeeded.
     each = max(5.0, float(timeout) / 3.0)
-    from .harness_mcode import _env
+    from . import harness_mcode as _mc
     # Rigma's data dir: the session lives where the turn that made it ran.
-    client = AcpClient(_control_argv(exe), cwd=cwd or None, env=_env(),
+    client = AcpClient(_control_argv(exe), cwd=cwd or None, env=_mc._env(),
                        default_timeout=each)
     try:
         client.start()
@@ -1527,7 +1532,19 @@ def drive_control(op: str, params: dict | None = None, *,
         # refresh after the user changed something. The answer and the notification are
         # separately gated, which is the asymmetry this module documents.
         client.initialize(timeout=each)
-        client.session_resume(session_id, cwd=cwd or None, timeout=each)
+        try:
+            client.session_resume(session_id, cwd=cwd or None,
+                                  mcp_servers=_mc.acp_mcp_servers(cwd or ""),
+                                  timeout=each)
+        except AcpError as exc:
+            if exc.code != _RESOURCE_NOT_FOUND:
+                raise
+            out["error"] = (f"mcode has no session {session_id} in Rigma's profile. "
+                            "An ACP chat from before 2026-12-07 ran in mcode's default "
+                            "profile (~/.minimax), where that session still is; the next "
+                            "message in this chat starts a session here, and these "
+                            "controls then act on it.")
+            return out
         if op == "goal_get":
             res = client.goal_get(timeout=each)
         elif op == "goal_create":
@@ -1585,9 +1602,10 @@ def drive_turn_acp(prompt: str, *, exe: str = "", base_url: str = "",
     A generator, matching `drive_turn`'s contract: the caller owns the thread, so a
     stalled mcode stalls a worker rather than the event loop streaming a chat.
 
-    `session_id` (or `state["session_id"]`) CONTINUES a session rather than starting
-    one. The session this turn actually ran in is written back to `state`, so the
-    next turn continues the same conversation — the same contract `drive_turn` has.
+    `state["session_id"]` CONTINUES a session rather than starting one. The session
+    this turn actually ran in is written back to `state`, so the next turn continues
+    the same conversation — the same contract `drive_turn` has. `session_id` is the
+    CALLER's id for the chat, not mcode's, so it is never resumed.
 
     `on_permission(method, params) -> bool | None` decides a permission request.
     Returning None means "no policy for this", which is reported as a decline and
@@ -1734,20 +1752,25 @@ def drive_turn_acp(prompt: str, *, exe: str = "", base_url: str = "",
         try:
             client.start()
             client.initialize(timeout=min(timeout, 60.0))
-            resume = str(session_id or (state or {}).get("session_id") or "").strip()
+            resume = str((state or {}).get("session_id") or "").strip()
+            mcp = _mc.acp_mcp_servers(cwd)
             if resume:
                 try:
-                    client.session_resume(resume, cwd=cwd, timeout=min(timeout, 60.0))
+                    client.session_resume(resume, cwd=cwd, mcp_servers=mcp,
+                                          timeout=min(timeout, 60.0))
                 except AcpError as exc:
                     # A session mcode no longer has is not a failed turn: start a new
                     # one and SAY SO, rather than continuing a conversation whose
                     # earlier half is gone without the user being told.
                     events.put(TurnEvent("notice", text=(
-                        f"could not continue the previous mcode session "
-                        f"({exc}); starting a new one")))
-                    client.session_new(cwd or "", timeout=min(timeout, 60.0))
+                        f"could not continue the previous mcode session ({exc})"
+                        + ("; if this chat ran over ACP before 2026-12-07 it is in "
+                           "mcode's default profile (~/.minimax)"
+                           if exc.code == _RESOURCE_NOT_FOUND else "")
+                        + "; starting a new one")))
+                    client.session_new(cwd or "", mcp, timeout=min(timeout, 60.0))
             else:
-                client.session_new(cwd or "", timeout=min(timeout, 60.0))
+                client.session_new(cwd or "", mcp, timeout=min(timeout, 60.0))
             if state is not None:
                 state["session_id"] = client.session_id
             # THE HANDSHAKE'S OWN SETTINGS, FORWARDED.

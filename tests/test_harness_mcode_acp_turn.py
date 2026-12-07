@@ -287,6 +287,54 @@ def test_an_unknown_session_starts_a_new_one_and_says_so(fake_acp):
     assert state.get("session_id"), "a fresh session id must still be recorded"
 
 
+def test_an_unknown_session_notice_names_the_old_profile(fake_acp):
+    fake_acp["argv_extra"] = ["--resume-unknown"]
+    events = _drive("again", state={"session_id": "mvs_never_existed"})
+    notices = [e.text or "" for e in events if e.kind == "notice"]
+    assert any("~/.minimax" in n and "new one" in n for n in notices), notices
+
+
+def test_the_callers_chat_id_is_never_resumed(fake_acp):
+    """`session_id` is Rigma's chat id, not mcode's. Resuming it asked mcode for a
+    session it had never heard of, so no ACP turn ever continued."""
+    state: dict = {}
+    _drive("first", state=state)
+    first = state["session_id"]
+    fake_acp["argv_extra"] = ["--resume-unknown"]
+    events = _drive("second", state=state, session_id="a1b2c3d4e5f6")
+    assert not [e for e in events if e.kind == "notice" and "new one" in (e.text or "")]
+    assert state["session_id"] == first
+
+
+def test_the_session_carries_rigmas_mcp_server_for_its_own_workspace(
+        fake_acp, monkeypatch, tmp_path):
+    """Per session, so two chats in different workspaces cannot overwrite each
+    other's registration in `mcp.json`."""
+    seen = []
+    real_new, real_resume = acp.AcpClient.session_new, acp.AcpClient.session_resume
+
+    def _new(self, cwd, mcp_servers=None, timeout=None):
+        seen.append(("new", mcp_servers))
+        return real_new(self, cwd, mcp_servers, timeout)
+
+    def _resume(self, session_id, cwd="", mcp_servers=None, timeout=None):
+        seen.append(("resume", mcp_servers))
+        return real_resume(self, session_id, cwd, mcp_servers, timeout)
+
+    monkeypatch.setattr(acp.AcpClient, "session_new", _new)
+    monkeypatch.setattr(acp.AcpClient, "session_resume", _resume)
+    state: dict = {}
+    first, second = tmp_path / "a", tmp_path / "b"
+    first.mkdir()
+    second.mkdir()
+    _drive("hi", state=state, cwd=str(first))
+    _drive("hi", state=state, cwd=str(second))
+    assert [k for k, _ in seen] == ["new", "resume"]
+    for (_, servers), ws in zip(seen, (first, second)):
+        assert [s["name"] for s in servers] == ["rigma"]
+        assert {"name": "RIGMA_MCP_WORKSPACE", "value": str(ws)} in servers[0]["env"]
+
+
 # --- the permission policy, which is the reason for the whole module ----------
 
 

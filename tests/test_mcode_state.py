@@ -271,18 +271,30 @@ def test_a_stale_interpreter_is_repaired_to_the_running_one(mcp_home):
 
 
 def test_a_correct_entry_is_left_exactly_as_it_is(mcp_home):
-    """Idempotent, and specifically not rewritten when the only difference is
-    the workspace — which moves legitimately from turn to turn."""
+    """Idempotent: the same workspace twice does not touch the file."""
     mc.ensure_mcp("C:/chat")
     first = mcp_home.read_bytes()
     stamp = mcp_home.stat().st_mtime_ns
 
     mc.ensure_mcp("C:/chat")
     assert mcp_home.read_bytes() == first
-
-    mc.ensure_mcp("C:/a/different/chat")
-    assert mcp_home.read_bytes() == first, "a moved workspace is not drift"
     assert mcp_home.stat().st_mtime_ns == stamp
+
+
+def test_a_moved_workspace_is_rewritten(mcp_home):
+    """The server reads the workspace from this entry, so a stale one points undo
+    and the watcher at another chat's project."""
+    mc.ensure_mcp("C:/chat")
+    mc.ensure_mcp("C:/a/different/chat")
+    env = json.loads(mcp_home.read_text(encoding="utf-8"))["mcpServers"]["rigma"]["env"]
+    assert env["RIGMA_MCP_WORKSPACE"] == "C:/a/different/chat"
+
+
+def test_a_chat_without_a_workspace_drops_the_stored_one(mcp_home):
+    mc.ensure_mcp("C:/chat")
+    mc.ensure_mcp("")
+    env = json.loads(mcp_home.read_text(encoding="utf-8"))["mcpServers"]["rigma"]["env"]
+    assert "RIGMA_MCP_WORKSPACE" not in env
 
 
 def test_a_dropped_code_grant_is_repaired(mcp_home):
@@ -307,10 +319,10 @@ def test_a_hand_written_entry_that_is_not_an_object_is_repaired(mcp_home):
     assert after["rigma"]["command"] == sys.executable
 
 
-def test_same_registration_ignores_the_workspace_and_nothing_else():
+def test_same_registration_compares_the_workspace():
     spec = mc._mcp_spec("C:/chat")
     moved = {**spec, "env": {**spec["env"], "RIGMA_MCP_WORKSPACE": "D:/elsewhere"}}
-    assert mc._same_registration(moved, spec) is True
+    assert mc._same_registration(moved, spec) is False
     assert mc._same_registration({**spec, "command": "python"}, spec) is False
     assert mc._same_registration({**spec, "args": []}, spec) is False
     assert mc._same_registration({}, spec) is False

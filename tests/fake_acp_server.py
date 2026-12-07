@@ -351,8 +351,9 @@ def main(argv: list[str]) -> int:
                 continue
             if state.get("resume_unknown") and asked not in state["known_sessions"]:
                 emit({"jsonrpc": "2.0", "id": rid,
-                      "error": {"code": -32602,
-                                "message": f"Invalid params: unknown session: {asked}"}})
+                      "error": {"code": -32002,
+                                "message": f"Resource not found: {asked}",
+                                "data": {"uri": asked}}})
                 continue
             state["sessionId"] = (state["renamed_session"]
                                   if state.get("resume_renames") else asked)

@@ -194,6 +194,18 @@ def test_every_operation_in_the_table_is_reachable_by_name(fake, sid):
         assert "unhandled operation" not in str(out.get("error") or ""), (name, out)
 
 
+def test_a_session_from_another_profile_is_named_not_passed_through(tmp_path):
+    """mcode answers an unknown session with -32002; the owner needs the cause (a
+    chat from before 2026-12-07 lives in ~/.minimax), not "AcpError: ..."."""
+    exe = f'"{sys.executable}" "{FAKE}" --resume-unknown --state-file "{tmp_path / "s.json"}"'
+    out = harness_mcode.drive_control("goal_get", None, exe=exe,
+                                      session_id="mvs_from_before",
+                                      cwd=str(tmp_path), timeout=30)
+    assert out["ok"] is False
+    assert "~/.minimax" in out["error"]
+    assert not out["error"].startswith("AcpError:")
+
+
 # --- the HTTP route -----------------------------------------------------------
 
 @pytest.fixture
@@ -281,6 +293,27 @@ def test_the_route_returns_the_operation_result(client, tmp_path, monkeypatch):
     assert seen["session_id"] == "mvs_fake_session"
     assert seen["op"] == "goal_create"
     assert seen["params"] == {"objective": "x"}
+
+
+def test_the_route_resumes_in_the_chats_workspace(client, tmp_path, monkeypatch):
+    """mcode refuses a resume whose cwd differs from the session's workspace, and the
+    session ran in the CHAT's workspace, not the server's global cwd."""
+    sid = _make_chat(tmp_path, backend_sid="mvs_fake_session")
+    row = sessions.load(sid)
+    row["workspace"] = str(tmp_path / "chat-ws")
+    sessions.save(row)
+    seen = {}
+
+    def fake_drive(op, params, **kw):
+        seen.update(kw)
+        return {"ok": True, "op": op, "result": {}, "error": ""}
+
+    from rigma import harness_mcode as hm
+    monkeypatch.setattr(hm, "drive_control", fake_drive, raising=True)
+    monkeypatch.setattr(hm, "bin_path", lambda: "mcode-fake", raising=True)
+    r = client.post(f"/api/sessions/{sid}/control", json={"op": "goal_get"})
+    assert r.status_code == 200, r.text
+    assert seen["cwd"] == str(tmp_path / "chat-ws")
 
 
 # --- the per-row actions, and where they must NOT appear ----------------------

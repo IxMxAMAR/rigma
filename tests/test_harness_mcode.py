@@ -238,8 +238,10 @@ def test_a_stream_failure_does_not_leak_the_child(fake_cli, monkeypatch):
             # reaching `Popen` while this spy is installed has no pipe: the
             # `taskkill` that `_stop -> kill_tree -> tools._kill_tree` spawns on
             # the failure path (stdout=DEVNULL), and mcode's setup commands
-            # (subprocess.run, no pipe). Which of those is the LAST `Popen` call
-            # is a child-exit RACE, so select on the pipe, not on order. Hold the
+            # (piped too, but finished by the time the turn child starts, so the
+            # turn child's `Popen` is the last piped one). The `taskkill` and the
+            # turn child can still end in either order, so select on the pipe
+            # and keep the latest one, not the first. Hold the
             # pipe ITSELF: Popen drops the attribute once the child is reaped,
             # and the leak this checks for is the FD, not the attribute.
             proc_seen["p"], proc_seen["out"] = p, p.stdout
@@ -434,6 +436,11 @@ if cmd == "provider":
             json.dump(provs, f)
 
     if action == "list":
+        if os.environ.get("FAKE_MCODE_SETUP_HANG"):
+            with open(os.environ["FAKE_MCODE_PIDFILE"], "w") as f:
+                f.write(str(os.getpid()))
+            import time
+            time.sleep(600)
         code = int(os.environ.get("FAKE_MCODE_LIST_EXIT", "0"))
         if code:
             sys.stderr.write("provider list is unhappy\\n")
@@ -2227,3 +2234,77 @@ def test_a_replaced_model_is_said_and_the_cache_read_flag_is_kept(monkeypatch):
 
 def test_a_closed_pipe_exit_is_explained():
     assert "pipe" in harness_mcode._EXIT_MEANING[141]
+
+
+def test_a_timed_out_setup_command_kills_the_tree_before_the_bounded_read(monkeypatch):
+    """`subprocess.run` kills only the `.cmd` shim on a timeout and then reads
+    the pipes with no timeout while node keeps them open, so the tree goes first
+    and the read after it is bounded."""
+    calls = []
+
+    class _Proc:
+        returncode = None
+
+        def communicate(self, timeout=None):
+            calls.append(("communicate", timeout))
+            if len(calls) == 1:
+                raise _sp.TimeoutExpired("x", timeout)
+            return "", ""
+
+    monkeypatch.setattr(harness_mcode.subprocess, "Popen", lambda *a, **k: _Proc())
+    monkeypatch.setattr(harness_mcode._harness, "kill_tree",
+                        lambda proc: calls.append(("kill_tree", None)))
+    monkeypatch.setattr(harness_mcode, "_env", lambda: {})
+    assert harness_mcode._run_out(["x"], 1.0) == (124, "")
+    assert calls == [("communicate", 1.0), ("kill_tree", None), ("communicate", 5)]
+    calls.clear()
+    assert harness_mcode._run(["x"], 1.0) == (124, "timed out after 1s")
+
+
+@pytest.mark.skipif(os.name != "nt", reason="the .cmd shim is a Windows shape")
+def test_a_hung_setup_command_behind_the_cmd_shim_is_stopped(fake_cli, tmp_path,
+                                                             monkeypatch):
+    """The real shape: cmd.exe holds the pid, python (node's stand-in) is its
+    child and keeps the pipes open after cmd.exe dies."""
+    from rigma import tools
+    pidfile = tmp_path / "setup.pid"
+    monkeypatch.setenv("FAKE_MCODE_SETUP_HANG", "1")
+    monkeypatch.setenv("FAKE_MCODE_PIDFILE", str(pidfile))
+    got = []
+    t = threading.Thread(target=lambda: got.append(harness_mcode._run_out(
+        [os.environ["RIGMA_MCODE_BIN"], "provider", "list", "--json"], 2.0)),
+        daemon=True)
+    t.start()
+    t.join(30)
+    try:
+        assert not t.is_alive(), "a timed-out setup command hung the caller"
+        assert got == [(124, "")]
+        pid = int(pidfile.read_text())
+        assert not tools._pid_alive(pid), "the grandchild outlived the timeout"
+    finally:
+        if pidfile.exists():
+            _sp.run(["taskkill", "/F", "/T", "/PID", pidfile.read_text().strip()],
+                    capture_output=True, creationflags=_sp.CREATE_NO_WINDOW)
+
+
+def test_a_turn_cancelled_during_setup_never_starts_the_child(fake_cli):
+    cancel = threading.Event()
+    cancel.set()
+    got = list(harness_mcode.drive_turn(
+        base_url=BASE, model="local-test", prompt="p", state={}, timeout=30,
+        cancel=cancel))
+    assert [e.text for e in got if e.kind == "notice"] == ["stopped"], got
+    assert not [a for a in logged(fake_cli) if a and a[0] == "exec"]
+
+
+def test_the_registration_follows_the_chat_across_workspaces(fake_cli, tmp_path):
+    a, b = tmp_path / "a", tmp_path / "b"
+    a.mkdir()
+    b.mkdir()
+    for ws in (a, b):
+        got = list(harness_mcode.drive_turn(
+            base_url=BASE, model="local-test", prompt="p", state={},
+            cwd=str(ws), timeout=30))
+        assert not [e for e in got if e.kind == "error"], got
+    spec = json.loads(mcp_file(tmp_path).read_text(encoding="utf-8"))["mcpServers"]["rigma"]
+    assert spec["env"]["RIGMA_MCP_WORKSPACE"] == str(b)

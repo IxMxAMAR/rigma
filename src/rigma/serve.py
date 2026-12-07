@@ -2909,7 +2909,7 @@ def build_app(upstream_port: int, default_prompt: str | None = None,
         if check:
             # A version probe per backend, so only for a caller who asked.
             try:
-                known = {c.get("name"): c for c in _harness.conformance()}
+                known = {c.get("name"): c for c in await asyncio.to_thread(_harness.conformance)}
             except Exception:
                 known = {}
             for h in harnesses:
@@ -6530,12 +6530,11 @@ def build_app(upstream_port: int, default_prompt: str | None = None,
         if why:
             return JSONResponse({"error": why, "ops": list(harness_mcode.CONTROL_OPS)},
                                 status_code=400)
-        state_now = await asyncio.to_thread(st.read_state)
         exe = harness_mcode.bin_path() or ""
         out = await asyncio.to_thread(
             harness_mcode.drive_control, op, params, exe=exe,
             session_id=backend_session,
-            cwd=str((state_now or {}).get("cwd") or "") or "",
+            cwd=str(s.get("workspace") or ""),
             timeout=_CONTROL_TIMEOUT_SECS)
         if not out.get("ok"):
             return JSONResponse({"error": out.get("error") or "control failed",
