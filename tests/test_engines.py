@@ -19,7 +19,7 @@ from rigma import engines
 
 
 def _probe(monkeypatch, *, os_name="linux", python=(3, 12), executable=None,
-           module=False, arch=None, rocm=None, cuda=False, glibc=(2, 35)):
+           module=False, arch=None, cuda=False, glibc=(2, 35)):
     """Replace every fact `vllm_availability` reads. One place, so a test that
     forgets a probe cannot accidentally read the real machine."""
     monkeypatch.setattr(engines, "_os_name", lambda: os_name)
@@ -27,7 +27,6 @@ def _probe(monkeypatch, *, os_name="linux", python=(3, 12), executable=None,
     monkeypatch.setattr(engines, "_vllm_executable", lambda: executable)
     monkeypatch.setattr(engines, "_vllm_module_present", lambda: module)
     monkeypatch.setattr(engines, "_gpu_arch", lambda: arch)
-    monkeypatch.setattr(engines, "_rocm_version", lambda: rocm)
     monkeypatch.setattr(engines, "_cuda_present", lambda: cuda)
     monkeypatch.setattr(engines, "_glibc_version", lambda: glibc)
 
@@ -97,7 +96,7 @@ def test_linux_python_312_on_gfx1201_is_runnable(monkeypatch):
     """The owner's card (RX 9070 XT = gfx1201) IS on vLLM's supported ROCm
     list — the blocker on this machine is Windows, not the GPU."""
     _probe(monkeypatch, os_name="linux", python=(3, 12), executable="/usr/bin/vllm",
-           arch="gfx1201", rocm=(7, 0), glibc=(2, 39))
+           arch="gfx1201", glibc=(2, 39))
     av = engines.vllm_availability()
     assert av.available is True
     assert av.state == "runnable"
@@ -124,33 +123,24 @@ def test_a_gfx_target_outside_the_supported_list_is_refused(monkeypatch):
     assert "gfx1010" in av.reason
 
 
-def test_rocm_older_than_6_3_is_refused(monkeypatch):
-    _probe(monkeypatch, os_name="linux", python=(3, 12), executable="/usr/bin/vllm",
-           arch="gfx1201", rocm=(6, 2))
-    av = engines.vllm_availability()
-    assert av.available is False
-    assert av.state == "unsupported-rocm"
-    assert "6.3" in av.reason
-
-
 def test_glibc_below_the_wheel_floor_is_refused(monkeypatch):
     _probe(monkeypatch, os_name="linux", python=(3, 12), executable="/usr/bin/vllm",
-           arch="gfx1201", rocm=(7, 0), glibc=(2, 31))
+           arch="gfx1201", glibc=(2, 31))
     av = engines.vllm_availability()
     assert av.available is False
     assert av.state == "unsupported-libc"
     assert "2.35" in av.reason
 
 
-def test_an_unreadable_rocm_version_is_reported_unverified_not_blocked(monkeypatch):
+def test_an_unmeasured_glibc_is_reported_unverified_not_blocked(monkeypatch):
     """None must not be treated as a pass silently — the runnable verdict has
-    to say what it could not check."""
+    to say what it could not check. (The system ROCm is not asked at all: the
+    rocm100 wheels bring their own SDK from pip.)"""
     _probe(monkeypatch, os_name="linux", python=(3, 12), executable="/usr/bin/vllm",
-           arch="gfx1201", rocm=None, glibc=(2, 39))
+           arch="gfx1201", glibc=None)
     av = engines.vllm_availability()
     assert av.available is True
-    assert "Unverified" in av.reason
-    assert "ROCm version" in av.reason
+    assert "Unverified" in av.reason and "glibc" in av.reason
 
 
 def test_the_cuda_path_accepts_python_311(monkeypatch):
@@ -161,6 +151,14 @@ def test_the_cuda_path_accepts_python_311(monkeypatch):
     av = engines.vllm_availability()
     assert av.available is True
     assert av.state == "runnable"
+
+
+@pytest.mark.parametrize("python,ok", [((3, 10), False), ((3, 14), True)])
+def test_the_cuda_path_follows_vllms_python_range(monkeypatch, python, ok):
+    """v0.34.0 docs: "Python: 3.11 -- 3.14"."""
+    _probe(monkeypatch, os_name="linux", python=python, executable="/usr/bin/vllm",
+           arch=None, cuda=True)
+    assert engines.vllm_availability().available is ok
 
 
 def test_an_unidentifiable_gpu_is_unverified_rather_than_available(monkeypatch):
@@ -288,7 +286,7 @@ def test_vllm_is_not_chosen_when_asked_but_unavailable(monkeypatch):
 
 def test_vllm_is_chosen_when_asked_and_available(monkeypatch):
     _probe(monkeypatch, os_name="linux", python=(3, 12), executable="/usr/bin/vllm",
-           arch="gfx1201", rocm=(7, 0), glibc=(2, 39))
+           arch="gfx1201", glibc=(2, 39))
     d = engines.detect_engine_runtime("vLLM")     # case-insensitive, deliberately
     assert d.runtime == engines.VLLM
     assert d.availability is not None and d.availability.available is True

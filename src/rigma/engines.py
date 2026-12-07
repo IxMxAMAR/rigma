@@ -54,7 +54,7 @@ ENGINE_RUNTIMES = (LLAMACPP, VLLM)
 # `ENGINE_RUNTIMES` is the preference order, and it says the same thing once.
 
 # --- vLLM's measured support matrix ----------------------------------------
-# docs/getting_started/installation/gpu.md: "OS: Linux", "Python: 3.10 -- 3.13",
+# docs/getting_started/installation/gpu.md (v0.34.0): "OS: Linux", "Python: 3.11 -- 3.14",
 # and the note that vLLM "does not support Windows natively" (WSL, or the
 # community fork, are the only Windows routes).
 VLLM_DOC_REQUIREMENTS_URL = (
@@ -64,18 +64,19 @@ VLLM_DOC_SERVE_ARGS_URL = (
 VLLM_DOC_GGUF_URL = (
     "https://docs.vllm.ai/en/latest/features/quantization/gguf/")
 
-VLLM_PYTHON_MIN = (3, 10)
-VLLM_PYTHON_MAX = (3, 13)
+VLLM_PYTHON_MIN = (3, 11)
+VLLM_PYTHON_MAX = (3, 14)
 
-# docs/getting_started/installation/gpu.rocm.inc.md: "vLLM supports AMD GPUs
-# with ROCm 6.3 or above. Pre-built wheels are available for ROCm 7.0 and ROCm
-# 7.2.1." The prebuilt-wheel table says Python Version 3.12 for BOTH variants,
-# with a warning that any other Python "will silently fall back to the CUDA
-# wheel from PyPI, which will fail on AMD GPUs with errors like
-# `libcudart.so: cannot open shared object file`". glibc >= 2.35 for both.
+# docs/getting_started/installation/gpu.rocm.inc.md (v0.34.0): "Pre-built wheels
+# are available for ROCm 10.0", and those `rocm100` wheels "install the ROCm SDK
+# from pip (TheRock) ... including the GPU kernels for every supported
+# architecture" — the system ROCm under /opt/rocm is not what they run on, so
+# its version decides nothing here. Python 3.12 only, with a warning that any
+# other Python "will silently fall back to the CUDA wheel from PyPI, which will
+# fail on AMD GPUs with errors like `libcudart.so: cannot open shared object
+# file`". glibc >= 2.35.
 ROCM_WHEEL_PYTHON = (3, 12)
 ROCM_WHEEL_GLIBC = (2, 35)
-ROCM_MIN_VERSION = (6, 3)
 ROCM_INDEX_URL = "https://wheels.vllm.ai/rocm/"
 
 # docs/getting_started/installation/gpu.rocm.inc.md, "GPU:" — the whole
@@ -168,24 +169,6 @@ def _gpu_arch() -> str | None:
     return m.group(1).lower() if m else None
 
 
-_ROCM_VERSION_FILE = Path("/opt/rocm/.info/version")
-
-
-def _rocm_version() -> tuple[int, int] | None:
-    """ROCm's version from the install prefix's own stamp file.
-
-    Deliberately NOT from `rocminfo` or a torch import: the question is which
-    ROCm the *driver stack* is, and reading a file cannot fail in a way that
-    costs ten seconds.
-    """
-    try:
-        raw = _ROCM_VERSION_FILE.read_text(encoding="utf-8").strip()
-    except OSError:
-        return None
-    m = re.match(r"(\d+)\.(\d+)", raw)
-    return (int(m.group(1)), int(m.group(2))) if m else None
-
-
 def _cuda_present() -> bool:
     """An NVIDIA driver is installed. Presence of the tool only — no version
     parsing, because vLLM ships its own CUDA runtime and only the *driver* has
@@ -222,7 +205,7 @@ class EngineAvailability:
 
     `state` is the machine-readable half and is deliberately finer-grained
     than the boolean: "not-installed", "unsupported-os", "unsupported-python",
-    "unsupported-gpu", "unsupported-rocm", "unsupported-libc",
+    "unsupported-gpu", "unsupported-libc",
     "unverified-gpu", "no-pinned-build" and "runnable" are all different
     situations with different remedies, and collapsing them into `available`
     is what makes an availability report useless.
@@ -243,7 +226,7 @@ def vllm_availability() -> EngineAvailability:
     """Can vLLM run on this machine? A full sentence either way.
 
     Check order is OS, then installed, then accelerator, then Python, then
-    arch, then ROCm/glibc. OS first is deliberate: on Windows the answer is
+    arch, then glibc. OS first is deliberate: on Windows the answer is
     "Windows is not supported, use WSL" no matter what is installed, and
     answering "not installed" there would send the user to `pip install` —
     a multi-GB download that cannot work. The install state is still reported,
@@ -255,7 +238,6 @@ def vllm_availability() -> EngineAvailability:
     module = _vllm_module_present()
     installed = bool(exe) or module
     arch = _gpu_arch()
-    rocm = _rocm_version()
     cuda = _cuda_present()
     glibc = _glibc_version()
     evidence = {
@@ -265,11 +247,9 @@ def vllm_availability() -> EngineAvailability:
         "vllm_module": module,
         "installed": installed,
         "gpu_arch": arch,
-        "rocm_version": _fmt(rocm),
         "cuda_present": cuda,
         "glibc": _fmt(glibc),
         "rocm_wheel_python": _fmt(ROCM_WHEEL_PYTHON),
-        "rocm_min_version": _fmt(ROCM_MIN_VERSION),
         "rocm_wheel_glibc": _fmt(ROCM_WHEEL_GLIBC),
         "supported_rocm_arches": sorted(SUPPORTED_ROCM_ARCHES),
         "docs": VLLM_DOC_REQUIREMENTS_URL,
@@ -321,28 +301,15 @@ def vllm_availability() -> EngineAvailability:
                 f"({', '.join(sorted(SUPPORTED_ROCM_ARCHES))}). It may still work "
                 "from a source build, but nothing about it is validated upstream. "
                 f"See {VLLM_DOC_REQUIREMENTS_URL}"))
-        if rocm is not None and rocm < ROCM_MIN_VERSION:
-            return verdict("unsupported-rocm", (
-                f"vLLM needs ROCm {_fmt(ROCM_MIN_VERSION)} or above and this machine "
-                f"has ROCm {_fmt(rocm)} (from {_ROCM_VERSION_FILE}). Upgrade the "
-                "driver stack, or use the ROCm prebuilt wheel whose bundled runtime "
-                "matches the driver."))
         if glibc is not None and glibc < ROCM_WHEEL_GLIBC:
             return verdict("unsupported-libc", (
                 f"The ROCm prebuilt wheels require glibc >= "
                 f"{_fmt(ROCM_WHEEL_GLIBC)} and this machine reports "
                 f"{_fmt(glibc)}. A newer distribution, or a container, is the "
                 "supported route."))
-        unverified = []
-        if rocm is None:
-            unverified.append(
-                f"the ROCm version could not be read from {_ROCM_VERSION_FILE}, so "
-                f"the {_fmt(ROCM_MIN_VERSION)}+ floor is unverified")
-        if glibc is None:
-            unverified.append(
-                f"glibc could not be measured, so the "
-                f"{_fmt(ROCM_WHEEL_GLIBC)}+ floor is unverified")
-        tail = (" Unverified: " + "; ".join(unverified) + ".") if unverified else ""
+        tail = (f" Unverified: glibc could not be measured, so the "
+                f"{_fmt(ROCM_WHEEL_GLIBC)}+ floor is unverified."
+                if glibc is None else "")
         return verdict("runnable", (
             f"vLLM can run here: Linux, Python {_fmt(py)}, and {arch} is on vLLM's "
             f"supported ROCm list, with a prebuilt wheel published at "
