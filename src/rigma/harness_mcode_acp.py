@@ -1523,7 +1523,9 @@ def drive_control(op: str, params: dict | None = None, *,
     each = max(5.0, float(timeout) / 3.0)
     from . import harness_mcode as _mc
     # Rigma's data dir: the session lives where the turn that made it ran.
-    client = AcpClient(_control_argv(exe), cwd=cwd or None, env=_mc._env(),
+    # the same directory the turn opened the session in (see drive_turn_acp)
+    where = cwd or os.getcwd()
+    client = AcpClient(_control_argv(exe), cwd=where, env=_mc._env(),
                        default_timeout=each)
     try:
         client.start()
@@ -1533,7 +1535,7 @@ def drive_control(op: str, params: dict | None = None, *,
         # separately gated, which is the asymmetry this module documents.
         client.initialize(timeout=each)
         try:
-            client.session_resume(session_id, cwd=cwd or None,
+            client.session_resume(session_id, cwd=where,
                                   mcp_servers=_mc.acp_mcp_servers(cwd or ""),
                                   timeout=each)
         except AcpError as exc:
@@ -1744,7 +1746,12 @@ def drive_turn_acp(prompt: str, *, exe: str = "", base_url: str = "",
         # "declined", rather than leaving it unanswered.
         return None
 
-    client = AcpClient([exe, "acp"], cwd=cwd or "", env=_mc._env(),
+    # mcode resumes only a session whose saved workspace is the absolute cwd it is
+    # given, and one opened with "" saved none: a chat without a workspace could
+    # never be continued. Name the directory mcode runs in anyway; the MCP
+    # registration keeps the chat's own workspace, so undo stays off for it.
+    where = cwd or os.getcwd()
+    client = AcpClient([exe, "acp"], cwd=where, env=_mc._env(),
                        on_event=_on_event, on_request=_on_request,
                        default_timeout=timeout)
 
@@ -1756,7 +1763,7 @@ def drive_turn_acp(prompt: str, *, exe: str = "", base_url: str = "",
             mcp = _mc.acp_mcp_servers(cwd)
             if resume:
                 try:
-                    client.session_resume(resume, cwd=cwd, mcp_servers=mcp,
+                    client.session_resume(resume, cwd=where, mcp_servers=mcp,
                                           timeout=min(timeout, 60.0))
                 except AcpError as exc:
                     # A session mcode no longer has is not a failed turn: start a new
@@ -1768,9 +1775,9 @@ def drive_turn_acp(prompt: str, *, exe: str = "", base_url: str = "",
                            "mcode's default profile (~/.minimax)"
                            if exc.code == _RESOURCE_NOT_FOUND else "")
                         + "; starting a new one")))
-                    client.session_new(cwd or "", mcp, timeout=min(timeout, 60.0))
+                    client.session_new(where, mcp, timeout=min(timeout, 60.0))
             else:
-                client.session_new(cwd or "", mcp, timeout=min(timeout, 60.0))
+                client.session_new(where, mcp, timeout=min(timeout, 60.0))
             if state is not None:
                 state["session_id"] = client.session_id
             # THE HANDSHAKE'S OWN SETTINGS, FORWARDED.

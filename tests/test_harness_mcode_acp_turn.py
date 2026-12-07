@@ -567,3 +567,32 @@ def test_a_provider_that_cannot_be_set_up_stops_the_acp_turn(fake_acp,
     assert [(e.kind, e.text) for e in events] == [
         ("error", "mcode would not add the provider")]
     assert fake_acp["env"] is None, "no ACP child may start on another profile"
+
+
+def test_a_chat_without_a_workspace_opens_and_resumes_in_one_directory(
+        fake_acp, monkeypatch):
+    """mcode 0.8.4 resumes only with the absolute cwd the session was opened
+    in; a session opened with "" has none, so every turn of a default chat
+    started over. Undo stays off: the MCP registration names no workspace."""
+    import os
+    seen = []
+    real_new, real_resume = acp.AcpClient.session_new, acp.AcpClient.session_resume
+
+    def _new(self, cwd, mcp_servers=None, timeout=None):
+        seen.append(("new", cwd, mcp_servers))
+        return real_new(self, cwd, mcp_servers, timeout)
+
+    def _resume(self, session_id, cwd="", mcp_servers=None, timeout=None):
+        seen.append(("resume", cwd, mcp_servers))
+        return real_resume(self, session_id, cwd, mcp_servers, timeout)
+
+    monkeypatch.setattr(acp.AcpClient, "session_new", _new)
+    monkeypatch.setattr(acp.AcpClient, "session_resume", _resume)
+    state: dict = {}
+    _drive("hi", state=state)
+    _drive("again", state=state)
+    assert [(k, cwd) for k, cwd, _ in seen] == [("new", os.getcwd()),
+                                               ("resume", os.getcwd())]
+    for _, _, servers in seen:
+        for s in servers:
+            assert all(e["name"] != "RIGMA_MCP_WORKSPACE" for e in s["env"])

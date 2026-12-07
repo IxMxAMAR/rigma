@@ -1236,12 +1236,43 @@ def _bounded_lines(stream):
             return
 
 
+# mcp.json is ONE file for every exec chat, and mcode reads it as it starts: a
+# turn in another workspace that writes it in between hands this turn that
+# project, and undo then restores files there. While turns in different
+# workspaces are live the registration names none, so undo refuses instead.
+# (ACP turns carry their workspace per session; see `acp_mcp_servers`.)
+_LIVE_WS: dict[str, int] = {}
+_LIVE_LOCK = threading.Lock()
+
+
 def drive_turn(*, base_url: str, model: str, prompt: str,
                system_prompt: str = "", session_id: str = "", cwd: str = "",
                max_tokens: int = 4096, context_window: int = 32768,
                timeout: float = 1800.0, state: dict | None = None,
                cancel: threading.Event | None = None, permission: str = "full"
                ) -> Iterator[TurnEvent]:
+    """`_drive_turn`, counted in `_LIVE_WS` for as long as it runs."""
+    with _LIVE_LOCK:
+        _LIVE_WS[cwd] = _LIVE_WS.get(cwd, 0) + 1
+    try:
+        yield from _drive_turn(
+            base_url=base_url, model=model, prompt=prompt,
+            system_prompt=system_prompt, session_id=session_id, cwd=cwd,
+            max_tokens=max_tokens, context_window=context_window,
+            timeout=timeout, state=state, cancel=cancel, permission=permission)
+    finally:
+        with _LIVE_LOCK:
+            _LIVE_WS[cwd] -= 1
+            if not _LIVE_WS[cwd]:
+                del _LIVE_WS[cwd]
+
+
+def _drive_turn(*, base_url: str, model: str, prompt: str,
+                system_prompt: str = "", session_id: str = "", cwd: str = "",
+                max_tokens: int = 4096, context_window: int = 32768,
+                timeout: float = 1800.0, state: dict | None = None,
+                cancel: threading.Event | None = None, permission: str = "full"
+                ) -> Iterator[TurnEvent]:
     """Run one mcode turn and yield what happened, in Rigma's vocabulary.
 
     BLOCKING, and the caller owns the thread — the seam's contract, so a stalled
@@ -1281,7 +1312,8 @@ def drive_turn(*, base_url: str, model: str, prompt: str,
         yield TurnEvent("error", why)
         return
     ensure_agents_md()
-    ensure_mcp(cwd)
+    with _LIVE_LOCK:
+        ensure_mcp(cwd if len(_LIVE_WS) <= 1 else "")
     if cancel is not None and cancel.is_set():
         # Setup can take minutes; the cancel watcher only exists once the child does.
         yield TurnEvent("notice", text="stopped")

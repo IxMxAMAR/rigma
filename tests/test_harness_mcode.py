@@ -2308,3 +2308,20 @@ def test_the_registration_follows_the_chat_across_workspaces(fake_cli, tmp_path)
         assert not [e for e in got if e.kind == "error"], got
     spec = json.loads(mcp_file(tmp_path).read_text(encoding="utf-8"))["mcpServers"]["rigma"]
     assert spec["env"]["RIGMA_MCP_WORKSPACE"] == str(b)
+
+
+def test_a_turn_beside_another_workspaces_turn_registers_no_workspace(
+        fake_cli, tmp_path, monkeypatch):
+    """mcp.json is one file for every exec chat: a turn live in another project
+    can read this one's entry before its own mcode starts, and its undo would
+    then restore files here. Name none while they disagree; undo refuses."""
+    ws = tmp_path / "a"
+    ws.mkdir()
+    monkeypatch.setattr(harness_mcode, "_LIVE_WS", {"C:/elsewhere": 1})
+    got = list(harness_mcode.drive_turn(
+        base_url=BASE, model="local-test", prompt="p", state={},
+        cwd=str(ws), timeout=30))
+    assert not [e for e in got if e.kind == "error"], got
+    spec = json.loads(mcp_file(tmp_path).read_text(encoding="utf-8"))["mcpServers"]["rigma"]
+    assert "RIGMA_MCP_WORKSPACE" not in spec["env"]
+    assert harness_mcode._LIVE_WS == {"C:/elsewhere": 1}      # released after
