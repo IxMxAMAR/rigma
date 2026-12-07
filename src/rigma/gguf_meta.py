@@ -702,6 +702,19 @@ def _inspect(f, fallback: str, file_size: int | None = None) -> GgufInfo:
     # the table itself and the declared array does not move it.
     if declared_recurrent is not None and not isinstance(kv, list):
         kv_geometry_unknown = True
+    # qwen4exp keeps a second, K-only cache for its QSA indexer: one head of
+    # `indexer.key_length` per full-attention layer, doubled when the layer
+    # pools keys (raw | pooled), in the -ctk type with the main cache's cells
+    # (llama.cpp b13037 llama-memory-hybrid-idx.cpp). It is half the main K
+    # cache: 5 GiB of f16 at 1M context that the fit did not charge.
+    indexer_kv_width = 0
+    if arch == "qwen4exp":
+        ratios = g("attention.compress_ratios")
+        pooled = isinstance(ratios, list) and any(
+            _as_int(r, f"{arch}.attention.compress_ratios") > 1 for r in ratios)
+        indexer_kv_width = full_attn * _as_int(
+            g("attention.indexer.key_length", 0) or 0,
+            f"{arch}.attention.indexer.key_length") * (2 if pooled else 1)
     fields = {"n_layers": n_layers, "full_attn_layers": full_attn,
               "kv_heads": kv_heads, "head_dim": head_dim,
               "native_ctx": _as_int(g("context_length", 0),
@@ -735,6 +748,7 @@ def _inspect(f, fallback: str, file_size: int | None = None) -> GgufInfo:
               # `kv=unknown` instead of charging a confident zero (or a
               # confident estimate) it cannot stand behind.
               "kv_geometry_unknown": kv_geometry_unknown,
+              "indexer_kv_width": indexer_kv_width,
               "mtp_layers": mtp_layers,
               # the file's own inventory, not the header's claims
               "mtp": tx.has_mtp,

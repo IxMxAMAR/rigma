@@ -330,7 +330,8 @@ def _next_ctx_rung(ctx: int, floor: int) -> int:
 
 def kv_bytes_per_token(spec: ModelSpec, k: str, v: str) -> float:
     per_side = spec.full_attn_layers * spec.kv_heads * spec.head_dim
-    return per_side * CACHE_BYTES[k] + per_side * CACHE_BYTES[v]
+    return ((per_side + spec.indexer_kv_width) * CACHE_BYTES[k]
+            + per_side * CACHE_BYTES[v])
 
 
 # Sliding-window models (Gemma 2/3/4, …) run TWO KV caches: the global layers

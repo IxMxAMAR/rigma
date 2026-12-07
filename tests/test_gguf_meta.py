@@ -704,3 +704,55 @@ def test_a_ranged_read_of_an_unknown_table_type_charges_it_whole(monkeypatch):
     tensors = [_tensor_at(b"per_layer_token_embd.weight", [32, 32], 142, 0)]
     f = inspect_gguf(io.BytesIO(_gguf(_MTP_KVS, tensors))).spec_fields
     assert f["lazy_bytes"] == 0 and f["lazy_params"] == 0
+
+
+def _kv_arr_i32(key, vals):
+    T_I32 = 5
+    body = b"".join(struct.pack("<i", v) for v in vals)
+    return (_s(key) + struct.pack("<I", T_ARR)
+            + struct.pack("<I", T_I32) + struct.pack("<Q", len(vals)) + body)
+
+
+def _qwen4exp(ratios=True):
+    """The KVs ggml-org's Qwen4-35B-A3B Q2_K part 1 carries for its geometry."""
+    qsa = [(i + 1) % 4 == 0 for i in range(40)]
+    kvs = [
+        _kv_str(b"general.architecture", b"qwen4exp"),
+        _kv_u32(b"qwen4exp.block_count", 40),
+        _kv_u32(b"qwen4exp.context_length", 1048576),
+        _kv_u32(b"qwen4exp.embedding_length", 2048),
+        _kv_u32(b"qwen4exp.attention.head_count", 16),
+        _kv_u32(b"qwen4exp.attention.head_count_kv", 2),
+        _kv_u32(b"qwen4exp.attention.key_length", 256),
+        _kv_u32(b"qwen4exp.full_attention_interval", 4),
+        _kv_arr_bool(b"qwen4exp.attention.recurrent_layers", [not q for q in qsa]),
+        _kv_u32(b"qwen4exp.ssm.state_size", 128),
+        _kv_u32(b"qwen4exp.ssm.inner_size", 4096),
+        _kv_u32(b"qwen4exp.ssm.conv_kernel", 4),
+        _kv_u32(b"qwen4exp.ssm.group_count", 16),
+        _kv_u32(b"qwen4exp.attention.indexer.head_count", 4),
+        _kv_u32(b"qwen4exp.attention.indexer.key_length", 128),
+    ]
+    if ratios:
+        kvs.append(_kv_arr_i32(b"qwen4exp.attention.compress_ratios",
+                               [4 if q else 0 for q in qsa]))
+    return kvs
+
+
+def test_qwen4_reports_its_indexer_cache_width(tmp_path):
+    """One K head of 128 per QSA layer, two rows (raw | pooled) when the layer
+    pools keys: 10 * 128 * 2 = 2560 elements per token, half the main K."""
+    f = inspect_gguf(_write(tmp_path, _qwen4exp())).spec_fields
+    assert f["full_attn_layers"] == 10 and f["kv_geometry_unknown"] is False
+    assert f["indexer_kv_width"] == 2560
+    assert f["indexer_kv_width"] * 2 == f["full_attn_layers"] * f["kv_heads"] * f["head_dim"]
+
+
+def test_qwen4_without_pooling_keeps_one_indexer_row(tmp_path):
+    f = inspect_gguf(_write(tmp_path, _qwen4exp(ratios=False))).spec_fields
+    assert f["indexer_kv_width"] == 1280
+
+
+def test_other_archs_carry_no_indexer_cache(tmp_path):
+    f = inspect_gguf(_write(tmp_path, _MTP_KVS)).spec_fields
+    assert f["indexer_kv_width"] == 0

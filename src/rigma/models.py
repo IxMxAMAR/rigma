@@ -477,6 +477,9 @@ class ModelSpec(BaseModel):
     # scalar kv count. The fit reports `kv=unknown` rather than presenting a
     # confident zero (or estimate) as a measured number.
     kv_geometry_unknown: bool = False
+    # K elements per token of a second, K-only cache in the -ctk type: Qwen4's
+    # QSA indexer (gguf_meta). Charged with the main KV by kv_bytes_per_token.
+    indexer_kv_width: int = 0
     # False = the gguf shipped no tokenizer.chat_template, so an empty
     # capability list is missing evidence rather than a finding about the model.
     has_template: bool = True

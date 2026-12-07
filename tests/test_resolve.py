@@ -21,6 +21,18 @@ def test_kv_math_qwen36():
     assert math.isclose(q8, 10240 * 1.0625)
 
 
+def test_kv_math_charges_qwen4s_indexer_at_the_k_type():
+    """Same main cache as Qwen3.6 plus a K-only indexer of 2560 elements/token
+    in the -ctk type: 1280 MiB of f16 at 262144, which the fit charged as 0."""
+    spec = Registry.load().models["qwen3.6-35b-a3b"].model_copy(
+        update={"family": "qwen4exp", "indexer_kv_width": 2560})
+    assert kv_bytes_per_token(spec, "f16", "f16") == (10240 + 2560) * 2.0
+    assert kv_bytes_per_token(spec, "q8_0", "q4_0") == (
+        (5120 + 2560) * CACHE_BYTES["q8_0"] + 5120 * CACHE_BYTES["q4_0"])
+    idx_mib = 262144 * 2560 * CACHE_BYTES["f16"] / 2**20
+    assert idx_mib == 1280
+
+
 def test_exact_combo_wins():
     plan = resolve(_profile(), Registry.load(), use_case="coding")
     assert plan.origin.startswith("combo:")

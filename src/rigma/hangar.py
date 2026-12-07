@@ -54,7 +54,9 @@ MTP_PROBE_LIMIT = 8
 #      unknown instead of silently charged a confident zero
 #   7  the lazily read n-gram table sized over a ranged read too, so a remote
 #      probe no longer leaves `lazy_bytes` 0 and the fit charging it whole
-PROBE_VERSION = 7
+#   8  Qwen4's QSA indexer cache (`indexer_kv_width`), half the main K cache,
+#      which the fit charged as zero
+PROBE_VERSION = 8
 _QUANT_RE = re.compile(
     r"(UD-)?(I?Q\d(?:_[A-Z0-9]+)*|F16|BF16|F32|MXFP4(?:_[A-Z0-9]+)*)",
     re.IGNORECASE)
@@ -404,6 +406,7 @@ def spec_fields_from_probe(f: dict) -> dict:
             # could not be derived. Carried so the fit reports `kv=unknown`
             # instead of presenting a confident zero as a measured number.
             "kv_geometry_unknown": bool(f.get("kv_geometry_unknown", False)),
+            "indexer_kv_width": int(f.get("indexer_kv_width", 0) or 0),
             "has_template": bool(f.get("has_template", True)),
             "probe_version": PROBE_VERSION}
 
