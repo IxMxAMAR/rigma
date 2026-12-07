@@ -715,6 +715,19 @@ def test_a_qwen36_fine_tune_still_inherits_its_card():
         "temperature") == 0.7
 
 
+def test_a_qwen3_vl_fine_tune_inherits_despite_the_registrys_short_window():
+    """The registry lists qwen3-vl-8b at 32,768 while its GGUFs declare 262,144,
+    so telling generations apart by the window refused a real sibling."""
+    from rigma.models import GgufFile, ModelSpec
+    spec = ModelSpec(slug="vl-ft", family="qwen3vl", kind="dense", n_layers=36,
+                     full_attn_layers=36, kv_heads=8, head_dim=128,
+                     native_ctx=262144, custom=True,
+                     ggufs=[GgufFile(repo="r", file="f.gguf", bytes=1,
+                                     quant="Q4_K_M")])
+    assert hangar.inherit_family_defaults(spec).default_params.get(
+        "temperature") == 0.7
+
+
 def test_healing_repairs_a_stored_spec_that_has_no_defaults(home):
     """The two models already in the owner's library were added before this
     and carry {}. The repair must not need the multi-GB gguf on disk — one of
