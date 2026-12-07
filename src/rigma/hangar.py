@@ -52,7 +52,9 @@ MTP_PROBE_LIMIT = 8
 #      (a missing attention.head_count_kv, a partial sliding-window geometry, a
 #      declared recurrent-layers array over a scalar kv count) is reported
 #      unknown instead of silently charged a confident zero
-PROBE_VERSION = 6
+#   7  the lazily read n-gram table sized over a ranged read too, so a remote
+#      probe no longer leaves `lazy_bytes` 0 and the fit charging it whole
+PROBE_VERSION = 7
 _QUANT_RE = re.compile(
     r"(UD-)?(I?Q\d(?:_[A-Z0-9]+)*|F16|BF16|F32|MXFP4(?:_[A-Z0-9]+)*)",
     re.IGNORECASE)

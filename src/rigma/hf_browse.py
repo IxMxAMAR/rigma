@@ -254,7 +254,9 @@ def _spec_from_repo(repo: str) -> tuple[ModelSpec, dict]:
         ggufs=[GgufFile(repo=repo, file=g["file"], bytes=g["bytes"], quant=q,
                         mtp=f.get("mtp") if g["file"] == probed else None,
                         draft_head=(f.get("draft_head")
-                                    if g["file"] == probed else None))
+                                    if g["file"] == probed else None),
+                        lazy_bytes=(f.get("lazy_bytes", 0)
+                                    if g["file"] == probed else 0))
                for g, q in zip(rf["ggufs"],
                                _distinct_quants([g["file"]
                                                  for g in rf["ggufs"]]))],

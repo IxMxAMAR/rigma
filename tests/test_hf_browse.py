@@ -485,3 +485,23 @@ def test_eagle_is_a_token_not_a_substring(monkeypatch):
     assert hf_browse._is_aux_gguf("model-imatrix.gguf")
     assert hf_browse._is_aux_gguf("model-medusa.gguf")
     assert not hf_browse._is_aux_gguf("Model-Q4_K_M.gguf")
+
+
+def test_the_probed_file_carries_its_lazy_table_size(monkeypatch, home):
+    """The probe sized the table, but the spec built from it dropped the answer,
+    so a model added from the Bazaar charged the whole n-gram table until a
+    download re-read it. Only the probed file is known; the other row is 0."""
+    from rigma import gguf_meta
+    monkeypatch.setattr(gguf_meta, "_LAZY_MIN_BYTES", 700)
+    table = (_s(b"per_layer_token_embd.weight") + struct.pack("<I", 2)
+             + struct.pack("<QQ", 32, 32) + struct.pack("<I", 6)
+             + struct.pack("<Q", 0))
+    head = (b"GGUF" + struct.pack("<I", 3) + struct.pack("<Q", 1)
+            + HEADER[16:-64] + table + b"\x00" * 64)
+    tree = [{"path": "Model-Q4_K_M.gguf", "size": 4 * 2**30},
+            {"path": "Model-Q8_0.gguf", "size": 8 * 2**30}]
+    monkeypatch.setattr(hf_browse, "_get_json", lambda p, params=None: tree)
+    monkeypatch.setattr(hf_browse, "_fetch_head", lambda repo, file, cap: head)
+    spec = hf_browse.add_model("x/y")
+    by_file = {g.file: g.lazy_bytes for g in spec.ggufs}
+    assert by_file == {"Model-Q4_K_M.gguf": 704, "Model-Q8_0.gguf": 0}

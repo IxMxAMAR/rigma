@@ -684,3 +684,23 @@ def test_a_table_under_the_lazy_threshold_is_still_resident(tmp_path):
     """llama.cpp only reads a tensor lazily over 4 GiB; a smaller one loads."""
     f = inspect_gguf(_lazy_file(tmp_path)).spec_fields
     assert f["lazy_params"] == 0 and f["lazy_bytes"] == 0
+
+
+def test_a_ranged_read_sizes_the_lazy_table_from_its_dims(monkeypatch):
+    """A remote probe has no file length, so there is no next offset to measure
+    the table by; it used to report 0 and the fit charged the table whole.
+    Type 6 (Q5_0) is 22 bytes per 32 elements: 1024 elements -> 704 bytes."""
+    from rigma import gguf_meta
+    monkeypatch.setattr(gguf_meta, "_LAZY_MIN_BYTES", 700)
+    tensors = [_tensor_at(b"per_layer_token_embd.weight", [32, 32], 6, 0),
+               _tensor_at(b"blk.0.attn_q.weight", [10, 10], 0, 704)]
+    f = inspect_gguf(io.BytesIO(_gguf(_MTP_KVS, tensors))).spec_fields
+    assert f["lazy_bytes"] == 704 and f["lazy_params"] == 1024
+
+
+def test_a_ranged_read_of_an_unknown_table_type_charges_it_whole(monkeypatch):
+    from rigma import gguf_meta
+    monkeypatch.setattr(gguf_meta, "_LAZY_MIN_BYTES", 1)
+    tensors = [_tensor_at(b"per_layer_token_embd.weight", [32, 32], 142, 0)]
+    f = inspect_gguf(io.BytesIO(_gguf(_MTP_KVS, tensors))).spec_fields
+    assert f["lazy_bytes"] == 0 and f["lazy_params"] == 0

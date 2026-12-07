@@ -309,9 +309,13 @@ def test_the_receipt_matches_the_flags_that_launch(tmp_path, monkeypatch):
     moved `n_cpu_moe` and the assertion held even with the receipt drawn before
     calibration. Now a calibration entry moves it, and the receipt must follow.
     """
+    from rigma import probe
     from rigma.bench import save_calibration
     from rigma.resolve import resolve
     monkeypatch.setenv("RIGMA_HOME", str(tmp_path))
+    # save_calibration records the live desktop VRAM; a GPU app running on the
+    # test machine made the entry "stale" against _card()'s 512MB and skipped it.
+    monkeypatch.setattr(probe, "gpu_used_mb", lambda: 512.0)
     fitted = resolve(_card(), _moe_registry(), use_case="general")
     moved = fitted.flags.n_cpu_moe + 3
     assert 0 < fitted.flags.n_cpu_moe and moved <= 40, fitted.flags
