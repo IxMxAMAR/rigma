@@ -21,9 +21,10 @@ SMOL = {0: 1, 8: 12, 11: 40, 20: 5}
 
 
 class _Idx:
-    def __init__(self, counts, complete=True):
+    def __init__(self, counts, complete=True, arch=""):
         self.type_counts = counts
         self.types_complete = complete
+        self.arch = arch
 
 
 class _Gguf:

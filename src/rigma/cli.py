@@ -816,7 +816,8 @@ def engine_register(
     note: str = typer.Option("", "--note", help="why it is here"),
     types: str = typer.Option("", "--types",
                               help="comma-separated ggml type ids it accepts; "
-                                   "'scan' reads them from --reference"),
+                                   "'scan' reads them from --reference; "
+                                   "default: ask the build"),
     reference: str = typer.Option("", "--reference",
                                   help="a GGUF to prove it can load, with --types scan"),
 ):
@@ -832,9 +833,9 @@ def engine_register(
     for, which is why `ENGINE_URL_ALLOWLIST` is untouched and the pin stays the
     default for everything else.
 
-    `--types scan --reference model.gguf` runs the build against a real file and
-    records which types it accepts, so later selection is decided by measurement
-    rather than by a version guess.
+    By default the build is asked which types it accepts (its own GGUF parser and
+    type table). `--types scan --reference model.gguf` is for a build that cannot be
+    asked: it records a real file's types plus the mainline table a fork carries.
     """
     from . import engine_build, engine_registry
 
@@ -883,6 +884,15 @@ def engine_register(
             typer.echo(f"--types must be comma-separated integers: {types!r}")
             raise typer.Exit(2)
         types_known = True
+    else:
+        # The build's own type table, from its own parser (`engine_caps`). Selection
+        # asks the build again at launch; this record is what is used when it cannot.
+        from . import engine_caps
+        table = engine_caps.type_table(exe)
+        if table is not None:
+            known, types_known = sorted(table.types), True
+            typer.echo(f"  measured {len(known)} type(s) from the build's own parser "
+                       f"(its table ends at {table.count})")
 
     engine_registry.register(engine_registry.CustomEngine(
         name=name, path=str(exe), backend=backend, source=source, note=note,
@@ -1147,10 +1157,9 @@ def _engine_compat_note(model_path, server_exe, backend: str) -> str:
     printed as a problem, because a false warning about a model that loads fine is
     worse than no warning.
 
-    The engine's type-table size is read from its own `should be in [0, N)` error by
-    running the cheap `llama-fit-params` oracle, so the bound describes THIS build:
-    b9867 accepted ids below 42 and therefore rejected Q2_0 = 42; the pinned b13037
-    accepts ids below 44.
+    The engine's type table is read from the build itself (`_engine_type_count`), so
+    the bound describes THIS build: b9867 accepted ids below 42 and therefore rejected
+    Q2_0 = 42; the pinned b13037 accepts ids below 44.
 
     The model side is checked first (base order): an unreadable file is an unknown, not
     a verdict, and a file the model-side heuristic is happy with needs no engine probe.
@@ -1159,7 +1168,7 @@ def _engine_compat_note(model_path, server_exe, backend: str) -> str:
     model-side verdict is used as a refusal ONLY when the engine cannot be asked; that
     note carries `_MODEL_SIDE_BANNER` and does NOT trip `--refuse`
     (`_compat_note_refuses`), because the model-side heuristic is known to be wrong for
-    fork quant types and an unaskable engine (a fork build with no `llama-fit-params`)
+    fork quant types and an unaskable engine (a static build with no ggml-base library)
     is exactly the case where refusing would block a model the fork loads.
 
     What A5 actually fixed, honestly: a model the engine CAN load was never reported
@@ -1234,32 +1243,25 @@ def _compat_lines(banner: str, reason: str, advice: str, source: str) -> str:
 
 
 def _engine_type_count(server_exe, model_path) -> int | None | _Unasked:
-    """The engine's `GGML_TYPE_COUNT`, read from its own refusal to load a model.
+    """The engine's `GGML_TYPE_COUNT` when its type table refuses this model.
 
-    llama.cpp prints `should be in [0, N)` where N is the binary's compiled-in type
-    count, which fingerprints which enum it was built from — 42 for b9867, 44 for
-    the pinned b13037, 144 or 146 for the PrismML fork. There is no flag or API
-    that reports it (the research checked), so a deliberate failed load is the only
-    way to ask.
-
-    Returns that count when the engine REFUSED the file, `None` when the engine ran
-    and did NOT refuse it (so the file loads), or `_ENGINE_UNASKED` when the engine
-    could not be asked at all. The last two are different answers and must not be
-    conflated.
-
-    Cheap: `llama-fit-params` does no allocation and rejects an unloadable file in
-    about a tenth of a second.
+    Read from the build's own GGUF parser and type table (`engine_caps.type_table`),
+    which needs no model load: 42 for b9867, 44 for the pinned b13037, 144 or 146 for
+    the PrismML fork. Returns that count when a type the model uses is missing from
+    the table (a hole inside it included), `None` when the table covers every type
+    (so the file loads), or `_ENGINE_UNASKED` when the table or the model's types
+    could not be read. The last two are different answers and must not be conflated.
     """
-    from . import engine_compat, memtruth
-    exe = memtruth.fit_params_bin(server_exe)
-    if exe is None:
+    from . import engine_caps
+    from .gguf_meta import read_tensor_index
+    table = engine_caps.type_table(server_exe)
+    if table is None:
         return _ENGINE_UNASKED
     try:
-        res = memtruth.run_fit(str(exe), ["-m", str(model_path), "-c", "512",
-                                          "-ngl", "1"], timeout=30.0)
+        used = set(read_tensor_index(model_path).type_counts)
     except Exception:
         return _ENGINE_UNASKED
-    return engine_compat.parse_type_count(getattr(res, "load_error", "") or "")
+    return None if used <= table.types else table.count
 
 
 def _adapter_vram_used_mb() -> float | None:

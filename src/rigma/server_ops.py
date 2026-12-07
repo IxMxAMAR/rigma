@@ -205,16 +205,16 @@ def _registered_engine_for(gguf, backend: str):
     installed PrismML's fork and registered it, and `rigma up` still picked the pinned
     b9867 build.
 
-    The decision is made on the model's ACTUAL tensor types, read from its header, so this
+    The decision is made on the model's ACTUAL header — its tensor types and its
+    architecture — against what each build says it can load (`engine_caps`), so this
     can only ever prefer a build that demonstrably accepts this file. A model the pin can
-    load is unaffected: `select` only returns an engine whose declared types cover every
-    type in the file, and a registered engine with unknown capabilities is not chosen here
-    (it is offered by `rigma engine-runtimes`, where a human can act on it).
+    load is unaffected, and a registered engine with unknown capabilities is not chosen
+    here (it is offered by `rigma engine-runtimes`, where a human can act on it).
 
     Never raises. Any failure means "no opinion", and the pin is used as before.
     """
     try:
-        from . import engine_registry, runtime
+        from . import engine_caps, engine_registry, runtime
         from .gguf_meta import read_tensor_index
         path = rigma_home() / "models" / gguf.file
         if not path.exists():
@@ -222,14 +222,22 @@ def _registered_engine_for(gguf, backend: str):
         idx = read_tensor_index(path)
         if not idx.types_complete or not idx.type_counts:
             return None
-        # A fork carries mainline's table too, so `select` alone handed it every
-        # ordinary model: on the owner's machine prism-b10743 served all of them,
-        # the pin never ran, and a Qwen4 file would have gone to a build that
-        # predates qwen4exp. The pin serves what its own table covers.
-        if (runtime.has_engine_asset(backend, _os_name())
-                and engine_compat.check_types(idx.type_counts).ok):
-            return None
-        engine, _reason = engine_registry.select(list(idx.type_counts), backend)
+        # A fork carries mainline's table too, so choosing by types alone handed
+        # it every ordinary model: on the owner's machine prism-b10743 served all
+        # of them, the pin never ran, and a Qwen4 file would have gone to a build
+        # that predates qwen4exp. The pin serves every file it can load — asked of
+        # the installed build, else judged by Rigma's copy of mainline's table
+        # before the first download.
+        os_name = _os_name()
+        if runtime.has_engine_asset(backend, os_name):
+            pin = runtime.installed_engine(backend, os_name)
+            ok = engine_caps.loads(pin, idx.arch, idx.type_counts) if pin else None
+            if ok is None:
+                ok = engine_compat.check_types(idx.type_counts).ok
+            if ok:
+                return None
+        engine, _reason = engine_registry.select(list(idx.type_counts), backend,
+                                                 arch=idx.arch)
         if engine is None or not engine.exe.exists():
             return None
         return engine
@@ -249,11 +257,13 @@ def _own_engine(backend: str, os_name: str):
     Windows ROCm has been such a backend since b13037, whose only HIP asset needs
     a separately installed ROCm 10 runtime.
     """
-    from . import engine_registry, runtime
+    from . import engine_caps, engine_registry, runtime
     if runtime.has_engine_asset(backend, os_name):
         return None
-    return next((e for e in engine_registry.load().values()
-                 if e.backend == backend and e.exe.exists()), None)
+    own = [e for e in engine_registry.load().values()
+           if e.backend == backend and e.exe.exists()]
+    # a mainline build before a fork, as `engine_registry.select` orders them
+    return min(own, key=lambda e: (engine_caps.is_fork(e.exe), e.name), default=None)
 
 
 def engine_binary_for(gguf, backend: str, os_name: str):
@@ -270,46 +280,43 @@ def engine_binary_for(gguf, backend: str, os_name: str):
 
     `record` is the description that goes into `state["engine_binary"]`, so which binary
     served a launch is answerable afterwards rather than only from the process table.
-
-    `record["is_prism_fork"]` is the build's fork identity, from the SAME decision that
-    chose it (`engine_compat.engine_is_prism_fork`). Callers that are about to build an
-    argv must use `engine_binary_for_plan`, which freezes it onto the plan; a caller
-    that uses this function directly gets no frozen identity and therefore no
-    fork-only flags.
+    Callers that are about to build an argv must use `engine_binary_for_plan`, which
+    freezes the chosen build's flags onto the plan.
     """
     from . import runtime
     custom = _registered_engine_for(gguf, backend)
     if custom is not None:
         return custom.exe, {"kind": "registered", "name": custom.name,
-                            "path": str(custom.exe), "source": custom.source,
-                            "is_prism_fork": engine_compat.engine_is_prism_fork(custom)}
+                            "path": str(custom.exe), "source": custom.source}
     own = _own_engine(backend, os_name)
     if own is not None:
         return own.exe, {"kind": "registered", "name": own.name,
-                         "path": str(own.exe), "source": own.source,
-                         "is_prism_fork": engine_compat.engine_is_prism_fork(own)}
+                         "path": str(own.exe), "source": own.source}
     exe = runtime.ensure_engine(backend, os_name)
     return exe, {"kind": "pinned", "name": f"{os_name}/{backend}",
-                 "path": str(exe), "source": "", "is_prism_fork": False}
+                 "path": str(exe), "source": ""}
 
 
 def engine_binary_for_plan(plan, os_name: str):
-    """`engine_binary_for`, plus THE FREEZE of the fork identity onto `plan`.
+    """`engine_binary_for`, plus THE FREEZE of the chosen build's flags onto `plan`.
 
     This is the function the launch paths call. It picks the binary from the model's
-    tensor types and immediately records whether that binary is the PrismML fork on
-    `plan.engine_is_prism_fork`, so `RunPlan.server_args` reads a decision instead of
-    re-asking one. The two must be the same decision: `_registered_engine_for` needs
-    the model on disk, and `ensure_model` — which runs AFTER this on a first launch —
-    is what puts it there. Re-deriving at argv-build time therefore named the fork for
-    a model that was not downloaded when the PINNED binary was chosen, and the pinned
-    mainline build was handed the fork-only `--reasoning-effort`; llama-server exits
-    in argparse on an unknown argument, so the first launch of any model died.
+    header and immediately records what that binary's `--help` lists
+    (`plan.engine_flags`, `plan.engine_spec_types`), so `RunPlan.server_args` reads a
+    decision instead of re-asking one. The two must be the same decision:
+    `_registered_engine_for` needs the model on disk, and `ensure_model` — which runs
+    AFTER this on a first launch — is what puts it there. Re-deriving at argv-build
+    time once named the fork for a model that was not downloaded when the PINNED
+    binary was chosen, and the pinned b9867 build was handed `--reasoning-effort`;
+    llama-server exits in argparse on an unknown argument, so the first launch died.
 
     Returns `(exe, record)` exactly like `engine_binary_for`.
     """
+    from . import engine_caps
     exe, record = engine_binary_for(plan.gguf, plan.backend, os_name)
-    plan.engine_is_prism_fork = bool(record.get("is_prism_fork"))
+    caps = engine_caps.help_caps(exe)
+    plan.engine_flags = caps.flags if caps else None
+    plan.engine_spec_types = caps.spec_types if caps else None
     return exe, record
 
 
@@ -368,7 +375,8 @@ def spec_verdict(rp, *, engine_exe: str = "") -> tuple[str, str]:
         return "", ""
     caps = None
     if engine_exe:
-        caps = spec_decode.probe_llamacpp(engine_exe)
+        from . import engine_caps
+        caps = engine_caps.help_caps(engine_exe)
     sup = spec_decode.support(mode, "llamacpp", caps)
     if sup.supported is False:
         return sup.reason, ""

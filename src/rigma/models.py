@@ -543,8 +543,8 @@ class ComboFlags(BaseModel):
     # The name an OpenAI-compatible client asks for. Empty = the plan's slug,
     # which is the name Rigma itself writes into its harness configs.
     alias: str = ""
-    # Launch-level default for the chat template's `reasoning_effort` kwarg.
-    # FORK-ONLY: see `engine_compat.engine_is_prism_fork` and `server_args`. ""
+    # Launch-level default for the chat template's `reasoning_effort` kwarg,
+    # sent only to a build that has the flag (see `server_args`). ""
     # (and the engine's own "default") mean NO OPINION, so the flag is omitted
     # and the template keeps its default. Rigma still sends a per-request effort
     # for a session that names one (`serve.py`), and a request kwarg wins over
@@ -785,21 +785,20 @@ class RunPlan(BaseModel):
     # detail a `--explain` reader asked for. Empty for a dense model, where
     # there is no split to state.
     placement: list[str] = Field(default_factory=list)
-    # THE FROZEN ENGINE IDENTITY. True/False once the binary for this plan has
-    # been chosen (`server_ops.engine_binary_for_plan`), None while nobody has
-    # chosen one. `server_args` reads ONLY this: it never re-asks "is this the
-    # fork?" at argv-build time, because the answer depends on the model being on
-    # disk and `ensure_model` can put it there between the choice and the argv.
-    # That mismatch is exactly how a first run launched the pinned mainline
-    # b9867 build with the fork-only `--reasoning-effort` on its command line.
+    # THE FROZEN ENGINE CAPABILITIES: the long flags and `--spec-type` values
+    # the binary chosen for this plan lists in its own `--help`, recorded when
+    # it is chosen (`server_ops.engine_binary_for_plan`). None while no binary
+    # has been chosen, or when it could not be asked. `server_args` reads ONLY
+    # these and never re-asks at argv-build time, because the choice depends on
+    # the model being on disk and `ensure_model` can put it there between the
+    # choice and the argv — exactly how a first run once launched mainline b9867
+    # with `--reasoning-effort`, which it exits on in argparse.
     #
-    # None means "no engine has been chosen yet" and is treated as NOT the fork:
-    # a plan that never selected an engine (a `--dry-run` preview, a unit test)
-    # omits the fork-only flag. That is the safe direction — the flag's absence
-    # costs nothing on the fork, its presence kills a mainline launch in argparse
-    # — and it means the fork lever can never be emitted from a stale re-ask.
-    # `model_copy` carries it, so calibration/sweep copies keep the decision.
-    engine_is_prism_fork: bool | None = None
+    # None omits every flag a build may lack: a plan that never chose a binary (a
+    # `--dry-run` preview, a unit test) sends none of them. `model_copy` carries
+    # them, so calibration/sweep copies keep the decision.
+    engine_flags: frozenset[str] | None = None
+    engine_spec_types: frozenset[str] | None = None
 
     def server_args(self, model_path: str, port: int) -> list[str]:
         # --parallel 2 + --kv-unified: one slot for the user's conversation,
@@ -857,18 +856,13 @@ class RunPlan(BaseModel):
         # LLAMA_ARG_THINK can move it from the environment, so the contract a
         # DeepSeek-style client depends on is pinned rather than inherited.
         args += ["--reasoning-format", self.flags.reasoning_format or "deepseek"]
-        # --reasoning-effort is FORK-ONLY (PrismML 87268f77 common/arg.cpp:3678;
-        # mainline b9867 has no such string and llama-server exits in argparse —
-        # `error: invalid argument: --reasoning-effort` — before loading a
-        # weight). Emitted ONLY from the identity frozen onto this plan when the
-        # engine binary was chosen (`engine_is_prism_fork`), never re-derived
-        # here: re-deriving means asking `_registered_engine_for` AFTER
-        # `ensure_model` may have put the model on disk, which can name a
-        # different build than the one that will actually launch. `None`
-        # (nobody chose an engine) is not the fork, so the flag stays off.
+        # --reasoning-effort exists in the PrismML fork (87268f77) and in
+        # mainline from before b13037, but not in b9867, which exits in argparse
+        # on it before loading a weight. Sent only when the chosen binary's own
+        # `--help` lists it (`engine_flags`).
         if (self.flags.reasoning_effort
                 and self.flags.reasoning_effort != "default"
-                and self.engine_is_prism_fork is True):
+                and "--reasoning-effort" in (self.engine_flags or ())):
             args += ["--reasoning-effort", self.flags.reasoning_effort]
         if self.flags.spec_type and self.flags.spec_type != "none":
             # ONE translation, in `spec_decode`: Rigma's mode -> the engine's
@@ -881,7 +875,8 @@ class RunPlan(BaseModel):
                 self.flags.spec_type, n_max=self.flags.spec_n_max,
                 draft=self.flags.spec_draft,
                 conf_min=self.flags.spec_conf_min,
-                p_min=self.flags.spec_p_min)
+                p_min=self.flags.spec_p_min,
+                engine_types=self.engine_spec_types)
         # reuse unchanged KV prefixes on edit/regenerate/compact turns.
         # (No effect on DeltaNet hybrids — KV shifting is unsupported there,
         # llama.cpp #18497 — but harmless, and it still helps pure

@@ -106,14 +106,13 @@ LLAMACPP_SPEC_TYPES = frozenset({
 
 # Rigma mode -> the `--spec-type` value llama.cpp is actually given.
 #
-# THE ONE NON-IDENTITY: `draft-dflash2` is sent as `draft-dflash`. Builds
-# before b13037 had no `draft-dflash2` type and picked the DFlash2 path from the
-# draft file's own tensors (src/llama-context.cpp: "DFlash2's convolutions and
+# THE ONE NON-IDENTITY: `draft-dflash2` goes to a build that predates its own
+# type as `draft-dflash`. Those builds picked the DFlash2 path from the draft
+# file's own tensors (src/llama-context.cpp: "DFlash2's convolutions and
 # selector"). b13037 added `draft-dflash2` as its own implementation (DFlash
-# plus the selector lattice, common/speculative.cpp:1630), so on the pin a
-# DFlash2 draft runs as plain DFlash.
-# TODO: send `draft-dflash2` when the engine's probed types include it; that
-# needs the probe result where the argv is built (`llamacpp_spec_args`).
+# plus the selector lattice, common/speculative.cpp:1630), and sending it
+# `draft-dflash` runs a DFlash2 draft as plain DFlash — so a build whose
+# `--help` lists `draft-dflash2` gets it (`llamacpp_spec_args`).
 LLAMACPP_TYPE: dict[str, str] = {
     NONE: "none",
     DRAFT_SIMPLE: "draft-simple",
@@ -787,18 +786,22 @@ def draft_model_flag(value: str) -> list[str]:
 
 
 def llamacpp_spec_args(mode: str, *, n_max: int, draft: str = "",
-                       conf_min: float = 0.0,
-                       p_min: float = 0.0) -> list[str]:
+                       conf_min: float = 0.0, p_min: float = 0.0,
+                       engine_types: frozenset | None = None) -> list[str]:
     """The speculative fragment of a llama.cpp argv, or [] when speculation is off.
 
     Translation ONLY: no capability check and no file read, because this runs
     where the argv is built and both of those belong at launch (where the engine
-    binary and the model are known). A mode with no llama.cpp spelling raises
-    rather than emitting a flag the engine would reject in argparse.
+    binary and the model are known). `engine_types` is the chosen build's
+    `--spec-type` list, frozen with the plan, and decides only DFlash2's spelling.
+    A mode with no llama.cpp spelling raises rather than emitting a flag the
+    engine would reject in argparse.
     """
     if not mode or mode == NONE:
         return []
     want = LLAMACPP_TYPE.get(mode)
+    if mode == DRAFT_DFLASH2 and DRAFT_DFLASH2 in (engine_types or ()):
+        want = DRAFT_DFLASH2
     if want is None:
         raise ValueError(
             f"llama.cpp has no --spec-type for {mode!r}; it accepts "

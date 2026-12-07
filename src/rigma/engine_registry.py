@@ -38,6 +38,7 @@ import json
 from dataclasses import dataclass, field
 from pathlib import Path
 
+from . import engine_caps
 from .atomicio import atomic_write_json
 
 REGISTRY_NAME = "engines-custom.json"
@@ -163,35 +164,44 @@ def for_backend(backend: str, home: Path | None = None) -> list[CustomEngine]:
     return sorted(out, key=lambda e: e.name)
 
 
-def select(type_ids, backend: str, *,
+def select(type_ids, backend: str, *, arch: str = "",
            home: Path | None = None) -> tuple[CustomEngine | None, str]:
     """Pick a registered engine that can load a model, or explain why none can.
 
     Returns (engine, reason). `engine` is None when nothing registered fits, and
-    `reason` is then a sentence for the user. A registered engine whose capabilities
-    are unknown is *offered* rather than silently chosen: it might be the right one,
-    and it might not, and the user is the only one who can say.
+    `reason` is then a sentence for the user. Each build is asked first
+    (`engine_caps.loads`: its own type table and the architectures it knows); its
+    declared `types` decide only when it cannot be asked. A registered engine
+    whose capabilities are unknown either way is *offered* rather than silently
+    chosen: it might be the right one, and it might not, and the user is the only
+    one who can say.
     """
     ids = [int(t) for t in (type_ids or [])]
     cands = for_backend(backend, home)
     if not cands:
         return None, f"no engine is registered for the {backend} backend"
 
-    fits = [e for e in cands if e.accepts(ids) is True]
+    verdict = {}
+    for e in cands:
+        got = engine_caps.loads(e.exe, arch, ids) if e.exe.exists() else None
+        verdict[e.name] = e.accepts(ids) if got is None else got
+    fits = [e for e in cands if verdict[e.name] is True]
     if fits:
-        # Prefer the one declaring the most types: a fork that also carries mainline's
-        # table is a safer default than one that only knows its own additions.
-        fits.sort(key=lambda e: (-len(e.types), e.name))
+        # A mainline build before a fork: a fork is for the files only it loads,
+        # the same rule that keeps ordinary models on the pin. Then the one with
+        # the most types, which is the safer default among equals.
+        fits.sort(key=lambda e: (engine_caps.is_fork(e.exe), -len(e.types), e.name))
         return fits[0], f"{fits[0].name} accepts every type this model uses"
 
-    unknown = [e for e in cands if e.accepts(ids) is None]
+    unknown = [e for e in cands if verdict[e.name] is None]
     if unknown:
         return None, (f"{len(unknown)} registered engine(s) have no recorded type "
                       f"table, so none can be ruled in or out: "
                       f"{', '.join(e.name for e in unknown)}")
 
     return None, ("every registered engine for the "
-                  f"{backend} backend rejects one of this model's types")
+                  f"{backend} backend rejects one of this model's types "
+                  "or does not know its architecture")
 
 
 def restore_hint(name: str, home: Path | None = None) -> str:

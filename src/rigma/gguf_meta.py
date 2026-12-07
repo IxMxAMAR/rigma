@@ -227,6 +227,8 @@ class TensorIndex:
     conversion that dropped the tensors it describes.
     """
     n_tensors: int = 0
+    # `general.architecture` — with the types, what an engine must know to load it
+    arch: str = ""
     params: int = 0
     expert_params: int = 0
     mtp_params: int = 0
@@ -459,13 +461,18 @@ def read_tensor_index(src) -> TensorIndex:
     the parameter ratio rather than trust a partial sum.
     """
     if hasattr(src, "read"):
-        return _read_tensors(src, _read_meta(src)[1])
-    try:
-        size = Path(src).stat().st_size
-    except OSError:
-        size = None
-    with open(src, "rb") as f:
-        return _read_tensors(f, _read_meta(f)[1], size)
+        meta, n_tensors = _read_meta(src)
+        idx = _read_tensors(src, n_tensors)
+    else:
+        try:
+            size = Path(src).stat().st_size
+        except OSError:
+            size = None
+        with open(src, "rb") as f:
+            meta, n_tensors = _read_meta(f)
+            idx = _read_tensors(f, n_tensors, size)
+    idx.arch = str(meta.get("general.architecture", ""))
+    return idx
 
 
 @dataclass
